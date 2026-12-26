@@ -51,6 +51,8 @@ func _ready() -> void:
 							Net.chat("Alle da, ich starte.")
 							Net.start_match.call_deferred()
 							return)
+		"einladen", "folgen":
+			_invite.call_deferred()
 		"join":
 			Net.me.name = "Android-Gast"
 			Net.me.kind = 0
@@ -176,6 +178,48 @@ func _wait(s: float) -> void:
 	await get_tree().create_timer(s).timeout
 
 
+## Internetspiel gegen den nachgebauten Router aus tests/router.py, nur über die eigene Maschine.
+func _invite() -> void:
+	Online.pretend = "127.0.0.1"
+	Online.ways = ["127.0.0.1"]
+	var bad := 0
+	for i in 2000:
+		var ip := "%d.%d.%d.%d" % [randi() % 256, randi() % 256, randi() % 256, randi() % 256]
+		var port := randi() % 65535 + 1
+		var secret := randi() % (1 << 20)
+		var code := Online.encode(ip, port, secret)
+		var back := Online.decode(code.to_lower().replace("-", " "))
+		if back.is_empty() or back.address != "%s:%d" % [ip, port] or back.key != secret:
+			bad += 1
+		var at := randi() % 5
+		var typo := code.substr(0, at) + Online.LETTERS[(Online.LETTERS.find(code[at]) + 1 + randi() % 30) % 32] + code.substr(at + 1)
+		if not Online.decode(typo).is_empty():
+			slips += 1
+	print("CODES falsch: %d von 2000, unbemerkte Tippfehler: %d" % [bad, slips])
+	if kind == "einladen":
+		Net.me.name = "Gastgeber"
+		print("host: ", Net.host())
+		main._lobby()
+		Net.internet.changed.connect(func() -> void:
+			print("ZUSTAND %d CODE %s %s" % [Net.internet.state, Net.internet.code, Net.internet.note])
+			if not Net.internet.code.is_empty():
+				FileAccess.open(out + "/code.txt", FileAccess.WRITE).store_string(Net.internet.code))
+		Net.lobby_changed.connect(func() -> void: print("LOBBY ", Net.players.values().map(func(p: Dictionary) -> String: return p.name)))
+		Net.internet.open()
+		await _wait(float(_arg("dauer", "30")))
+		Net.leave()
+		await _wait(1.0)
+	else:
+		Net.me.name = _arg("name", "Gast")
+		Net.lobby_changed.connect(func() -> void: print("DRIN mit ", Net.players.values().map(func(p: Dictionary) -> String: return p.name)))
+		print("join: ", Net.join(_arg("code", "")))
+		await _wait(float(_arg("dauer", "9")))
+	get_tree().quit()
+
+
+var slips := 0
+
+
 func _pages() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	await _wait(0.8)
@@ -186,6 +230,15 @@ func _pages() -> void:
 		main._show_model()
 		await _wait(0.2)
 		await _snap("menue_wagen%d" % i)
+	Net.me.kind = 1
+	for i in 2:
+		Garage.scrap = [430, 2300][i]
+		Net.me.paint = [3, 7][i]
+		Net.me.extra = [1, 5][i]
+		main._show_model()
+		main._workshop()
+		await _wait(0.4)
+		await _snap("menue_werkstatt%d" % i)
 	main._solo()
 	await _wait(0.3)
 	await _snap("menue_solo")
@@ -203,11 +256,36 @@ func _pages() -> void:
 	main._fill_lobby()
 	await _wait(0.3)
 	await _snap("menue_lobby")
+	for i in range(2, 9):
+		Net.players[20 + i] = {"name": "Fahrer %d" % i, "kind": i % 6, "ready": i % 2 == 0, "sys": "pc"}
+	Net.internet.state = Online.OPEN
+	Net.internet.code = Online.encode("203.0.113.7", 47810, 123456)
+	main._fill_invite()
+	main._fill_lobby()
+	await _wait(0.3)
+	await _snap("menue_einladung")
+	Net.internet.state = Online.FAILED
+	Net.internet.note = "Dein Anschluss hat keine eigene öffentliche IPv4-Adresse, von außen kommt niemand herein. Lass jemand anderen die Lobby eröffnen."
+	main._fill_invite()
+	await _wait(0.3)
+	await _snap("menue_einladung_nein")
 	Net.online = false
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	main._options()
 	await _wait(0.3)
 	await _snap("menue_optionen")
+	Net.settings = {"mode": "gefecht", "bots": 7, "diff": 1, "arena": 1}
+	Net.start_match()
+	await _wait(0.15)
+	await _snap("menue_laden")
+	await _wait(6.0)
+	var g: Node = main.game
+	for v: Vehicle in g.vehicles.values():
+		g.tally[v.vid] = [randi() % 4, randi() % 700, randi() % 400, randi() % 14, float(1 + randi() % 4), randi() % 3000]
+		v.kills = g.tally[v.vid][0]
+	g.e_end("Rostfaust gewinnt!", 0, g.tally)
+	await _wait(3.2)
+	await _snap("menue_ende")
 	get_tree().quit()
 
 

@@ -28,6 +28,7 @@ var hosts := {}
 var status: Label
 var info: Label
 var reward: Array = []
+var invite: VBoxContainer
 var fresh_card := Callable()
 var test: Node
 
@@ -67,6 +68,7 @@ func _ready() -> void:
 	Net.begin.connect(_begin)
 	Net.left.connect(_net_left)
 	Net.lobby_changed.connect(_fill_lobby)
+	Net.internet.changed.connect(_fill_invite)
 	Net.chatted.connect(_chatted)
 	Net.found.connect(_found)
 	multiplayer.peer_disconnected.connect(game.peer_left)
@@ -224,6 +226,7 @@ func _page(width := 440, card := true) -> VBoxContainer:
 	hosts_box = null
 	status = null
 	info = null
+	invite = null
 	fresh_card = Callable()
 	Net.stop_search()
 	Sfx.play_music("menue")
@@ -521,8 +524,8 @@ func _mark(b: Button, what: String, i: int, free: bool) -> void:
 		b.draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - r.size.y, r.position.y), Vector2(r.end.x, r.position.y), r.end, Vector2(r.end.x - r.size.y * 1.7, r.end.y)]), Color(c[1] * dim, 1.0))
 	if not free:
 		# Kleines Vorhängeschloss
-		var m := b.size * 0.5 if what == "paint" else Vector2(b.size.x - 15, b.size.y * 0.5)
-		var s := 1.0 if what == "paint" else 0.7
+		var m := b.size * 0.5 if what == "paint" else Vector2(b.size.x - 11, 9)
+		var s := 1.0 if what == "paint" else 0.55
 		b.draw_arc(m - Vector2(0, 3) * s, 5.0 * s, PI, TAU, 10, Ui.SAND, 2.2 * s, true)
 		b.draw_rect(Rect2(m + Vector2(-7, -3) * s, Vector2(14, 11) * s), Ui.SAND)
 	if Net.me[what] == i:
@@ -543,7 +546,7 @@ func _solo() -> void:
 func _network() -> void:
 	var box := _page()
 	_head(box, "NETZWERK")
-	box.add_child(Ui.label("Windows und Android fahren zusammen, alle im selben Netz.", 15, Ui.MUTED))
+	box.add_child(Ui.label("Windows und Android fahren zusammen, daheim oder übers Internet.", 15, Ui.MUTED))
 	var row0 := HBoxContainer.new()
 	var nl := Ui.label("Dein Name", 18, Ui.MUTED)
 	nl.custom_minimum_size.x = 120
@@ -572,7 +575,7 @@ func _network() -> void:
 	box.add_child(hosts_box)
 	var row := HBoxContainer.new()
 	var ip := LineEdit.new()
-	ip.placeholder_text = "oder Adresse, z. B. 192.168.0.20"
+	ip.placeholder_text = "Einladungscode oder Adresse"
 	ip.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ip.text_submitted.connect(func(t: String) -> void: _join(t))
 	row.add_child(ip)
@@ -622,7 +625,7 @@ func _drop_hosts() -> void:
 
 func _join(address: String, others := []) -> void:
 	if address.strip_edges().is_empty():
-		status.text = "Bitte eine Adresse eingeben."
+		status.text = "Bitte einen Einladungscode oder eine Adresse eingeben."
 		return
 	var err := Net.join(address, others)
 	if err.is_empty():
@@ -635,8 +638,10 @@ func _lobby() -> void:
 	var box := _page()
 	_head(box, "LOBBY")
 	if Net.is_host():
-		var a := Net.addresses()
-		box.add_child(Ui.label("Deine Adresse: " + (a[0] if not a.is_empty() else "kein Netz gefunden"), 16, Ui.AMBER))
+		invite = VBoxContainer.new()
+		invite.add_theme_constant_override("separation", 4)
+		box.add_child(invite)
+		_fill_invite()
 	lobby_list = VBoxContainer.new()
 	lobby_list.add_theme_constant_override("separation", 4)
 	lobby_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -662,6 +667,49 @@ func _lobby() -> void:
 	_chat_panel()
 	_focus(b)
 	_fill_lobby()
+
+
+## Zeile unter der Überschrift: Adresse im Heimnetz und auf Wunsch der Einladungscode fürs Internet.
+func _fill_invite() -> void:
+	if not is_instance_valid(invite):
+		return
+	for c in invite.get_children():
+		c.queue_free()
+	var net := Net.internet
+	var row := HBoxContainer.new()
+	invite.add_child(row)
+	var a := Net.addresses()
+	var home := Ui.label("Im Heimnetz: " + (a[0] if not a.is_empty() else "kein Netz gefunden"), 16, Ui.MUTED)
+	home.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(home)
+	if net.state in [Online.OFF, Online.FAILED]:
+		var b := Ui.button("Internet öffnen" if net.state == Online.OFF else "Nochmal", net.open)
+		b.custom_minimum_size.y = 40
+		b.add_theme_font_size_override("font_size", 16)
+		row.add_child(b)
+	elif net.state == Online.ASKING:
+		row.add_child(Ui.label("Router wird gefragt …", 16, Ui.AMBER))
+	else:
+		var line := HBoxContainer.new()
+		invite.add_child(line)
+		var code := Ui.label(net.code, 24, Ui.AMBER)
+		code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(code)
+		var copy: Button
+		copy = Ui.button("Kopieren", func() -> void:
+			DisplayServer.clipboard_set(net.code)
+			copy.text = "Kopiert")
+		copy.custom_minimum_size.y = 40
+		copy.add_theme_font_size_override("font_size", 16)
+		line.add_child(copy)
+	var hint := net.note
+	if net.state == Online.OPEN:
+		hint = "Nur an Freunde geben, der Code enthält deine Internetadresse. Er gilt, solange die Lobby offen ist."
+	if not hint.is_empty():
+		var l := Ui.label(hint, 14, Ui.MUTED if net.state == Online.OPEN else Ui.RUST.lightened(0.2))
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 430
+		invite.add_child(l)
 
 
 ## Chat oben rechts: Verlauf, Eingabezeile, dazu Kurztexte für Controller und Touch.

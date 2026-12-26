@@ -30,16 +30,21 @@ var _my_id := randi() % 1000000000 + 1
 ## Weitere Adressen desselben Gastgebers, falls die erste nicht antwortet
 var _others: Array = []
 var _join_t := 0.0
+var internet: Online
+var _key := 0  # Kennwort aus dem Einladungscode, für die Anmeldung
+var _wrong := {}  # Adresse -> falsche Kennwörter
 var _patient := 1
 var _probe_t := 0.0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	internet = Online.new()
+	add_child(internet)
 	me.sys = "handy" if OS.has_feature("mobile") else "pc"
-	multiplayer.peer_connected.connect(func(_id: int) -> void: pass)
+	multiplayer.peer_connected.connect(_knock)
 	multiplayer.peer_disconnected.connect(_gone)
-	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, me, MAGIC))
+	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, me.merged({"key": _key}), MAGIC))
 	multiplayer.connection_failed.connect(_join_next)
 	multiplayer.server_disconnected.connect(func() -> void: leave("Der Gastgeber hat das Spiel beendet."))
 
@@ -62,6 +67,7 @@ func host() -> String:
 	me.ready = false
 	chat_log.clear()
 	players = {1: _clean(me)}
+	_wrong.clear()
 	_answer = PacketPeerUDP.new()
 	if _answer.bind(FIND_PORT) != OK:
 		_answer = null
@@ -70,6 +76,13 @@ func host() -> String:
 
 
 func join(address: String, others := []) -> String:
+	_key = 0
+	var invite := Online.decode(address)
+	if not invite.is_empty():
+		address = invite.address
+		_key = invite.key
+	elif not address.contains(".") and not address.contains(":") and address.strip_edges().length() > 8:
+		return "Der Einladungscode stimmt so nicht. Bitte noch einmal prüfen."
 	# Erst jede Adresse kurz versuchen, dann alle noch einmal mit mehr Geduld
 	var all := [address] + others.filter(func(a: String) -> bool: return a != address)
 	_others = all.slice(1) + all
@@ -79,7 +92,12 @@ func join(address: String, others := []) -> String:
 
 func _connect_to(address: String) -> String:
 	var p := ENetMultiplayerPeer.new()
-	if p.create_client(address.strip_edges(), PORT) != OK:
+	var bits := address.strip_edges().split(":")
+	var port := PORT
+	if bits.size() == 2:
+		address = bits[0]
+		port = clampi(int(bits[1]), 1, 65535)
+	if p.create_client(address.strip_edges(), port) != OK:
 		return "Ungültige Adresse."
 	multiplayer.multiplayer_peer = p
 	online = true
@@ -97,7 +115,7 @@ func _join_next() -> void:
 	if multiplayer.multiplayer_peer:
 		multiplayer.multiplayer_peer.close()
 	if _others.is_empty():
-		leave("Keine Verbindung zum Gastgeber.")
+		leave("Keine Verbindung zum Gastgeber." if _key == 0 else "Unter diesem Code antwortet niemand. Ist die Lobby noch offen?")
 	else:
 		_connect_to(_others.pop_front())
 
@@ -108,6 +126,7 @@ func leave(reason := "") -> void:
 	online = false
 	in_match = false
 	players = {}
+	internet.close()
 	if _answer:
 		_answer.close()
 		_answer = null
@@ -121,12 +140,43 @@ func _hello(info: Dictionary, magic: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
+	if not _invited(id, int(info.get("key", 0)) if typeof(info.get("key", 0)) == TYPE_INT else -1):
+		_deny.rpc_id(id, "Kein Zutritt ohne gültigen Einladungscode. Frag den Gastgeber nach einem neuen.")
+		_kick_later(id, 1.0)
+		return
 	if magic != MAGIC or in_match or players.size() >= MAX_PLAYERS:
 		_deny.rpc_id(id, "Das Spiel läuft schon oder ist voll." if magic == MAGIC else "Andere Spielversion. Bitte auf beiden Geräten aktualisieren.")
+		_kick_later(id, 1.0)
 		return
 	players[id] = _clean(info)
 	_push()
 	_chat.rpc(0, "", "%s ist dabei." % players[id].name)
+
+
+## Wer sich nicht anmeldet, belegt keinen Platz.
+func _knock(id: int) -> void:
+	if multiplayer.is_server():
+		_kick_later(id, 6.0)
+
+
+func _kick_later(id: int, wait: float) -> void:
+	await get_tree().create_timer(wait).timeout
+	if online and multiplayer.is_server() and not players.has(id) and id in multiplayer.get_peers():
+		multiplayer.multiplayer_peer.disconnect_peer(id)
+
+
+## Aus dem Heimnetz darf jeder herein, von außen nur mit dem Kennwort aus dem Einladungscode.
+func _invited(id: int, key: int) -> bool:
+	var peer: ENetPacketPeer = multiplayer.multiplayer_peer.get_peer(id)
+	var from := peer.get_remote_address() if peer else ""
+	if Online.private(from) and Online.pretend == "":
+		return true
+	if _wrong.get(from, 0) > 12:
+		return false
+	if internet.state in [Online.OPEN, Online.BY_HAND] and key == internet.key:
+		return true
+	_wrong[from] = _wrong.get(from, 0) + 1
+	return false
 
 
 @rpc("authority", "call_remote", "reliable")
