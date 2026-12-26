@@ -95,6 +95,7 @@ var anchors: Array[Vector3] = []
 var net_pos := Vector3.ZERO
 var net_rot := Quaternion.IDENTITY
 var net_vel := Vector3.ZERO
+var net_age := 0.0  # Sekunden seit der letzten Meldung vom Gastgeber
 var look_zones := Vector4.ONE * -1.0
 var look_burnt := -1.0
 var lost_wheel := -1  # welches Rad in der Anzeige fehlt
@@ -313,7 +314,10 @@ func _physics_process(dt: float) -> void:
 	xf_old = xf_new
 	xf_new = global_transform
 	if not sim:
-		net_pos += net_vel * dt
+		# Kurze Lücken überbrücken, bei längerer Stille stehen bleiben statt ins Blaue zu fahren
+		net_age += dt
+		if net_age < 0.35:
+			net_pos += net_vel * dt
 		global_position = global_position.lerp(net_pos, 1.0 - exp(-14.0 * dt)) if global_position.distance_to(net_pos) < 12.0 else net_pos
 		quaternion = quaternion.slerp(net_rot, 1.0 - exp(-14.0 * dt))
 		# Restzeiten laufen zur Anzeige mit, das Ende bestimmt der Gastgeber

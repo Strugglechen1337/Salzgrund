@@ -414,6 +414,8 @@ func _physics_process(dt: float) -> void:
 func e_go() -> void:
 	print("Los nach %.1f s Laden" % ((Time.get_ticks_msec() - begun_at) / 1000.0))
 	hold = false
+	if not host():
+		Net.patience(false)
 	if is_instance_valid(probe):
 		probe.queue_free()
 	go_at = Time.get_ticks_msec()
@@ -496,6 +498,7 @@ func _snap(chunk: Array) -> void:
 		v.net_pos = s[1]
 		v.net_rot = s[2]
 		v.net_vel = s[3]
+		v.net_age = 0.0
 		v.armor = s[4]
 		v.apply_flags(s[5])
 		v.slot = s[6]
@@ -947,8 +950,6 @@ func _process(dt: float) -> void:
 		if frames >= 12 and (smooth >= 8 and now - begun_at > 1200 or now - begun_at > 18000):
 			told = true
 			_loaded.rpc_id(1)
-			if not host():
-				Net.patience(false)
 	for p in pickups.values():
 		p.mesh.rotation.y += dt * 1.4
 		p.mesh.position.y = -0.55 + sin(Time.get_ticks_msec() * 0.003 + p.pos.x) * 0.14
