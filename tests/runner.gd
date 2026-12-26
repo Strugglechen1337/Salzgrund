@@ -10,6 +10,7 @@ var stats := {"air": 0.0, "stuck": 0.0, "max": 0.0, "sum": 0.0, "samples": 0}
 var used := {}
 var said := 0
 var lost := false
+var pic := 0
 
 
 func _ready() -> void:
@@ -75,7 +76,7 @@ func _physics_process(dt: float) -> void:
 	t += dt
 	var g: Node = main.game
 	if not g.active:
-		if t > 40.0 and kind != "seiten" and kind != "shots":
+		if t > float(_arg("warten", "40")) and kind != "seiten" and kind != "shots":
 			print("ZEIT ABGELAUFEN ohne Spiel")
 			get_tree().quit(1)
 		return
@@ -100,12 +101,15 @@ func _physics_process(dt: float) -> void:
 				get_tree().quit(1)
 	for s in g.arms.shots.values():
 		used[Data.WEAPONS[s.w].name] = true
+	if kind == "host" and _arg("out", "") != "" and g.running and g.time > pic * 6.0 + 3.0:
+		pic += 1
+		get_viewport().get_texture().get_image().save_jpg("%s/host%02d.jpg" % [out, pic], 0.9)
 	if kind in ["host", "join"] and int(t * 60) % 300 == 0:
 		var line := []
 		for v: Vehicle in g.vehicles.values():
 			line.append("%s %s %d Z%s" % [v.pname, str(v.global_position.round()), v.armor, str((v.zones * 100.0).round())])
 		print("%s t=%.0f %s" % [kind, g.time, " | ".join(line)])
-	if kind in ["bots", "host", "join"] and g.time > (260.0 if kind == "bots" else 28.0):
+	if kind in ["bots", "host", "join"] and g.time > float(_arg("dauer", "260" if kind == "bots" else "28")):
 		_report("Zeitgrenze")
 
 

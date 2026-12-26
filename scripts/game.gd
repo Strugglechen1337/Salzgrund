@@ -22,6 +22,11 @@ var pickups := {}
 var respawns: Array[Dictionary] = []
 var local_vid := -1
 var countdown := 0.0
+## Vor dem Countdown warten alle, bis auch das langsamste Gerät die Arena geladen hat
+var hold := false
+var hold_t := 0.0
+var waiting := {}
+var frames := 0
 var time := 0.0
 var wave := 0
 var wave_wait := 0.0
@@ -114,6 +119,13 @@ func start(c: Dictionary) -> void:
 		cam.global_position = v.global_position + Vector3(0, 13, 0) - v.forward() * 30.0 + v.global_basis.x * 16.0
 	countdown = 3.6
 	count_shown = 0
+	hold = true
+	hold_t = 0.0
+	frames = 0
+	waiting.clear()
+	for info in c.roster:
+		if info.peer != 0:
+			waiting[info.peer] = true
 	if host():
 		for i in arena.pickup_spots.size():
 			_spawn_pickup(_roll(), arena.pickup_spots[i], i, randf() < 0.2)
@@ -267,7 +279,11 @@ func alive(team := -1) -> int:
 func _physics_process(dt: float) -> void:
 	if not active:
 		return
-	if countdown > 0.0:
+	if hold:
+		hold_t += dt
+		if host() and (waiting.is_empty() or hold_t > 25.0):
+			ev("go", [])
+	elif countdown > 0.0:
 		countdown -= dt
 		if ceili(countdown) != count_shown and countdown > 0.0 and countdown <= 3.0:
 			count_shown = ceili(countdown)
@@ -275,6 +291,9 @@ func _physics_process(dt: float) -> void:
 		if countdown <= 0.0:
 			running = true
 			Sfx.ui("los", -2.0)
+			# Kurzer Startschutz
+			for v: Vehicle in vehicles.values():
+				v.shield_t = maxf(v.shield_t, 3.0)
 	if running:
 		time += dt
 	_storm(dt)
@@ -292,6 +311,16 @@ func _physics_process(dt: float) -> void:
 			snap_t = 1.0 / 30.0
 			_send_snap()
 	arms.tick(dt)
+
+
+func e_go() -> void:
+	hold = false
+
+
+## Meldet dem Gastgeber, dass die Arena steht und die ersten Bilder gezeichnet sind.
+@rpc("any_peer", "call_local", "reliable")
+func _loaded() -> void:
+	waiting.erase(maxi(1, multiplayer.get_remote_sender_id()))
 
 
 func _read_local() -> void:
@@ -327,6 +356,7 @@ func _input_from(th: float, st: float, b: int, sw: int) -> void:
 
 
 func peer_left(id: int) -> void:
+	waiting.erase(id)
 	if active and host():
 		for v: Vehicle in vehicles.values():
 			if v.peer == id:
@@ -748,6 +778,9 @@ func _storm(dt: float) -> void:
 func _process(dt: float) -> void:
 	if not active or cam == null:
 		return
+	frames += 1
+	if frames == 4:
+		_loaded.rpc_id(1)
 	for p in pickups.values():
 		p.mesh.rotation.y += dt * 1.4
 		p.mesh.position.y = -0.55 + sin(Time.get_ticks_msec() * 0.003 + p.pos.x) * 0.14

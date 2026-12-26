@@ -37,13 +37,18 @@ static var _parts := {}
 static var _meshes := {}
 static var _mats := {}
 static var _surface: Shader
-static var _grain: ImageTexture
+static var _grain: Texture2D
 
 
 ## Rot: grobe Wolken, Grün: feines Korn, Blau: Abstand zum Zellrand (Risse und Löcher).
-static func grain() -> ImageTexture:
-	if _grain:
-		return _grain
+static func grain() -> Texture2D:
+	if _grain == null:
+		_grain = load("res://assets/koernung.png")
+	return _grain
+
+
+## Rechnet die Struktur aus; tools/vorbereiten.gd legt sie als Bild ab, damit der Start schnell geht.
+static func bake_grain() -> Image:
 	var n := 256
 	var im: Array[Image] = []
 	for i in 3:
@@ -66,9 +71,7 @@ static func grain() -> ImageTexture:
 		data[i * 3 + 1] = g[i]
 		data[i * 3 + 2] = b[i]
 	var out := Image.create_from_data(n, n, false, Image.FORMAT_RGB8, data)
-	out.generate_mipmaps()
-	_grain = ImageTexture.create_from_image(out)
-	return _grain
+	return out
 
 
 static func material(paint := {}, half := Vector3.ZERO) -> ShaderMaterial:

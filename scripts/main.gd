@@ -155,9 +155,10 @@ func _process(dt: float) -> void:
 		var t := Time.get_ticks_msec() * 0.0002
 		# In der Lobby stehen links und rechts Tafeln: der Wagen rückt nach hinten in die Mitte
 		cam_shift = lerpf(cam_shift, 1.0 if is_instance_valid(lobby_list) else 0.0, 1.0 - exp(-4.0 * dt))
-		stage_cam.h_offset = lerpf(-1.75, 0.95, cam_shift)
+		stage_cam.h_offset = lerpf(-1.75, 0.15, cam_shift)
 		stage_cam.look_at_from_position(Vector3(0.6 + sin(t) * 0.35, 1.1 + sin(t * 1.7) * 0.08 + cam_shift * 0.6, -10.4 - cam_shift * 8.0), Vector3(0.6 * (1.0 - cam_shift), -0.75 + cam_shift * 0.6, 0))
 	_lift_for_keyboard()
+	_drop_hosts()
 	if OS.has_feature("mobile") and game.active:
 		_adapt(dt)
 
@@ -479,20 +480,44 @@ func _network() -> void:
 
 
 func _found(h: Dictionary) -> void:
-	if not is_instance_valid(hosts_box) or hosts.has(h.name):
+	if not is_instance_valid(hosts_box):
+		return
+	var key: Variant = h.id if h.id else h.ip
+	if hosts.has(key):
+		var known: Dictionary = hosts[key]
+		known.seen = Time.get_ticks_msec()
+		if not h.ip in known.ips:
+			known.ips.append(h.ip)
+		if is_instance_valid(known.button):
+			known.button.text = "%s  ·  %d dabei" % [h.name, h.n]
 		return
 	if hosts.is_empty():
 		for c in hosts_box.get_children():
 			c.queue_free()
-	hosts[h.name] = h
-	hosts_box.add_child(Ui.button("%s  ·  %d dabei" % [h.name, h.n], _join.bind(h.ip), 0, "ok"))
+	var ips: Array = [h.ip]
+	var b := Ui.button("%s  ·  %d dabei" % [h.name, h.n], func() -> void: _join(ips[0], ips), 0, "ok")
+	hosts[key] = {"ips": ips, "button": b, "seen": Time.get_ticks_msec()}
+	hosts_box.add_child(b)
 
 
-func _join(address: String) -> void:
+## Wer nicht mehr antwortet, verschwindet aus der Liste.
+func _drop_hosts() -> void:
+	if not is_instance_valid(hosts_box):
+		return
+	for key in hosts.keys():
+		if Time.get_ticks_msec() - hosts[key].seen > 6000:
+			if is_instance_valid(hosts[key].button):
+				hosts[key].button.queue_free()
+			hosts.erase(key)
+			if hosts.is_empty():
+				hosts_box.add_child(Ui.label("Suche läuft …", 16, Ui.MUTED))
+
+
+func _join(address: String, others := []) -> void:
 	if address.strip_edges().is_empty():
 		status.text = "Bitte eine Adresse eingeben."
 		return
-	var err := Net.join(address)
+	var err := Net.join(address, others)
 	if err.is_empty():
 		_lobby()
 	else:

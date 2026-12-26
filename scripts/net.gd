@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND2"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND3"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
@@ -24,6 +24,11 @@ var in_match := false
 var _answer: PacketPeerUDP
 var _probe: PacketPeerUDP
 var _sweep := 0
+## Erkennungsnummer des Gastgebers: Ein Rechner mit mehreren Netzen antwortet unter mehreren Adressen
+var _my_id := randi() % 1000000000 + 1
+## Weitere Adressen desselben Gastgebers, falls die erste nicht antwortet
+var _others: Array = []
+var _join_t := 0.0
 var _probe_t := 0.0
 
 
@@ -33,7 +38,7 @@ func _ready() -> void:
 	multiplayer.peer_connected.connect(func(_id: int) -> void: pass)
 	multiplayer.peer_disconnected.connect(_gone)
 	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, me, MAGIC))
-	multiplayer.connection_failed.connect(func() -> void: leave("Keine Verbindung zum Gastgeber."))
+	multiplayer.connection_failed.connect(_join_next)
 	multiplayer.server_disconnected.connect(func() -> void: leave("Der Gastgeber hat das Spiel beendet."))
 
 
@@ -52,6 +57,7 @@ func host() -> String:
 		return "Port %d ist belegt. Läuft schon ein Spiel?" % PORT
 	multiplayer.multiplayer_peer = p
 	online = true
+	_join_t = 5.0
 	me.ready = false
 	chat_log.clear()
 	players = {1: _clean(me)}
@@ -62,7 +68,13 @@ func host() -> String:
 	return ""
 
 
-func join(address: String) -> String:
+func join(address: String, others := []) -> String:
+	_others = others.duplicate()
+	_others.erase(address)
+	return _connect_to(address)
+
+
+func _connect_to(address: String) -> String:
 	var p := ENetMultiplayerPeer.new()
 	if p.create_client(address.strip_edges(), PORT) != OK:
 		return "Ungültige Adresse."
@@ -73,6 +85,17 @@ func join(address: String) -> String:
 	players = {}
 	stop_search()
 	return ""
+
+
+func _join_next() -> void:
+	if not online or players.size() > 0:
+		return
+	if multiplayer.multiplayer_peer:
+		multiplayer.multiplayer_peer.close()
+	if _others.is_empty():
+		leave("Keine Verbindung zum Gastgeber.")
+	else:
+		_connect_to(_others.pop_front())
 
 
 func leave(reason := "") -> void:
@@ -245,12 +268,16 @@ func stop_search() -> void:
 
 
 func _process(dt: float) -> void:
+	if online and _join_t > 0.0 and players.is_empty():
+		_join_t -= dt
+		if _join_t <= 0.0:
+			_join_next()
 	if _answer:
 		while _answer.get_available_packet_count() > 0:
 			var msg := _answer.get_packet().get_string_from_utf8()
 			if msg == MAGIC + "?" and not in_match:
 				_answer.set_dest_address(_answer.get_packet_ip(), _answer.get_packet_port())
-				_answer.put_packet((MAGIC + "!" + JSON.stringify({"name": me.name, "n": players.size()})).to_utf8_buffer())
+				_answer.put_packet((MAGIC + "!" + JSON.stringify({"name": me.name, "n": players.size(), "id": _my_id})).to_utf8_buffer())
 	if _probe:
 		_probe_t -= dt
 		if _probe_t <= 0.0:
@@ -269,7 +296,10 @@ func _process(dt: float) -> void:
 			if msg.begins_with(MAGIC + "!"):
 				var d: Variant = JSON.parse_string(msg.substr(MAGIC.length() + 1))
 				if d is Dictionary:
-					found.emit({"ip": _probe.get_packet_ip(), "name": str(d.get("name", "?")).substr(0, 16), "n": int(d.get("n", 1))})
+					var ip := _probe.get_packet_ip()
+					# Rundruf- und Netzadressen taugen nicht zum Verbinden
+					if not (ip.ends_with(".255") or ip.ends_with(".0")):
+						found.emit({"ip": ip, "name": str(d.get("name", "?")).substr(0, 16), "n": int(d.get("n", 1)), "id": int(d.get("id", 0))})
 
 
 static func addresses() -> Array[String]:
