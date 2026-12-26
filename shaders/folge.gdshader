@@ -11,7 +11,9 @@ uniform bool axis = false; // um die eigene Längsachse zur Kamera drehen statt 
 uniform bool lying = false; // Bild läuft von links nach rechts entlang der Achse
 uniform float glow = 1.0;  // zusätzliche Leuchtkraft des Feueranteils
 uniform float side = 1.0;  // -1 spiegelt
-varying float page;
+// Flach: Eine ganze Seitenzahl springt sonst beim Mischen über die Fläche zwischen zwei Bildern
+varying flat float page;
+uniform float dim = 1.0; // nachts leuchtet Staub nicht, Feuer schon
 varying vec2 at;
 
 void vertex() {
@@ -73,6 +75,6 @@ void fragment() {
 	vec3 light = pow(max(c.rgb / whole, vec3(0.0)), vec3(2.2)) * whole;
 	// Was heller ist als seine Deckung erlaubt, ist Feuer
 	float hot = clamp((max(light.r, max(light.g, light.b)) - c.a * 0.35) * 1.6, 0.0, 1.0);
-	ALBEDO = light * COLOR.rgb * COLOR.a * (1.0 + glow * hot);
+	ALBEDO = light * COLOR.rgb * COLOR.a * mix(dim, 1.0, hot) * (1.0 + glow * hot);
 	ALPHA = c.a * COLOR.a;
 }

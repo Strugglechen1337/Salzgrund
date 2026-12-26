@@ -214,13 +214,13 @@ func _make_fx(s: Vector3) -> void:
 	if game.arena and game.arena.look.night > 0.5:
 		beam = SpotLight3D.new()
 		beam.light_color = Color("ffe2b0")
-		beam.light_energy = 16.0 if peer == Net.my_id() else 9.0
+		beam.light_energy = 42.0 if peer == Net.my_id() else 20.0
 		beam.spot_range = 44.0 if peer == Net.my_id() else 26.0
 		beam.spot_angle = 34.0
 		beam.spot_angle_attenuation = 0.8
 		beam.light_specular = 0.3
 		beam.position = Vector3(0, s.y * 0.1, -s.z * 0.5 - 0.35)
-		beam.rotation_degrees.x = -5.0
+		beam.rotation_degrees.x = -8.0
 		add_child(beam)
 	flames = AudioStreamPlayer3D.new()
 	flames.unit_size = 12.0

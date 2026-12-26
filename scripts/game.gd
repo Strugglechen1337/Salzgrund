@@ -114,6 +114,7 @@ func start(c: Dictionary) -> void:
 	arena = Arena.make(c.get("arena", 0))
 	add_child(arena)
 	arena.build(c.seed)
+	Fx.set_dim(1.0 - 0.62 * arena.look.night)
 	arms = Arsenal.new()
 	arms.game = self
 	add_child(arms)
@@ -931,10 +932,19 @@ func _process(dt: float) -> void:
 	if controls and controls.looking_back():
 		f = -f
 	var big: float = Data.VEHICLES[v.kind].size.z / 4.3
-	var top := here.origin + Vector3.UP * 2.6
+	# Unter einer Decke bleibt die Kamera darunter, sonst landet sie im Stockwerk darüber
+	var roof := arms.ray(here.origin, here.origin + Vector3.UP * 9.0, 1)
+	var under: float = 9.0 if roof.is_empty() else roof.position.y - here.origin.y
+	var top := here.origin + Vector3.UP * minf(2.6, under - 0.4)
 	var want := here.origin - f * (7.2 + 2.1 * big) + Vector3.UP * (2.5 + 1.3 * big)
 	# Verdeckt etwas die Sicht, erst höher schauen, sonst näher heran
 	for lift in [0.0, 2.0, 4.5, 7.5]:
+		if under < 8.9 and want.y + lift > here.origin.y + under - 0.4:
+			want.y = minf(want.y, here.origin.y + under - 0.4)
+			var gone := arms.ray(top, want, 1)
+			if not gone.is_empty():
+				want = gone.position + (top - want).normalized() * 0.5
+			break
 		var hit := arms.ray(top, want + Vector3.UP * lift, 1)
 		if hit.is_empty():
 			want.y += lift
@@ -942,14 +952,15 @@ func _process(dt: float) -> void:
 		if lift == 7.5:
 			want = hit.position + (top - want).normalized() * 0.5
 	# Steht etwas im Weg, weicht die Kamera nach oben aus statt ins Heck zu kriechen
-	want.y += maxf(0.0, 7.5 - want.distance_to(here.origin)) * 0.6
+	if under > 8.9:
+		want.y += maxf(0.0, 7.5 - want.distance_to(here.origin)) * 0.6
 	var pace := 3.2 if countdown > 0.0 else 7.5
 	want.y = maxf(want.y, arena.height(want.x, want.z) + 1.4)
 	var at := cam.global_position.lerp(want, 1.0 - exp(-pace * dt))
 	# Nie in den eigenen Wagen hinein
 	var gap := at - here.origin
 	var least := 4.6 + big
-	if gap.length() < least:
+	if gap.length() < least and under > 8.9:
 		at = here.origin + (gap.normalized() * 0.4 + Vector3.UP * 0.6 - f * 0.4).normalized() * least
 	# Bleibt die Sicht länger als einen Wimpernschlag verdeckt (Rampe, Brücke), springt die Kamera davor
 	var block := arms.ray(top, at, 1)

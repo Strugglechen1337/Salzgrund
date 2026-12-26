@@ -176,6 +176,10 @@ static func environment(m := MOOD) -> WorldEnvironment:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = m.ambient
+	if m.night > 0.5:
+		# Der Nachthimmel gibt zu wenig her: gleichmäßiges, bläuliches Restlicht, damit Wagen im Schatten lesbar bleiben
+		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		e.ambient_light_color = Color("7d8bb0")
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	e.tonemap_exposure = m.exposure
 	e.tonemap_white = 5.0

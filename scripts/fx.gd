@@ -81,6 +81,16 @@ static func warm() -> void:
 	brass()
 
 
+static var _dim := 1.0
+
+
+## Helligkeit von Rauch und Staub an die Tageszeit anpassen.
+static func set_dim(value: float) -> void:
+	_dim = value
+	for m: ShaderMaterial in _mats.values():
+		m.set_shader_parameter("dim", value)
+
+
 static func mat(key: String, side := 1.0, loops := 1.0) -> ShaderMaterial:
 	var id := "%s%d%.2f" % [key, side, loops]
 	if not _mats.has(id):
@@ -96,6 +106,7 @@ static func mat(key: String, side := 1.0, loops := 1.0) -> ShaderMaterial:
 		m.set_shader_parameter("lying", b[6])
 		m.set_shader_parameter("glow", b[7])
 		m.set_shader_parameter("side", side)
+		m.set_shader_parameter("dim", _dim)
 		m.set_shader_parameter("loops", loops)
 		_mats[id] = m
 	return _mats[id]

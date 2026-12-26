@@ -287,6 +287,7 @@ func _stage() -> void:
 	stage = Node3D.new()
 	add_child(stage)
 	stage.add_child(Arena.environment())
+	Fx.set_dim(1.0)
 	var sun := Arena.sunlight()
 	sun.rotation_degrees = Vector3(-24, 205, 0)
 	stage.add_child(sun)
