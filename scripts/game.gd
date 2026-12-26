@@ -23,9 +23,12 @@ var respawns: Array[Dictionary] = []
 var local_vid := -1
 var countdown := 0.0
 ## Vor dem Countdown warten alle, bis auch das langsamste Gerät die Arena geladen hat
+## Ereignisse, die ein Nachzügler nicht mehr zu sehen braucht
+const PASSING := ["say", "crash", "combo", "cone", "bolt", "rail", "rope", "warn", "strike", "emp", "special"]
 var hold := false
 var hold_t := 0.0
 var waiting := {}
+var backlog := {}  # Fahrer, der noch lädt -> aufgehobene Ereignisse
 var frames := 0
 var smooth := 0  # flüssige Bilder in Folge, erst dann ist ein Gerät wirklich bereit
 var frame_at := 0
@@ -64,8 +67,39 @@ func host() -> bool:
 	return Net.is_host()
 
 
+## Wer noch lädt, bekommt seine Ereignisse gesammelt nachgereicht (siehe _keep_for). Das Netzprotokoll verdoppelt sonst bei
+## jedem unbeantworteten Paket die Wartezeit, und das Startsignal käme erst lange nach dem Laden an.
 func ev(kind: String, args: Array) -> void:
-	_ev.rpc(kind, args)
+	if Net.online and waiting.keys().any(func(id: int) -> bool: return id != Net.my_id()):
+		for id in multiplayer.get_peers():
+			if waiting.has(id):
+				_keep_for(id, kind, args)
+			else:
+				_ev.rpc_id(id, kind, args)
+		_ev(kind, args)
+	else:
+		_ev.rpc(kind, args)
+
+
+## Nur was bleibt, zählt für Nachzügler: verpuffte Schüsse und reine Effekte fallen weg.
+func _keep_for(id: int, kind: String, args: Array) -> void:
+	if kind in PASSING:
+		return
+	var list: Array = backlog.get_or_add(id, [])
+	if kind == "boom" or kind == "thud":
+		list.assign(list.filter(func(e: Array) -> bool: return not (e[0] in ["shot", "stick"] and e[1][0] == args[0])))
+		return
+	list.append([kind, args.duplicate(true), Time.get_ticks_msec()])
+
+
+func _hand_over(id: int) -> void:
+	for e: Array in backlog.get(id, []):
+		if e[0] == "field":
+			e[1][3] -= (Time.get_ticks_msec() - e[2]) / 1000.0
+			if e[1][3] <= 0.0:
+				continue
+		_ev.rpc_id(id, e[0], e[1])
+	backlog.erase(id)
 
 
 @rpc("authority", "call_local", "reliable")
@@ -107,6 +141,7 @@ func start(c: Dictionary) -> void:
 	mode = c.mode
 	difficulty = c.diff
 	active = true
+	Net.patience(true)
 	Fx.warm()
 	fx = Node3D.new()
 	add_child(fx)
@@ -138,6 +173,7 @@ func start(c: Dictionary) -> void:
 	told = false
 	begun_at = Time.get_ticks_msec()
 	waiting.clear()
+	backlog.clear()
 	for info in c.roster:
 		if info.peer != 0:
 			waiting[info.peer] = true
@@ -360,7 +396,8 @@ func _physics_process(dt: float) -> void:
 	if host():
 		for v: Vehicle in vehicles.values():
 			if v.state == Vehicle.ALIVE and running:
-				if v.peer == 0 or (autopilot and v.vid == local_vid):
+				# Wer noch lädt, steht nicht als Zielscheibe herum, solange fährt die KI
+				if v.peer == 0 or waiting.has(v.peer) or (autopilot and v.vid == local_vid):
 					Ai.think(v, self, dt)
 			arms.drive(v, dt)
 			if running and not over:
@@ -375,6 +412,7 @@ func _physics_process(dt: float) -> void:
 
 
 func e_go() -> void:
+	print("Los nach %.1f s Laden" % ((Time.get_ticks_msec() - begun_at) / 1000.0))
 	hold = false
 	if is_instance_valid(probe):
 		probe.queue_free()
@@ -384,7 +422,12 @@ func e_go() -> void:
 ## Meldet dem Gastgeber, dass die Arena steht und die ersten Bilder gezeichnet sind.
 @rpc("any_peer", "call_local", "reliable")
 func _loaded() -> void:
-	waiting.erase(maxi(1, multiplayer.get_remote_sender_id()))
+	var id := maxi(1, multiplayer.get_remote_sender_id())
+	if not host() or not waiting.has(id):
+		return
+	waiting.erase(id)
+	_hand_over(id)
+	Net.patience(false, id)
 
 
 func _read_local() -> void:
@@ -421,6 +464,7 @@ func _input_from(th: float, st: float, b: int, sw: int) -> void:
 
 func peer_left(id: int) -> void:
 	waiting.erase(id)
+	backlog.erase(id)
 	if active and host():
 		for v: Vehicle in vehicles.values():
 			if v.peer == id:
@@ -903,6 +947,8 @@ func _process(dt: float) -> void:
 		if frames >= 12 and (smooth >= 8 and now - begun_at > 1200 or now - begun_at > 18000):
 			told = true
 			_loaded.rpc_id(1)
+			if not host():
+				Net.patience(false)
 	for p in pickups.values():
 		p.mesh.rotation.y += dt * 1.4
 		p.mesh.position.y = -0.55 + sin(Time.get_ticks_msec() * 0.003 + p.pos.x) * 0.14

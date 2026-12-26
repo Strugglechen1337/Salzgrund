@@ -120,6 +120,26 @@ func _join_next() -> void:
 		_connect_to(_others.pop_front())
 
 
+## Beim Laden der Arena steht ein Handy schon mal lange still, ohne weg zu sein. So lange darf die Leitung schweigen,
+## danach fällt ein verschwundener Fahrer wieder zügig auf. id 0 meint alle.
+func patience(loading: bool, id := 0) -> void:
+	if not loading:
+		# Erst die liegen gebliebenen Bestätigungen eintreffen lassen, sonst gilt die alte Stille sofort als Abbruch
+		await get_tree().create_timer(4.0).timeout
+	if not online or not multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		return
+	for p in multiplayer.get_peers():
+		# Gäste sehen auch einander, eine Leitung haben sie nur zum Gastgeber
+		if (id != 0 and p != id) or (not multiplayer.is_server() and p != 1):
+			continue
+		var line: ENetPacketPeer = multiplayer.multiplayer_peer.get_peer(p)
+		if line:
+			if loading:
+				line.set_timeout(1000, 90000, 90000)
+			else:
+				line.set_timeout(32, 6000, 20000)
+
+
 func leave(reason := "") -> void:
 	if not online:
 		return
