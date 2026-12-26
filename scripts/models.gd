@@ -102,6 +102,8 @@ static func material(paint := {}, half := Vector3.ZERO) -> ShaderMaterial:
 	m.set_shader_parameter("look_a", a)
 	m.set_shader_parameter("look_b", b)
 	m.set_shader_parameter("half_size", half)
+	m.set_shader_parameter("accent", Color(paint.get("accent", "1a1a1a")))
+	m.set_shader_parameter("pattern", paint.get("pattern", 0))
 	_mats[key] = m
 	return m
 

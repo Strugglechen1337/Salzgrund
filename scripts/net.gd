@@ -15,7 +15,7 @@ const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
 var players := {}  # Peer -> {name, kind, ready, sys}
-var me := {"name": "Spieler", "kind": 1, "ready": false, "sys": "pc"}
+var me := {"name": "Spieler", "kind": 1, "paint": 0, "extra": 0, "ready": false, "sys": "pc"}
 var chat_log: Array[Dictionary] = []
 var _spoke := {}  # Peer -> Zeitpunkte der letzten Nachrichten
 var settings := {"mode": "gefecht", "bots": 3, "diff": 1, "arena": -1}  # Arena -1: Zufall
@@ -144,6 +144,7 @@ func _update_me(info: Dictionary) -> void:
 
 func _clean(info: Dictionary) -> Dictionary:
 	return {"name": str(info.get("name", "?")).strip_escapes().strip_edges().substr(0, 16), "kind": clampi(int(info.get("kind", 0)), 0, Data.VEHICLES.size() - 1),
+		"paint": clampi(int(info.get("paint", 0)), 0, Garage.PAINTS.size() - 1), "extra": clampi(int(info.get("extra", 0)), 0, Garage.EXTRAS.size() - 1),
 		"ready": bool(info.get("ready", false)), "sys": "handy" if str(info.get("sys", "pc")) == "handy" else "pc"}
 
 
@@ -235,7 +236,7 @@ func start_match() -> void:
 	var list := players if online else {1: me}
 	var mode: String = settings.mode
 	for id in list:
-		roster.append({"vid": roster.size(), "peer": id, "kind": list[id].kind, "name": list[id].name, "team": 0})
+		roster.append({"vid": roster.size(), "peer": id, "kind": list[id].kind, "paint": list[id].paint, "extra": list[id].extra, "name": list[id].name, "team": 0})
 	var bots: int = clampi(settings.bots, 0, 8 - roster.size())
 	if roster.size() + bots < 2 and mode != "wellen":
 		bots = 1
@@ -243,7 +244,7 @@ func start_match() -> void:
 		# Allein gegen eine ganze Bande wäre witzlos: bis zu drei Wagen fahren zusammen
 		bots = maxi(0, 3 - roster.size())
 	for i in bots:
-		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(), "name": names[i], "team": 0})
+		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(), "paint": randi() % Garage.PAINTS.size() if randf() < 0.6 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.5 else 0, "name": names[i], "team": 0})
 	for i in roster.size():
 		roster[i].team = 1 if mode == "wellen" else (i % 2 if mode == "banden" else i)
 	in_match = true

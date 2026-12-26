@@ -6,6 +6,8 @@ uniform vec3 base[22] : source_color;
 uniform vec4 look_a[22]; // Metall, Rauheit, Abrieb, Rost
 uniform vec4 look_b[22]; // Staub, Relief, Maßstab, Leuchten
 uniform vec3 half_size = vec3(0.0); // halbe Fahrzeugmaße, 0 = keine Schadenszonen
+uniform vec3 accent : source_color = vec3(0.1);
+uniform int pattern = 0; // 1 Rennstreifen, 2 Tarnung, 3 Warnbalken, 4 zweifarbig, 5 Flammen, 6 Tiger, 7 Gold
 instance uniform vec4 zones = vec4(0.0); // vorn, hinten, links, rechts
 instance uniform float burnt = 0.0;
 varying flat int id;
@@ -56,6 +58,41 @@ void fragment() {
 		float bank = sin(op.y * 2.6 + a.r * 7.0) * 0.5 + 0.5;
 		col *= mix(vec3(0.72, 0.66, 0.62), vec3(1.12, 1.08, 1.0), bank) * (0.7 + 0.6 * b.g);
 	}
+	if (id == 0 && pattern > 0) {
+		// Muster im Wagenraum, damit es über Türen und Haube durchläuft
+		float k = 0.0;
+		vec3 paint = accent;
+		if (pattern == 1) {
+			float s = abs(abs(op.x) - 0.19);
+			k = 1.0 - smoothstep(0.10, 0.10 + fwidth(s) + 0.003, s);
+		} else if (pattern == 2) {
+			vec2 q = op.xz * vec2(0.24, 0.17) + op.y * vec2(0.16, 0.21);
+			float v = texture(grain, q).r;
+			k = smoothstep(0.50, 0.51, v);
+			paint = mix(accent, vec3(0.045, 0.04, 0.03), smoothstep(0.58, 0.59, texture(grain, q * 1.3 + 0.4).r));
+			k = max(k, smoothstep(0.58, 0.59, texture(grain, q * 1.3 + 0.4).r));
+		} else if (pattern == 3) {
+			float s = abs(fract((op.z + op.y * 1.1 + abs(op.x) * 0.9) * 1.5) - 0.5);
+			k = smoothstep(0.25 - fwidth(s), 0.25 + fwidth(s), s) * step(half_size.z * 0.5, abs(op.z));
+		} else if (pattern == 4) {
+			float line = op.y + 0.02 - 0.05 * op.z;
+			k = 1.0 - smoothstep(-0.004, 0.004, line);
+			k = max(k, step(abs(line - 0.05), 0.012));
+		} else if (pattern == 5) {
+			float back = (op.z + half_size.z) / half_size.z;
+			float u = op.x * 2.3 + op.y * 3.4;
+			float wob = texture(grain, vec2(op.z * 0.30, u * 0.11)).r - 0.5;
+			float lick = pow(abs(sin(u * 1.9 + wob * 5.0)), 1.6) * 0.75 + 0.35 * texture(grain, vec2(u * 0.13, 0.3)).r;
+			float f = 0.22 + lick - back;
+			k = smoothstep(0.0, 0.02, f);
+			paint = mix(accent, vec3(0.95, 0.62, 0.10), smoothstep(0.12, 0.55, f));
+		} else if (pattern == 6) {
+			float wob = texture(grain, vec2(op.x + op.y, op.z) * 0.21).r;
+			float s = sin(op.z * 11.0 + wob * 12.0 + abs(op.x) * 2.0);
+			k = smoothstep(0.42, 0.50, s * (0.75 + 0.5 * texture(grain, op.xz * 0.35 + op.y * 0.3).r));
+		}
+		col = mix(col, paint * (0.82 + 0.36 * (a.g * 0.65 + b.r * 0.35)), k);
+	}
 	float brick_h = 0.0;
 	vec3 brick = vec3(0.0);
 	if (id >= 20) {
@@ -80,7 +117,7 @@ void fragment() {
 	vec3 oxide = mix(vec3(0.13, 0.045, 0.02), vec3(0.36, 0.15, 0.055), b.g);
 	col = mix(col, steel, chip);
 	col = mix(col, oxide, rs);
-	float m = mix(mix(la.x, id == 20 ? 0.0 : 0.85, chip), 0.05, rs);
+	float m = mix(mix(id == 0 && pattern == 7 ? 0.92 : la.x, id == 20 ? 0.0 : 0.85, chip), 0.05, rs);
 	float r = mix(mix(la.y, id == 20 ? 0.9 : 0.42, chip), 0.92, rs) + (b.g - 0.5) * 0.25;
 	float d = lb.x * smoothstep(0.35, 0.95, normalize(wup).y) * smoothstep(0.30, 0.62, a.r * 0.7 + (1.0 - ao) * 0.5) + lb.x * 0.45 * (1.0 - ao);
 	d = clamp(d, 0.0, 0.9);

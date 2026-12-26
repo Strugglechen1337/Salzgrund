@@ -83,7 +83,9 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	if absf(ang) > 1.3 and v.speed_fwd() > 14.0:
 		v.throttle = 0.35
 	# Ziel liegt im eigenen Wendekreis: vom Gas, sonst kreist man ewig darum
-	if absf(ang) > 0.9 and minf(dist, to.length()) < 24.0 and v.speed_fwd() > 8.0:
+	var pace := v.speed_fwd()
+	var circle := pace / (Data.turn_rate(v.kind) * lerpf(1.0, 0.72, clampf(pace / 34.0, 0.0, 1.0)))
+	if pace > 6.0 and absf(ang) > 0.3 and minf(dist, to.length()) < 2.4 * circle * sin(minf(absf(ang), PI * 0.5)):
 		v.throttle = -0.4
 	# Festgefahren: zurücksetzen und andersherum einschlagen
 	if a.back > 0.0:
@@ -167,7 +169,7 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 			break
 	# Nur wer eine Reparatur in Reichweite hat, weicht dem Kampf aus
 	var need_fix := false
-	if v.armor < v.armor_max * 0.35:
+	if v.armor < v.armor_max * (0.6 if v.bare >= 0 else 0.35):
 		for id in game.pickups:
 			var p: Dictionary = game.pickups[id]
 			if p.type in FIX and a.skip.get(id, 0.0) <= game.time and v.global_position.distance_to(p.pos) < 70.0:

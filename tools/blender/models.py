@@ -294,10 +294,11 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cars  # noqa: E402
 import wasteland  # noqa: E402
 import ruins  # noqa: E402
+import extras  # noqa: E402
 KIT = sys.modules[__name__]
 WALLS = ("container", "tank", "kolonne", "tanklaster")
 SMALL = ("mast", "windpumpe", "bruecke", "kran", "flutlicht", "foerderband", "schornstein")  # viele dünne Stäbe, Teilen brächte nichts
-MODELS = {"rad": lambda k: k.wheel(), **cars.ALL, **wasteland.ALL, **ruins.ALL}
+MODELS = {"rad": lambda k: k.wheel(), **cars.ALL, **wasteland.ALL, **ruins.ALL, **extras.ALL}
 
 
 def finish(name):

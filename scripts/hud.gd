@@ -391,6 +391,8 @@ func _reticle(v: Vehicle) -> void:
 
 func _warnings(v: Vehicle) -> void:
 	var out := []
+	if v.bare >= 0:
+		out.append(["RAD AB, ZIEHT NACH %s" % ("LINKS" if v.bare % 2 == 0 else "RECHTS"), Ui.RUST])
 	if v.armor < v.armor_max * 0.3:
 		out.append(["PANZERUNG NIEDRIG", Ui.RUST])
 	if v.engine_hurt() > 0.75:

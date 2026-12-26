@@ -55,6 +55,7 @@ var skid_next := 0
 var kick := 0.0
 var cam_blocked := 0.0
 var cam_roll := 0.0
+var tally := {}  # vid -> [Abschüsse, Schaden, Eingesteckt, Fundstücke, beste Kette, Strecke], zählt der Gastgeber
 var heat := 0.0  # wie heftig gerade gekämpft wird, steuert die Musik
 var count_shown := 0
 
@@ -273,6 +274,7 @@ func clear() -> void:
 	for n in get_children():
 		n.queue_free()
 	vehicles = {}
+	tally = {}
 	pickups = {}
 	respawns = []
 	loose = []
@@ -360,6 +362,8 @@ func _physics_process(dt: float) -> void:
 				if v.peer == 0 or (autopilot and v.vid == local_vid):
 					Ai.think(v, self, dt)
 			arms.drive(v, dt)
+			if running and not over:
+				_note(v.vid, 5, absf(v.speed_fwd()) * dt)
 		_pickups_tick(dt)
 		_rules(dt)
 		snap_t -= dt
@@ -428,7 +432,7 @@ func _send_snap() -> void:
 	for v: Vehicle in vehicles.values():
 		if v.state == Vehicle.DEAD:
 			continue
-		chunk.append([v.vid, v.global_position, v.quaternion, v.linear_velocity, v.armor, v.flags(), v.slot, v.slots, v.special, v.target, v.steer, v.wreck_t, v.turbo, v.pack_zones()])
+		chunk.append([v.vid, v.global_position, v.quaternion, v.linear_velocity, v.armor, v.flags(), v.slot, v.slots, v.special, v.target, v.steer, v.wreck_t, v.turbo, v.pack_zones(), v.bare])
 		if chunk.size() == 4:
 			_snap.rpc(chunk)
 			chunk = []
@@ -458,6 +462,7 @@ func _snap(chunk: Array) -> void:
 		v.wreck_t = s[11]
 		v.turbo = s[12]
 		v.unpack_zones(s[13])
+		v.bare = clampi(s[14], -1, 3)
 
 
 # --- Schaden (nur Gastgeber) -------------------------------------------------
@@ -502,6 +507,8 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 		var before := log.size()
 		log[weapon] = time
 		mult = minf(4.0, log.size())
+		if tally.has(by):
+			tally[by][4] = maxf(tally[by][4], mult)
 		var steady := weapon in [Data.MG, Data.DREH, Data.FLAMME, Data.TURM]
 		amount *= 1.0 + (mult - 1.0) * (0.25 if steady else 0.5)
 		a.turbo = minf(1.0, a.turbo + amount * 0.004)
@@ -511,6 +518,9 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 		amount *= 0.12
 	if v.state == Vehicle.ALIVE:
 		v.hurt_zone(amount, from)
+		_note(v.vid, 2, minf(amount, v.armor))
+		if a and a != v:
+			_note(by, 1, minf(amount, v.armor))
 		v.armor -= amount
 		if a and a != v and a.leech_t > 0.0 and a.state == Vehicle.ALIVE:
 			a.mend(amount * 0.35 / a.armor_max)
@@ -567,6 +577,7 @@ func _pickups_tick(dt: float) -> void:
 		for v: Vehicle in vehicles.values():
 			if v.state == Vehicle.ALIVE and v.global_position.distance_to(p.pos) < (14.0 if v.magnet_t > 0.0 else 3.3):
 				v.give(p.type)
+				_note(v.vid, 3, 1.0)
 				if p.type == Data.P_STOER:
 					arms.emp(v)
 				elif p.type == Data.P_LUFT:
@@ -637,13 +648,25 @@ func _next_wave() -> void:
 	names.shuffle()
 	for i in n:
 		next_id += 1
-		infos.append({"vid": 1000 + next_id, "peer": 0, "kind": randi() % Data.VEHICLES.size(), "name": names[i], "team": 2})
+		infos.append({"vid": 1000 + next_id, "peer": 0, "kind": randi() % Data.VEHICLES.size(), "paint": randi() % Garage.PAINTS.size() if randf() < 0.5 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.4 else 0, "name": names[i], "team": 2})
 	ev("wave", [wave + 1, infos])
 
 
 func _finish(title: String, team: int) -> void:
 	over = true
-	ev("end", [title, team])
+	var table := {}
+	for v: Vehicle in vehicles.values():
+		if mode == "wellen" and v.team != 1:
+			continue
+		var row: Array = tally.get(v.vid, [0, 0.0, 0.0, 0, 1.0, 0.0])
+		table[v.vid] = [v.kills, roundi(row[1]), roundi(row[2]), int(row[3]), row[4], roundi(row[5])]
+	ev("end", [title, team, table])
+
+
+func _note(vid: int, what: int, amount: float) -> void:
+	if not tally.has(vid):
+		tally[vid] = [0, 0.0, 0.0, 0, 1.0, 0.0]
+	tally[vid][what] += amount
 
 
 # --- Ereignisse (laufen auf jedem Gerät) -------------------------------------
@@ -664,8 +687,7 @@ func e_wave(n: int, infos: Array) -> void:
 			_set_dead(v, false)
 			v.state = Vehicle.ALIVE
 			v.armor = v.armor_max * 0.75
-			v.zones = Vector4.ZERO
-			v.arm_up()
+			v.renew()
 			v.global_transform = arena.spawns[v.vid % arena.spawns.size()]
 			v.net_pos = v.global_position
 			v.linear_velocity = Vector3.ZERO
@@ -824,7 +846,7 @@ func _total_loss(v: Vehicle) -> void:
 	engine.queue_free()
 	for p in v.parts:
 		if p.on:
-			p.node.transform = Transform3D.IDENTITY
+			p.node.transform = p.rest
 			throw_part(v, p.node, p.zone, 1.0, 1.7, burning > 0)
 			burning -= 1
 
@@ -845,8 +867,9 @@ func e_storm() -> void:
 	Sfx.ui("sirene", -1.0)
 
 
-func e_end(title: String, team: int) -> void:
+func e_end(title: String, team: int, table: Dictionary) -> void:
 	over = true
+	tally = table
 	var m := me()
 	var won := m != null and m.team == team
 	Sfx.ui("sieg" if won else "aus", 0.0)

@@ -13,9 +13,9 @@ const WHEELS := [
 
 
 ## Liefert {"root", "wheels", "steer", "radius", "body", "parts"}. Teile heißen Zone + Stufe + Name, z. B. "v2_haube".
-static func build(kind: int) -> Dictionary:
+static func build(kind: int, paint := 0, extra := 0) -> Dictionary:
 	var root := Node3D.new()
-	var mat := Models.material(Models.PAINT[kind], Data.VEHICLES[kind].size * 0.5)
+	var mat := Models.material(Garage.look(kind, paint), Data.VEHICLES[kind].size * 0.5)
 	var parts: Array[Dictionary] = []
 	var body: MeshInstance3D
 	for p in Models.parts("fahrzeug%d" % kind):
@@ -27,7 +27,15 @@ static func build(kind: int) -> Dictionary:
 		if p[0] == "rumpf" or zone < 0:
 			body = mi
 		else:
-			parts.append({"node": mi, "zone": zone, "level": int(p[0][1]), "on": true, "slack": 0.0})
+			parts.append({"node": mi, "zone": zone, "level": int(p[0][1]), "on": true, "slack": 0.0, "rest": Transform3D.IDENTITY})
+	if extra > 0:
+		var e: Dictionary = Garage.EXTRAS[extra]
+		var mi := MeshInstance3D.new()
+		mi.mesh = Models.parts("extra%d" % extra)[0][1]
+		mi.material_override = mat
+		mi.transform = Transform3D(Basis.from_scale(Vector3.ONE * clampf(Data.VEHICLES[kind].size.x / 1.9, 0.92, 1.2)), Garage.MOUNTS[kind][e.at])
+		root.add_child(mi)
+		parts.append({"node": mi, "zone": e.zone, "level": e.level, "on": true, "slack": 0.0, "rest": mi.transform})
 	var spec: Array = WHEELS[kind]
 	var nodes: Array[Node3D] = []
 	for p: Vector3 in spec[2]:

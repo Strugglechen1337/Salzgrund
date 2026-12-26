@@ -52,6 +52,8 @@ var magnet_t := 0.0
 var rapid_t := 0.0
 var leech_t := 0.0
 var drone_t := 0.0
+var bare := -1  # Ecke ohne Rad: 0 vorn links, 1 vorn rechts, 2 hinten links, 3 hinten rechts
+var hubs := Vector4.ZERO  # Schaden an den vier Radaufhängungen
 var burn_t := 0.0
 var burn_by := -1
 var beam_t := 0.0
@@ -95,7 +97,9 @@ var net_rot := Quaternion.IDENTITY
 var net_vel := Vector3.ZERO
 var look_zones := Vector4.ONE * -1.0
 var look_burnt := -1.0
-var lost_wheel := -1
+var lost_wheel := -1  # welches Rad in der Anzeige fehlt
+var paint := 0
+var extra := 0
 var fire_fx: Node3D
 var shield_fx: MeshInstance3D
 var flame_fx: Node3D
@@ -120,6 +124,8 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	peer = info.peer
 	team = info.team
 	pname = info.name
+	paint = clampi(info.get("paint", 0), 0, Garage.PAINTS.size() - 1)
+	extra = clampi(info.get("extra", 0), 0, Garage.EXTRAS.size() - 1)
 	sim = simulate
 	var d: Dictionary = Data.VEHICLES[kind]
 	var s: Vector3 = d.size
@@ -147,7 +153,7 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	cs.shape = b
 	add_child(cs)
 	anchors = [Vector3(-s.x * 0.45, 0, -s.z * 0.38), Vector3(s.x * 0.45, 0, -s.z * 0.38), Vector3(-s.x * 0.45, 0, s.z * 0.38), Vector3(s.x * 0.45, 0, s.z * 0.38)]
-	var built := VehicleBuilder.build(kind)
+	var built := VehicleBuilder.build(kind, paint, extra)
 	visual = built.root
 	body = built.body
 	parts = built.parts
@@ -274,12 +280,29 @@ func hurt_zone(amount: float, from: Vector3) -> void:
 			w = Vector4(1.2 if z < 0 else 0.15, 1.2 if z > 0 else 0.15, 0.45 if x < 0 else 0.15, 0.45 if x > 0 else 0.15)
 		else:
 			w = Vector4(0.45 if z < 0 else 0.15, 0.45 if z > 0 else 0.15, 1.2 if x < 0 else 0.15, 1.2 if x > 0 else 0.15)
+		# Immer dieselbe Ecke getroffen: Irgendwann reißt ein kräftiger Schlag dort das Rad ab
+		var corner := (0 if l.x < 0.0 else 1) + (0 if l.z < 0.0 else 2)
+		hubs[corner] = minf(1.0, hubs[corner] + amount / armor_max * 1.5)
+		if bare < 0 and state == ALIVE and hubs[corner] > 0.5 and amount > 6.0:
+			bare = corner
+			hubs[corner] = 1.0
 	zones = (zones + w * a).clamp(Vector4.ZERO, Vector4.ONE)
 
 
 func mend(share: float) -> void:
 	armor = minf(armor_max, armor + armor_max * share)
 	zones = (zones - Vector4.ONE * share * 1.3).clamp(Vector4.ZERO, Vector4.ONE)
+	hubs = (hubs - Vector4.ONE * share * 1.3).clamp(Vector4.ZERO, Vector4.ONE)
+	if bare >= 0 and hubs[bare] < 0.55:
+		bare = -1
+
+
+## Frisch aus der Werkstatt, für die nächste Welle.
+func renew() -> void:
+	zones = Vector4.ZERO
+	hubs = Vector4.ZERO
+	bare = -1
+	arm_up()
 
 
 func engine_hurt() -> float:
@@ -314,14 +337,16 @@ func _physics_process(dt: float) -> void:
 func _suspension(dt: float) -> void:
 	var up := global_basis.y
 	var space := get_world_3d().direct_space_state
-	var reach := Data.VEHICLES[kind].size.y * 0.5 + 0.1 + wheel_r + REST as float
+	var full := Data.VEHICLES[kind].size.y * 0.5 + 0.1 + wheel_r + REST as float
 	var g := 18.0
 	var k := mass * g / (4.0 * REST)
 	var c := 0.9 * sqrt(k * mass / 4.0)
 	grounded = 0
 	var normal := Vector3.ZERO
-	for a in anchors:
-		var from := to_global(a)
+	for i in 4:
+		# Ohne Rad schleift die nackte Achse am Boden, der Wagen hängt auf dieser Ecke
+		var reach := full - wheel_r * 0.8 if i == bare else full
+		var from := to_global(anchors[i])
 		var q := PhysicsRayQueryParameters3D.create(from, from - up * reach, 1)
 		q.exclude = [get_rid()]
 		var hit := space.intersect_ray(q)
@@ -346,7 +371,7 @@ func _suspension(dt: float) -> void:
 		var vs := linear_velocity.dot(side)
 		# Ein zerschossener Motor zieht schlechter, platte Reifen kosten Tempo und Halt
 		var ill := smoothstep(0.55, 1.0, engine_hurt())
-		var top := Data.top_speed(kind) * (0.25 if snare_t > 0.0 else 1.0) * (0.62 if flat_t > 0.0 else 1.0) * (1.0 - 0.12 * ill)
+		var top := Data.top_speed(kind) * (0.25 if snare_t > 0.0 else 1.0) * (0.62 if flat_t > 0.0 else 1.0) * (1.0 - 0.12 * ill) * (0.8 if bare >= 0 else 1.0)
 		if th < 0.0:
 			top *= 0.5
 		var acc := Data.acceleration(kind) * (1.0 - 0.28 * ill)
@@ -380,11 +405,16 @@ func _suspension(dt: float) -> void:
 		var grip := 1.9 if brake else (5.0 if turbo_on else 7.5)
 		if flat_t > 0.0:
 			grip *= 0.45
+		if bare >= 0:
+			grip *= 0.8
 		if stun_t > 0.0 or state == WRECK:
 			grip = 1.5
 		apply_central_force(-side * vs * grip * mass * grip_k)
 		# Einseitiger Schaden lässt den Wagen leicht zur Seite ziehen
 		st = clampf(st + (zones.w - zones.z) * 0.07 * absf(th), -1.0, 1.0)
+		if bare >= 0:
+			# Die schleifende Achse zieht den Wagen deutlich auf ihre Seite
+			st = clampf(st + (-0.24 if bare % 2 == 0 else 0.24) * clampf(absf(vf) / 12.0, 0.0, 1.0), -1.0, 1.0)
 		var rate := -st * Data.turn_rate(kind) * clampf(vf / 7.0, -1.0, 1.0) * (1.5 if brake else 1.0)
 		rate *= lerpf(1.0, 0.72, clampf(absf(vf) / 34.0, 0.0, 1.0))
 		var yaw := angular_velocity.dot(up)
@@ -496,7 +526,7 @@ func _show_damage() -> void:
 		var at: float = DROP_AT[p.level - 1]
 		p.slack = clampf((hit - at + 0.17) / 0.17, 0.0, 1.0) if p.on else 0.0
 		if p.slack == 0.0:
-			p.node.transform = Transform3D.IDENTITY
+			p.node.transform = p.rest
 		if p.on and hit > at:
 			p.on = false
 			p.node.visible = false
@@ -509,13 +539,28 @@ func _show_damage() -> void:
 	for n: MeshInstance3D in [body] + parts.map(func(p: Dictionary) -> MeshInstance3D: return p.node):
 		n.set_instance_shader_parameter("zones", z)
 		n.set_instance_shader_parameter("burnt", burnt)
-	if burnt > 0.0 and lost_wheel < 0 and not first:
-		lost_wheel = (vid * 7 + int(global_position.x)) % wheels.size()
-		wheels[lost_wheel].visible = false
-		game.throw_part(self, wheels[lost_wheel].get_child(0), 2 + lost_wheel % 2, 0.0)
-	elif burnt == 0.0 and lost_wheel >= 0:
-		wheels[lost_wheel].visible = true
-		lost_wheel = -1
+
+
+## Fehlendes Rad zeigen: im Fahren die getroffene Ecke, beim Ausfall irgendeines.
+func _show_wheel(vf: float) -> void:
+	var want := lost_wheel
+	if state == ALIVE:
+		want = bare if bare < 2 or wheels.size() == 4 else bare + 2
+	elif lost_wheel < 0:
+		want = (vid * 7 + int(global_position.x)) % wheels.size()
+	if want != lost_wheel:
+		if lost_wheel >= 0:
+			wheels[lost_wheel].visible = true
+		lost_wheel = want
+		if want >= 0:
+			wheels[want].visible = false
+			game.throw_part(self, wheels[want].get_child(0), 2 + want % 2, 0.0, 1.5)
+			Sfx.at("crash", wheels[want].global_position, 0.0, 1.3)
+			if vid == game.local_vid and state == ALIVE:
+				game.shake = maxf(game.shake, 0.6)
+				game.feed.emit("Rad verloren! Eine Reparatur bringt es zurück.", Ui.RUST)
+	if lost_wheel >= 0 and state == ALIVE and absf(vf) > 5.0 and (grounded > 1 or not sim) and randf() < 0.45:
+		Fx.sparks(game.fx, wheels[lost_wheel].global_position - global_basis.y * wheel_r * 0.2, Color("ffc27a"), 3)
 
 
 ## Neuer Schaden reißt Lacksplitter ab, bei schweren Treffern platzen die Scheiben.
@@ -526,7 +571,7 @@ func _shed(more: Vector4, before: Vector4) -> void:
 		if more[i] < 0.02:
 			continue
 		var at := to_global([Vector3(0, 0, -s.z), Vector3(0, 0, s.z), Vector3(-s.x, 0, 0), Vector3(s.x, 0, 0)][i] + Vector3(randf_range(-0.4, 0.4), randf_range(-0.2, 0.3), randf_range(-0.6, 0.6)))
-		Fx.chips(game.fx, at, vel, Color(Models.PAINT[kind].lack), clampi(int(more[i] * 60.0), 2, 12))
+		Fx.chips(game.fx, at, vel, Color(Garage.look(kind, paint).lack), clampi(int(more[i] * 60.0), 2, 12))
 		for limit: float in [0.32, 0.62]:
 			if before[i] < limit and zones[i] >= limit:
 				Fx.chips(game.fx, at + global_basis.y * s.y * 0.8, vel, Color.WHITE, 18, true)
@@ -542,7 +587,7 @@ func _rattle(vf: float) -> void:
 		var p := parts[i]
 		if p.slack <= 0.0 or not p.on:
 			continue
-		var box: AABB = p.node.mesh.get_aabb()
+		var box: AABB = p.rest * p.node.mesh.get_aabb()
 		var c := box.get_center()
 		var shake := (sin(t * 23.0 + i) * 0.6 + sin(t * 37.0 + i * 2.0) * 0.4) * (0.02 + 0.07 * pace)
 		var hinge := c
@@ -559,8 +604,8 @@ func _rattle(vf: float) -> void:
 			hinge.x = c.x + end * box.size.x * 0.5
 			turn = Basis(Vector3.BACK, end * p.slack * (minf(0.3, 0.32 / maxf(box.size.x, 0.4)) + absf(shake)))
 			if pace > 0.4 and randf() < 0.05 * p.slack and grounded > 0:
-				Fx.sparks(game.fx, p.node.to_global(Vector3(c.x - end * box.size.x * 0.5, box.position.y, c.z)), Color("ffc27a"), 3)
-		p.node.transform = Transform3D(turn, hinge - turn * hinge)
+				Fx.sparks(game.fx, visual.to_global(Vector3(c.x - end * box.size.x * 0.5, box.position.y, c.z)), Color("ffc27a"), 3)
+		p.node.transform = Transform3D(turn, hinge - turn * hinge) * p.rest
 
 
 ## Lage für die Anzeige, zwischen zwei Rechenschritten gemittelt.
@@ -575,6 +620,7 @@ func _process(dt: float) -> void:
 		return
 	_show_damage()
 	var vf := speed_fwd()
+	_show_wheel(vf)
 	spin = fposmod(spin - vf / wheel_r * dt, TAU)
 	steer_vis = lerpf(steer_vis, -steer * 0.5, 1.0 - exp(-10.0 * dt))
 	var wobble := 0.12 if flat_t > 0.0 else 0.0

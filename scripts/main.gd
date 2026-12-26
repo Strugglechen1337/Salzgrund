@@ -27,6 +27,7 @@ var hosts_box: VBoxContainer
 var hosts := {}
 var status: Label
 var info: Label
+var reward: Array = []
 var fresh_card := Callable()
 var test: Node
 
@@ -91,6 +92,14 @@ func _load() -> void:
 	if c.load(CFG) == OK:
 		Net.me.name = str(c.get_value("me", "name", "Spieler"))
 		Net.me.kind = clampi(int(c.get_value("me", "kind", 1)), 0, Data.VEHICLES.size() - 1)
+		Garage.scrap = maxi(0, int(c.get_value("werkstatt", "schrott", 0)))
+		Garage.rounds = maxi(0, int(c.get_value("werkstatt", "runden", 0)))
+		Garage.wins = maxi(0, int(c.get_value("werkstatt", "siege", 0)))
+		Garage.kills = maxi(0, int(c.get_value("werkstatt", "abschuesse", 0)))
+		Garage.best_wave = maxi(0, int(c.get_value("werkstatt", "welle", 0)))
+		for k in [["paint", Garage.PAINTS], ["extra", Garage.EXTRAS]]:
+			var i := clampi(int(c.get_value("me", k[0], 0)), 0, k[1].size() - 1)
+			Net.me[k[0]] = i if Garage.open(k[1], i) else 0
 		Sfx.volume = float(c.get_value("me", "volume", 0.8))
 		Sfx.music = float(c.get_value("me", "music", 0.6))
 		Arena.quality = clampi(int(c.get_value("me", "grafik", Arena.quality)), 0, 2)
@@ -123,6 +132,10 @@ func _save() -> void:
 	c.load(CFG)
 	c.set_value("me", "name", Net.me.name)
 	c.set_value("me", "kind", Net.me.kind)
+	c.set_value("me", "paint", Net.me.paint)
+	c.set_value("me", "extra", Net.me.extra)
+	for k in [["schrott", Garage.scrap], ["runden", Garage.rounds], ["siege", Garage.wins], ["abschuesse", Garage.kills], ["welle", Garage.best_wave]]:
+		c.set_value("werkstatt", k[0], k[1])
 	c.set_value("me", "volume", Sfx.volume)
 	c.set_value("me", "music", Sfx.music)
 	c.set_value("me", "grafik", Arena.quality)
@@ -314,7 +327,7 @@ func _show_model() -> void:
 		model.queue_free()
 	if not is_instance_valid(stage):
 		return
-	model = VehicleBuilder.build(Net.me.kind).root
+	model = VehicleBuilder.build(Net.me.kind, Net.me.paint, Net.me.extra).root
 	model.rotation.y = turn
 	stage.add_child(model)
 	model.position.y = Data.VEHICLES[Net.me.kind].size.y * 0.5 + 0.1 + VehicleBuilder.WHEELS[Net.me.kind][0] - 1.27
@@ -399,7 +412,8 @@ func _home() -> void:
 	var b := Ui.button("Gegen die KI", _solo, 0, "wut")
 	box.add_child(b)
 	box.add_child(Ui.button("Netzwerkspiel", _network, 0, "krone"))
-	box.add_child(Ui.button("Einstellungen", _options, 0, "reparatur"))
+	box.add_child(Ui.button("Werkstatt", _workshop, 0, "reparatur"))
+	box.add_child(Ui.button("Einstellungen", _options, 0, "lader"))
 	if not OS.has_feature("mobile"):
 		box.add_child(Ui.button("Beenden", func() -> void: get_tree().quit()))
 	box.add_child(_gap(8))
@@ -418,12 +432,101 @@ func _match_options(box: Container, bots_text: String) -> void:
 	_option(box, "Modus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
 		Net.settings.mode = modes[i]
 		Net.push_settings())
-	_option(box, bots_text, range(0, 8), Net.settings.bots, func(i: int) -> void:
-		Net.settings.bots = i
+	_option(box, "Arena", ["Zufall"] + Data.ARENAS.map(func(a: Dictionary) -> String: return a.name), Net.settings.arena + 1, func(i: int) -> void:
+		Net.settings.arena = i - 1
 		Net.push_settings())
-	_option(box, "Gegner", ["Leicht", "Normal", "Hart"], Net.settings.diff, func(i: int) -> void:
+	# KI-Zahl und Stärke teilen sich eine Zeile
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	box.add_child(row)
+	var left := HBoxContainer.new()
+	row.add_child(left)
+	_option(left, bots_text, range(0, 8), Net.settings.bots, func(i: int) -> void:
+		Net.settings.bots = i
+		Net.push_settings()).custom_minimum_size.x = 84
+	var right := HBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(right)
+	var strength := _option(right, "", ["Leicht", "Normal", "Hart"], Net.settings.diff, func(i: int) -> void:
 		Net.settings.diff = i
 		Net.push_settings())
+	strength.get_parent().get_child(0).hide()
+	strength.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+
+## Lackierung und Anbauteil wählen. Was noch verschlossen ist, zeigt, wie viel Schrott fehlt.
+func _workshop() -> void:
+	var box := _page(470)
+	_head(box, "WERKSTATT")
+	var goal := Garage.goal()
+	var saved := Ui.label("%d Schrott gesammelt" % Garage.scrap, 19, Ui.AMBER)
+	box.add_child(saved)
+	if not goal.is_empty():
+		var bar := ProgressBar.new()
+		bar.max_value = goal.need
+		bar.value = Garage.scrap
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 12
+		box.add_child(bar)
+		box.add_child(Ui.label("Noch %d bis %s" % [goal.need - Garage.scrap, goal.name], 15, Ui.MUTED))
+	var note := Ui.label("", 16, Ui.SAND)
+	var first: Button
+	for part in [["Lackierung", "paint", Garage.PAINTS, 5], ["Anbauteil", "extra", Garage.EXTRAS, 4]]:
+		box.add_child(Ui.label(part[0], 18, Ui.AMBER))
+		var grid := GridContainer.new()
+		grid.columns = part[3]
+		grid.add_theme_constant_override("h_separation", 6)
+		grid.add_theme_constant_override("v_separation", 6)
+		box.add_child(grid)
+		for i in part[2].size():
+			var list: Array[Dictionary] = part[2]
+			var e := list[i]
+			var free := Garage.open(list, i)
+			var b := Ui.button("" if part[1] == "paint" else e.name, func() -> void:
+				if not free:
+					Sfx.ui("aus", -14.0)
+					return
+				Net.me[part[1]] = i
+				for c in grid.get_children():
+					c.queue_redraw()
+				_show_model()
+				_save()
+				Net.changed_me())
+			b.custom_minimum_size = Vector2(0, 50 if part[1] == "paint" else 44)
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.add_theme_font_size_override("font_size", 15)
+			b.draw.connect(_mark.bind(b, part[1], i, free))
+			var tell := func() -> void: note.text = "%s%s" % [e.name, "" if free else ", ab %d Schrott" % e.need]
+			b.mouse_entered.connect(tell)
+			b.focus_entered.connect(tell)
+			if not free:
+				b.add_theme_color_override("font_color", Color("6e6557"))
+			grid.add_child(b)
+			if i == Net.me[part[1]] and part[1] == "paint":
+				first = b
+	box.add_child(note)
+	var sum := "%d Runden, %d Siege, %d Abschüsse" % [Garage.rounds, Garage.wins, Garage.kills]
+	box.add_child(Ui.label(sum + (", beste Welle %d" % Garage.best_wave if Garage.best_wave > 0 else ""), 15, Ui.MUTED))
+	box.add_child(Ui.button("Zurück", _home))
+	_focus(first)
+
+
+## Farbmuster, Auswahlrahmen und Schloss auf den Knöpfen der Werkstatt.
+func _mark(b: Button, what: String, i: int, free: bool) -> void:
+	var r := Rect2(Vector2.ZERO, b.size).grow(-9)
+	if what == "paint":
+		var c := Garage.swatch(Net.me.kind, i)
+		var dim := 1.0 if free else 0.3
+		b.draw_rect(r, Color(c[0] * dim, 1.0))
+		b.draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - r.size.y, r.position.y), Vector2(r.end.x, r.position.y), r.end, Vector2(r.end.x - r.size.y * 1.7, r.end.y)]), Color(c[1] * dim, 1.0))
+	if not free:
+		# Kleines Vorhängeschloss
+		var m := b.size * 0.5 if what == "paint" else Vector2(b.size.x - 15, b.size.y * 0.5)
+		var s := 1.0 if what == "paint" else 0.7
+		b.draw_arc(m - Vector2(0, 3) * s, 5.0 * s, PI, TAU, 10, Ui.SAND, 2.2 * s, true)
+		b.draw_rect(Rect2(m + Vector2(-7, -3) * s, Vector2(14, 11) * s), Ui.SAND)
+	if Net.me[what] == i:
+		b.draw_rect(Rect2(Vector2.ZERO, b.size).grow(-3), Ui.AMBER, false, 3.0)
 
 
 func _solo() -> void:
@@ -536,8 +639,12 @@ func _lobby() -> void:
 		box.add_child(Ui.label("Deine Adresse: " + (a[0] if not a.is_empty() else "kein Netz gefunden"), 16, Ui.AMBER))
 	lobby_list = VBoxContainer.new()
 	lobby_list.add_theme_constant_override("separation", 4)
-	lobby_list.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	box.add_child(lobby_list)
+	lobby_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.add_child(lobby_list)
+	box.add_child(roll)
 	var b: Button
 	if Net.is_host():
 		_match_options(box, "KI dazu")
@@ -648,7 +755,8 @@ func _fill_lobby() -> void:
 		row.add_child(Ui.icon("krone" if id == 1 else "ok", 22, Ui.AMBER if id == 1 else (Ui.GREEN if p.ready else Color(1, 1, 1, 0.12))))
 		lobby_list.add_child(plate)
 	if is_instance_valid(info):
-		info.text = "%s, %d KI-Fahrer. Der Gastgeber startet." % [Data.MODES[Net.settings.mode], Net.settings.bots]
+		var place: int = Net.settings.get("arena", -1)
+		info.text = "%s, %s, %d KI-Fahrer. Der Gastgeber startet." % [Data.MODES[Net.settings.mode], "Arena per Zufall" if place < 0 else Data.ARENAS[place].name, Net.settings.bots]
 	if is_instance_valid(ready_button):
 		ready_button.text = "Doch nicht bereit" if Net.me.ready else "Bereit"
 
@@ -826,6 +934,11 @@ func _leave_game() -> void:
 
 
 func _ended(title: String, won: bool) -> void:
+	reward = []
+	var mine: Array = game.tally.get(game.local_vid, [])
+	if mine.size() == 6:
+		reward = Garage.earn(mine, won, game.wave, game.difficulty)
+		_save()
 	await get_tree().create_timer(2.4).timeout
 	if not game.active or not game.over:
 		return
@@ -835,20 +948,36 @@ func _ended(title: String, won: bool) -> void:
 	t.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(t)
 	var list: Array = game.vehicles.values()
-	list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.kills > b.kills or (a.kills == b.kills and a.state < b.state))
+	list = list.filter(func(v: Vehicle) -> bool: return game.tally.has(v.vid))
+	list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.kills > b.kills or (a.kills == b.kills and game.tally[a.vid][1] > game.tally[b.vid][1]))
+	var prizes := Garage.awards(game.tally)
+	var grid := GridContainer.new()
+	grid.columns = 8
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 3)
+	box.add_child(grid)
+	for h in ["", "", "", "Abschüsse", "Schaden", "Eingesteckt", "Fundstücke", ""]:
+		grid.add_child(Ui.label(h, 14, Ui.MUTED))
 	for v: Vehicle in list.slice(0, 8):
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 10)
-		row.add_child(Ui.icon("schaedel" if v.state != Vehicle.ALIVE else "krone", 20, Ui.MUTED if v.state != Vehicle.ALIVE else Ui.AMBER))
-		var n := Ui.label(v.pname, 18, Ui.AMBER if v.vid == game.local_vid else Ui.SAND)
-		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(n)
-		row.add_child(Ui.label(Data.VEHICLES[v.kind].name, 15, Ui.MUTED))
-		var k := Ui.label("%d Abschüsse" % v.kills if v.kills != 1 else "1 Abschuss", 17, Ui.SAND)
-		k.custom_minimum_size.x = 116
-		k.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		row.add_child(k)
-		box.add_child(row)
+		var row: Array = game.tally[v.vid]
+		var alive := v.state == Vehicle.ALIVE
+		grid.add_child(Ui.icon("krone" if alive else "schaedel", 20, Ui.AMBER if alive else Ui.MUTED))
+		grid.add_child(Ui.label(v.pname, 18, Ui.AMBER if v.vid == game.local_vid else Ui.SAND))
+		grid.add_child(Ui.label(Data.VEHICLES[v.kind].name, 15, Ui.MUTED))
+		for i in 4:
+			var n := Ui.label(str(row[i]), 17, Ui.SAND)
+			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			grid.add_child(n)
+		grid.add_child(Ui.label(prizes.get(v.vid, ""), 16, Ui.RUST.lightened(0.25)))
+	if not reward.is_empty():
+		var r := Ui.label("+%d Schrott für die Werkstatt" % reward[0], 19, Ui.GREEN)
+		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(r)
+		if not reward[1].is_empty():
+			var f := Ui.label("Neu freigeschaltet: " + ", ".join(reward[1]), 19, Ui.AMBER)
+			f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			box.add_child(f)
+			Sfx.ui("fund", -2.0)
 	var b: Button
 	if Net.is_host():
 		b = Ui.button("Nochmal", Net.start_match, 0, "flamme")
