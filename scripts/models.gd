@@ -37,6 +37,7 @@ static var _parts := {}
 static var _meshes := {}
 static var _engine: Mesh
 static var _mats := {}
+static var _still: Shader
 static var _surface: Shader
 static var _grain: Texture2D
 
@@ -81,6 +82,9 @@ static func material(paint := {}, half := Vector3.ZERO) -> ShaderMaterial:
 		return _mats[key]
 	if _surface == null:
 		_surface = load("res://shaders/surface.gdshader")
+		# Mobilgeräte haben nur Platz für 256 Objekte mit eigenen Werten: Landschaft und Gebäude kommen ohne aus
+		_still = Shader.new()
+		_still.code = _surface.code.replace("instance uniform", "uniform")
 	var base := PackedColorArray()
 	var a: Array[Vector4] = []
 	var b: Array[Vector4] = []
@@ -90,7 +94,7 @@ static func material(paint := {}, half := Vector3.ZERO) -> ShaderMaterial:
 		a.append(Vector4(l[1], l[2], l[3], l[4]))
 		b.append(Vector4(l[5], l[6], l[7], l[8]))
 	var m := ShaderMaterial.new()
-	m.shader = _surface
+	m.shader = _surface if half != Vector3.ZERO else _still
 	m.set_shader_parameter("grain", grain())
 	m.set_shader_parameter("base", base)
 	m.set_shader_parameter("look_a", a)

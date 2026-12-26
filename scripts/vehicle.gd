@@ -73,6 +73,9 @@ var drifting := false
 
 var grounded := 0
 var flip_t := 0.0
+var wedge_t := 0.0
+var wedge_dirs := 0  # 1 = vorwärts versucht, 2 = rückwärts versucht
+var wedge_pos := Vector3.ZERO
 
 # Anzeige
 var visual: Node3D
@@ -375,6 +378,7 @@ func _suspension(dt: float) -> void:
 		var yaw := angular_velocity.dot(up)
 		angular_velocity += up * (rate - yaw) * minf(1.0, 9.0 * dt) * grip_k
 		flip_t = 0.0
+		_unwedge(dt)
 	else:
 		turbo_on = false
 		drifting = false
@@ -393,6 +397,26 @@ func _suspension(dt: float) -> void:
 				global_transform = Transform3D(Basis.looking_at(f.normalized()), global_position + Vector3(0, 1.6, 0))
 				linear_velocity = Vector3.ZERO
 				angular_velocity = Vector3.ZERO
+
+
+## Zwischen Felsen verkeilt: Wer vor und zurück vergeblich Gas gibt, wird angehoben und zur Arenamitte geschoben.
+func _unwedge(dt: float) -> void:
+	if global_position.distance_to(wedge_pos) > 1.2 or state != ALIVE or stun_t > 0.0:
+		wedge_pos = global_position
+		wedge_t = 0.0
+		wedge_dirs = 0
+		return
+	if absf(throttle) < 0.4:
+		return
+	wedge_t += dt
+	wedge_dirs |= 1 if throttle > 0.0 else 2
+	if wedge_t > 2.5 and wedge_dirs == 3:
+		wedge_t = 0.0
+		wedge_dirs = 0
+		var home := Vector3(-global_position.x, 0, -global_position.z).normalized()
+		global_position += Vector3(0, 1.8, 0)
+		linear_velocity = home * 7.0 + Vector3(0, 4.0, 0)
+		angular_velocity = Vector3.ZERO
 
 
 func _on_body(other: Node) -> void:

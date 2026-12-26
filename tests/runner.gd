@@ -53,6 +53,7 @@ func _ready() -> void:
 			Net.me.name = "Android-Gast"
 			Net.me.kind = 0
 			Net.start_search()
+			var ip := _arg("ip", "")
 			Net.found.connect(func(h: Dictionary) -> void:
 				if not Net.online:
 					print("gefunden: ", h)
@@ -63,6 +64,26 @@ func _ready() -> void:
 						Net.chat("Nachricht %d\nmit Umbruch" % i)
 					Net.me.ready = true
 					Net.changed_me())
+			if ip != "":
+				Net.found.emit({"ip": ip})
+
+
+## Wie lange ein Wagen am selben Fleck (11 m) bleibt
+var spots := {}
+var longest := 0.0
+var spells := 0
+func _spot(v: Vehicle) -> void:
+	var now: float = main.game.time
+	var p := Vector2(v.global_position.x, v.global_position.z)
+	if not spots.has(v.vid) or p.distance_to(spots[v.vid][0]) > 11.0 or v.state != Vehicle.ALIVE:
+		if spots.has(v.vid) and now - spots[v.vid][1] > 6.0:
+			spells += 1
+		spots[v.vid] = [p, now]
+	var since: float = now - spots[v.vid][1]
+	longest = maxf(longest, since)
+	if v.contact_monitor and since > 8.0 and fmod(since, 2.0) < 0.017:
+		var touch := v.get_colliding_bodies().map(func(b: Node) -> String: return str(b.name) + str(b.get_meta_list()))
+		print("KLEMMT %s seit %.0f s bei %s, oben %.2f, Räder %d, Gas %.1f, Lenkung %.1f, Tempo %.1f, stun %.1f, will %s, Berührt %s" % [v.pname, since, v.global_position.round(), v.global_basis.y.y, v.grounded, v.throttle, v.steer, v.speed_fwd(), v.stun_t, v.ai.get("want", "-"), touch])
 
 
 func _arg(key: String, other: String) -> String:
@@ -94,6 +115,7 @@ func _physics_process(dt: float) -> void:
 				stats.air += 1
 			if absf(v.speed_fwd()) < 1.0:
 				stats.stuck += 1
+			_spot(v)
 			stats.sum += absf(v.speed_fwd())
 			stats.max = maxf(stats.max, v.speed_fwd())
 			if not v.global_position.is_finite():
@@ -120,6 +142,7 @@ func _end(title: String, _won: bool) -> void:
 
 func _report(why: String) -> void:
 	var n := maxf(1.0, stats.samples)
+	print("FEST längstens %.1f s, über 6 s: %d mal" % [longest, spells])
 	print("ENDE %s | Dauer %.0f s | Luft %.1f %% | Stillstand %.1f %% | Schnitt %.0f, Spitze %.0f km/h" % [why, main.game.time, 100.0 * stats.air / n, 100.0 * stats.stuck / n, stats.sum / n * 3.6, stats.max * 3.6])
 	print("Geschosse: ", ", ".join(used.keys()))
 	set_physics_process(false)

@@ -67,6 +67,7 @@ func _ready() -> void:
 	Net.found.connect(_found)
 	multiplayer.peer_disconnected.connect(game.peer_left)
 	_home()
+	RenderingServer.frame_post_draw.connect(func() -> void: print("Startbereit nach %.1f s" % (Time.get_ticks_msec() / 1000.0)), CONNECT_ONE_SHOT)
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--test="):
 			test = load("res://tests/runner.gd").new()

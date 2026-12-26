@@ -2,6 +2,7 @@ class_name Ai
 ## KI-Fahrer: Ziel wählen, Fundstücke holen, ausweichen, schießen. Läuft nur beim Gastgeber.
 
 ## Wann eine Waffe lohnt: größter Winkel (negativ: Gegner muss dahinter sein), kleinster und größter Abstand
+const EDGE := 94.0
 const FIX := [Data.P_FLICK, Data.P_VOLL, Data.P_SCHILD, Data.P_DROHNE, Data.P_ZAPFER]
 const USE := {
 	Data.MOERSER: [0.4, 14.0, 55.0], Data.MINE: [-1.0, 0.0, 26.0], Data.KRAEHE: [-1.0, 0.0, 30.0], Data.SCHROT: [0.25, 0.0, 19.0], Data.FLAMME: [0.3, 0.0, 16.0],
@@ -13,19 +14,40 @@ const USE := {
 static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	var a: Dictionary = v.ai
 	if a.is_empty():
-		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}})
+		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}, "look_t": 0.0, "was": v.global_position, "flee": 0.0})
 	a.wob += dt
 	a.t -= dt
 	a.chase += dt
 	if a.t <= 0.0:
 		a.t = randf_range(0.5, 0.9)
 		_decide(v, game, a)
+	# Wer nach fünf Sekunden noch am selben Fleck kurvt, steckt in einer Felsecke: raus Richtung Arenamitte
+	var p := v.global_position
+	a.look_t += dt
+	if Vector2(p.x - a.was.x, p.z - a.was.z).length() > 11.0:
+		a.look_t = 0.0
+		a.was = p
+	if a.look_t > 5.0:
+		a.look_t = 2.0
+		if a.flee <= 0.0 and v.stun_t <= 0.0:
+			a.flee = 3.5
+			a.back = 1.5 if absf(v.speed_fwd()) < 4.0 else 0.0
+			a.goal = _way_out(v)
+			if a.item >= 0:
+				a.skip[a.item] = game.time + 25.0
+	if a.flee > 0.0:
+		a.flee -= dt
+		a.want = "roam"
+		a.t = 0.3
 	var foe: Vehicle = game.vehicles.get(a.foe)
 	if foe != null and (foe.state == Vehicle.DEAD or foe.fog_t > 0.0):
 		foe = null
 	var goal: Vector3 = a.goal
 	if a.want == "foe" and foe != null:
 		goal = foe.global_position + foe.linear_velocity * 0.4
+	# Die Schluchtecken sind Fallen: niemandem bis ganz hinein folgen
+	goal.x = clampf(goal.x, -EDGE, EDGE)
+	goal.z = clampf(goal.z, -EDGE, EDGE)
 	var to := goal - v.global_position
 	to.y = 0
 	var dist := to.length()
@@ -46,11 +68,20 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	v.throttle = 1.0
 	if absf(ang) > 1.3 and v.speed_fwd() > 14.0:
 		v.throttle = 0.35
+	# Ziel liegt im eigenen Wendekreis: vom Gas, sonst kreist man ewig darum
+	if absf(ang) > 0.9 and dist < 24.0 and v.speed_fwd() > 8.0:
+		v.throttle = -0.4
 	# Festgefahren: zurücksetzen und andersherum einschlagen
 	if a.back > 0.0:
 		a.back -= dt
 		v.throttle = -1.0
-		v.steer = a.side
+		# Hinten ist auch etwas im Weg: gleich wieder nach vorn
+		a.stuck = a.stuck + dt if absf(v.speed_fwd()) < 0.8 else 0.0
+		if a.stuck > 0.4:
+			a.stuck = 0.0
+			a.back = 0.0
+		# Beim Zurücksetzen so einschlagen, dass die Schnauze zum Ziel zeigt
+		v.steer = a.side if a.flee <= 0.0 else signf(ang)
 	elif absf(v.speed_fwd()) < 2.0 and v.stun_t <= 0.0:
 		a.stuck += dt
 		if a.stuck > 0.45:
@@ -68,6 +99,25 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 		v.bits |= 32
 	if absf(ang) > 0.9 and absf(ang) < 2.2 and v.speed_fwd() > 17.0 and avoid == 0.0:
 		v.bits |= 1
+
+
+## Freie Richtung suchen: der längste freie Weg ringsum, bei Gleichstand eher zur Mitte.
+static func _way_out(v: Vehicle) -> Vector3:
+	var space := v.get_world_3d().direct_space_state
+	var from := v.global_position + Vector3(0, 0.8, 0)
+	var home := (Vector3(0, from.y, 0) - from).normalized()
+	var best := -INF
+	var out := v.global_position
+	for i in 12:
+		var dir := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 12.0)
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir * 40.0 + Vector3.UP * 2.0, 3)
+		q.exclude = [v.get_rid()]
+		var hit := space.intersect_ray(q)
+		var far := 40.0 if hit.is_empty() else from.distance_to(hit.position)
+		if far + dir.dot(home) * 14.0 > best:
+			best = far + dir.dot(home) * 14.0
+			out = v.global_position + dir * maxf(far - 4.0, 6.0)
+	return out
 
 
 static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
@@ -114,7 +164,7 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 					continue
 			var pos: Vector3 = p.pos
 			# Was auf dem Highway oder in der Schlucht liegt, ist nur auf gleicher Höhe erreichbar
-			if absf(pos.y - v.global_position.y) > 4.5:
+			if absf(pos.y - v.global_position.y) > 4.5 or maxf(absf(pos.x), absf(pos.z)) > EDGE + 3.0:
 				continue
 			var d := v.global_position.distance_to(pos) * w
 			if d < pick:

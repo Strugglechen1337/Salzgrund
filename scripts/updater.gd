@@ -10,8 +10,8 @@ const TIDY_AFTER := 5.0
 const SEARCHES := 4
 const SEARCH_AGAIN := 15.0
 
-## A build with this feature takes its updates from --update-server and starts them by itself, see
-## tools/test_linux_update.sh. No release has it.
+## A build with this feature takes its updates from --update-server and starts them by itself.
+## No release has it.
 const TEST_BUILD := "update_test"
 
 var api_url := API_URL

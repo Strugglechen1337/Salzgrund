@@ -8,7 +8,6 @@ uniform vec4 look_b[20]; // Staub, Relief, Maßstab, Leuchten
 uniform vec3 half_size = vec3(0.0); // halbe Fahrzeugmaße, 0 = keine Schadenszonen
 instance uniform vec4 zones = vec4(0.0); // vorn, hinten, links, rechts
 instance uniform float burnt = 0.0;
-instance uniform float power = 1.0;
 varying flat int id;
 varying vec3 op;
 varying vec3 on;
@@ -94,9 +93,9 @@ void fragment() {
 	ROUGHNESS = clamp(mix(r, 0.95, d), 0.17 + 0.25 * smoothstep(15.0, 70.0, -VERTEX.z), 1.0);
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
-	EMISSION = base[id] * lb.w * power * (1.0 - burnt) * (1.0 - step(0.6, hurt) * step(0.5, a.r));
+	EMISSION = base[id] * lb.w * (1.0 - burnt) * (1.0 - step(0.6, hurt) * step(0.5, a.r));
 	if (burnt > 0.0) {
-		EMISSION += vec3(1.0, 0.22, 0.03) * smoothstep(0.70, 0.80, a.r * 0.45 + b.r * 0.6 + sin(TIME * 2.0 + op.x * 3.0) * 0.02) * burnt * 0.9 * power;
+		EMISSION += vec3(1.0, 0.22, 0.03) * smoothstep(0.70, 0.80, a.r * 0.45 + b.r * 0.6 + sin(TIME * 2.0 + op.x * 3.0) * 0.02) * burnt * 0.9;
 	}
 	// Relief aus dem Höhenverlauf der Struktur
 	float h = (b.r * 0.6 + b.b * 0.4) * lb.y - chip * 0.35 * lb.y - hole * 0.5;
