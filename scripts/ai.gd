@@ -14,7 +14,7 @@ const USE := {
 static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	var a: Dictionary = v.ai
 	if a.is_empty():
-		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}, "look_t": 0.0, "was": v.global_position, "flee": 0.0})
+		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}, "look_t": 0.0, "was": v.global_position, "flee": 0.0, "aim": Vector3.ZERO, "aim_t": 0.0, "mate": -1})
 	a.wob += dt
 	a.t -= dt
 	a.chase += dt
@@ -32,7 +32,8 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 		if a.flee <= 0.0 and v.stun_t <= 0.0:
 			a.flee = 3.5
 			a.back = 1.5 if absf(v.speed_fwd()) < 4.0 else 0.0
-			a.goal = _way_out(v)
+			a.goal = game.nav.random_spot() if game.nav and randf() < 0.5 else _way_out(v)
+			a.aim_t = 0.0
 			if a.item >= 0:
 				a.skip[a.item] = game.time + 25.0
 	if a.flee > 0.0:
@@ -45,22 +46,35 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	var goal: Vector3 = a.goal
 	if a.want == "foe" and foe != null:
 		goal = foe.global_position + foe.linear_velocity * 0.4
+		if a.mate >= 0 and v.global_position.distance_to(goal) > 20.0:
+			goal += foe.global_basis.x * (18.0 if v.vid % 2 else -18.0)
 	# Die Schluchtecken sind Fallen: niemandem bis ganz hinein folgen
 	goal.x = clampf(goal.x, -EDGE, EDGE)
 	goal.z = clampf(goal.z, -EDGE, EDGE)
 	var to := goal - v.global_position
 	to.y = 0
 	var dist := to.length()
+	# Hindernisse werden umfahren: Zielpunkt aus der Wegekarte, auf Brücken und in der Luft geradeaus
+	a.aim_t -= dt
+	if a.aim_t <= 0.0:
+		a.aim_t = randf_range(0.2, 0.35)
+		a.aim = goal
+		if game.nav and v.global_position.y - game.arena.height(v.global_position.x, v.global_position.z) < 3.2:
+			a.aim = game.nav.aim(v.global_position, goal)
+	var detour: bool = Vector2(a.aim.x - goal.x, a.aim.z - goal.z).length() > 7.0
+	if detour:
+		to = a.aim - v.global_position
+		to.y = 0
 	var f := v.forward()
 	f.y = 0
 	f = f.normalized()
 	var ang := f.signed_angle_to(to.normalized(), Vector3.UP) if dist > 0.5 else 0.0
 	# Nach nahem Vorbeifahren erst Abstand gewinnen
-	if a.want == "foe" and dist < 9.0 and absf(ang) > 1.0:
+	if a.want == "foe" and dist < 9.0 and absf(ang) > 1.0 and not detour:
 		a.want = "loop"
 		a.t = 1.6
 		a.goal = v.global_position + f.rotated(Vector3.UP, a.side * 0.5) * 40.0
-	var avoid := _avoid(v, f, foe)
+	var avoid := _avoid(v, f, foe, detour)
 	var steer := clampf(-ang * 1.8, -1.0, 1.0)
 	if avoid != 0.0:
 		steer = clampf(steer * 0.35 + avoid, -1.0, 1.0)
@@ -69,7 +83,7 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	if absf(ang) > 1.3 and v.speed_fwd() > 14.0:
 		v.throttle = 0.35
 	# Ziel liegt im eigenen Wendekreis: vom Gas, sonst kreist man ewig darum
-	if absf(ang) > 0.9 and dist < 24.0 and v.speed_fwd() > 8.0:
+	if absf(ang) > 0.9 and minf(dist, to.length()) < 24.0 and v.speed_fwd() > 8.0:
 		v.throttle = -0.4
 	# Festgefahren: zurücksetzen und andersherum einschlagen
 	if a.back > 0.0:
@@ -95,7 +109,7 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 		a.turbo = true
 	elif v.turbo < 0.1:
 		a.turbo = false
-	if a.get("turbo", false) and absf(ang) < 0.25 and dist > 25.0 and avoid == 0.0 and a.back <= 0.0:
+	if a.get("turbo", false) and absf(ang) < 0.25 and to.length() > 25.0 and avoid == 0.0 and a.back <= 0.0:
 		v.bits |= 32
 	if absf(ang) > 0.9 and absf(ang) < 2.2 and v.speed_fwd() > 17.0 and avoid == 0.0:
 		v.bits |= 1
@@ -130,6 +144,8 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 		d *= 0.75 if o.vid == v.ai.get("last", -1) else 1.0
 		if o.state == Vehicle.WRECK:
 			d *= 0.8 if not v.slots.is_empty() else 3.0
+		if game.mode != "gefecht":
+			d *= _pressure(v, o, game)
 		if d < best:
 			best = d
 			a.foe = o.vid
@@ -143,6 +159,12 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 	# Was nach acht Sekunden nicht erreicht ist, liegt ungünstig: eine Weile ignorieren
 	if was >= 0 and a.chase > 8.0:
 		a.skip[was] = game.time + 25.0
+	# Zu zweit auf denselben: der eine frontal, der andere von der Seite
+	a.mate = -1
+	for m: Vehicle in game.vehicles.values():
+		if m != v and m.team == v.team and m.state == Vehicle.ALIVE and (m.ai.get("last", -1) == a.foe or m.target == a.foe) and m.vid < v.vid:
+			a.mate = m.vid
+			break
 	# Nur wer eine Reparatur in Reichweite hat, weicht dem Kampf aus
 	var need_fix := false
 	if v.armor < v.armor_max * 0.35:
@@ -160,7 +182,7 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 			var t: int = p.type
 			var w := 1.0
 			if need_fix:
-				if not t in FIX:
+				if not t in FIX or _weaker_mate(v, p.pos, game):
 					continue
 			var pos: Vector3 = p.pos
 			# Was auf dem Highway oder in der Schlucht liegt, ist nur auf gleicher Höhe erreichbar
@@ -176,12 +198,41 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 			a.chase = 0.0
 	if a.want == "foe" and a.foe == -1:
 		a.want = "roam"
-		a.goal = Vector3(randf_range(-80, 80), 0, randf_range(-80, 80))
+		a.goal = game.nav.random_spot() if game.nav else Vector3(randf_range(-80, 80), 0, randf_range(-80, 80))
+		# Zwischen den Wellen bei den Mitspielern bleiben
+		for m: Vehicle in game.vehicles.values():
+			if m != v and m.team == v.team and m.peer != 0 and m.state == Vehicle.ALIVE and game.mode != "gefecht":
+				a.goal = m.global_position + m.global_basis.x * (14.0 if v.vid % 2 else -14.0)
+				break
 
 
-static func _avoid(v: Vehicle, f: Vector3, foe: Vehicle) -> float:
+## Absprache in der Bande: Wen schon jemand angreift oder wer einen Angeschlagenen jagt, ist das bessere Ziel.
+static func _pressure(v: Vehicle, o: Vehicle, game: Node3D) -> float:
+	var k := 1.0
+	for m: Vehicle in game.vehicles.values():
+		if m == v or m.team != v.team or m.state != Vehicle.ALIVE:
+			continue
+		if m.target == o.vid or m.ai.get("last", -1) == o.vid:
+			k = minf(k, 0.72 if m.peer == 0 else 0.6)
+		if m.armor < m.armor_max * 0.4 and m.global_position.distance_to(o.global_position) < 30.0:
+			k *= 0.7
+	return k
+
+
+## Eine Reparatur bleibt liegen, wenn ein Kamerad in der Nähe sie nötiger hat.
+static func _weaker_mate(v: Vehicle, pos: Vector3, game: Node3D) -> bool:
+	if game.mode == "gefecht":
+		return false
+	for m: Vehicle in game.vehicles.values():
+		if m != v and m.team == v.team and m.state == Vehicle.ALIVE and m.armor / m.armor_max < v.armor / v.armor_max - 0.08 and m.global_position.distance_to(pos) < 35.0:
+			return true
+	return false
+
+
+static func _avoid(v: Vehicle, f: Vector3, foe: Vehicle, detour: bool) -> float:
 	var space := v.get_world_3d().direct_space_state
-	var reach := clampf(absf(v.speed_fwd()) * 0.75, 7.0, 22.0)
+	# Auf einem geplanten Umweg nur auf das unmittelbar Nächste achten, sonst zuckt der Wagen an jeder Ecke
+	var reach := clampf(absf(v.speed_fwd()) * 0.42, 5.0, 12.0) if detour else clampf(absf(v.speed_fwd()) * 0.75, 7.0, 22.0)
 	var free: Array[float] = []
 	for deg in [-38.0, -14.0, 0.0, 14.0, 38.0]:
 		var dir := f.rotated(Vector3.UP, deg_to_rad(-deg))
@@ -222,7 +273,7 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 			var reach_of: float = [60.0, 35.0, 21.0, 17.0, 24.0, 40.0][v.kind]
 			if dist < reach_of:
 				v.bits |= 16
-	if v.slots.is_empty() or v.cd_wpn > 0.0:
+	if v.slots.is_empty() or v.cd_wpn > 0.0 or _mate_ahead(v, dist, game):
 		return
 	var w: int = v.slots[v.slot][0]
 	var use: Array = USE.get(w, [0.3, 0.0, 60.0])
@@ -242,3 +293,16 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 		v.bits |= 8 if (Data.WEAPONS[w].alt != "" and v.slots[v.slot][1] >= Data.WEAPONS[w].cost and randf() < 0.3 * skill) else 4
 	elif not good and v.slots.size() > 1 and randf() < 0.015:
 		v.swaps += 1
+
+
+## Steht ein Kamerad in der Schusslinie, wird keine Rakete verschwendet.
+static func _mate_ahead(v: Vehicle, dist: float, game: Node3D) -> bool:
+	if game.mode == "gefecht":
+		return false
+	for m: Vehicle in game.vehicles.values():
+		if m == v or m.team != v.team or m.state == Vehicle.DEAD:
+			continue
+		var to := m.global_position - v.global_position
+		if to.length() < dist and v.forward().angle_to(to.normalized()) < 2.2 / maxf(to.length(), 3.0):
+			return true
+	return false

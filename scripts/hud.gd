@@ -120,6 +120,13 @@ func _text(p: Vector2, t: String, s: int, c: Color, align := HORIZONTAL_ALIGNMEN
 	draw_string(font, p, t, align, w, s, c)
 
 
+## Größte Schrift bis s, mit der der Text in die Breite w passt.
+func _fit(t: String, s: int, w: float) -> int:
+	while s > 8 and font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, s).x > w:
+		s -= 1
+	return s
+
+
 func _icon(name: String, at: Vector2, s: float, c: Color) -> void:
 	draw_texture_rect(Data.icon(name), Rect2(at - Vector2(s, s) * 0.5, Vector2(s, s)), false, c)
 
@@ -345,7 +352,7 @@ func _slots(v: Vehicle) -> void:
 		_icon(icon, r.position + Vector2(h * 0.52, h * 0.46), h * 0.62, Color(col, 1.0 if filled else 0.45))
 		_text(r.position + Vector2(h, h * 0.46 + (10 if touch else 6)), ammo, 24 if not touch else 21, Ui.SAND if filled else Color("6e6557"), HORIZONTAL_ALIGNMENT_RIGHT, w - h - 12)
 		if not touch:
-			_text(r.position + Vector2(8, h - 8), name_, 12, Color(Ui.SAND if on else Ui.MUTED, 0.95), HORIZONTAL_ALIGNMENT_CENTER, w - 16)
+			_text(r.position + Vector2(8, h - 8), name_, _fit(name_, 12, w - 14), Color(Ui.SAND if on else Ui.MUTED, 0.95), HORIZONTAL_ALIGNMENT_CENTER, w - 16)
 			if on and v.cd_wpn > 0.0 and v.sim:
 				draw_rect(Rect2(r.position + Vector2(8, h - 5), Vector2((w - 16) * clampf(v.cd_wpn / 1.5, 0, 1), 3)), Ui.AMBER)
 	if v.slots.size() > 0 and Data.WEAPONS[v.slots[v.slot][0]].alt != "" and not touch:
@@ -400,11 +407,20 @@ func _warnings(v: Vehicle) -> void:
 		out.append(["REIFEN PLATT", Ui.AMBER])
 	if v.stun_t > 0.5:
 		out.append(["ELEKTRIK GESTÖRT", Color("b7a8ff")])
-	var y := size.y * (0.62 if touch else 0.72)
-	for o in out.slice(0, 3):
-		if fmod(Time.get_ticks_msec() * 0.001, 0.5) < 0.36:
-			_text(Vector2(0, y), o[0], 22, o[1], HORIZONTAL_ALIGNMENT_CENTER, size.x)
-		y += 28.0
+	# Oben unter der Restanzeige, damit der eigene Wagen frei bleibt
+	out = out.slice(0, 3)
+	var wide := 0.0
+	for o in out:
+		wide += font.get_string_size(o[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 38.0
+	var x := (size.x - wide) * 0.5
+	var y := 172.0 if touch else 60.0
+	var blink := 0.75 + 0.25 * sin(Time.get_ticks_msec() * 0.012)
+	for o in out:
+		var w := font.get_string_size(o[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 30.0
+		draw_rect(Rect2(x, y, w, 28), Color(0.07, 0.05, 0.04, 0.72))
+		draw_rect(Rect2(x, y, 4, 28), Color(o[1], blink))
+		_text(Vector2(x + 16, y + 20), o[0], 17, Color(o[1].lightened(0.15), blink))
+		x += w + 8.0
 
 
 func _radar(v: Vehicle) -> void:
@@ -416,21 +432,10 @@ func _radar(v: Vehicle) -> void:
 	if v and game.cam:
 		var f := v.forward()
 		var ang := atan2(f.x, -f.z)
-		var last := Vector2.INF
-		for i in 19:
-			var z := -108.0 + i * 12.0
-			var p := _map(v, ang, r, Vector3(Arena.channel_x(z), 0, z))
-			if last.is_finite() and p.length() < r and last.length() < r:
-				draw_line(c + last, c + p, Color(0.55, 0.3, 0.16, 0.6), 9.0)
-			last = p
-		var a := _map(v, ang, r, Vector3(Arena.ROAD_X, 0, -50))
-		var b := _map(v, ang, r, Vector3(Arena.ROAD_X, 0, 50))
-		var hit := Geometry2D.segment_intersects_circle(a, b, Vector2.ZERO, r - 2)
-		var hit2 := Geometry2D.segment_intersects_circle(b, a, Vector2.ZERO, r - 2)
-		if hit >= 0.0 or a.length() < r:
-			var from := a if a.length() < r else a.lerp(b, hit)
-			var to := b if b.length() < r else b.lerp(a, hit2)
-			draw_line(c + from, c + to, Color(0.6, 0.58, 0.52, 0.55), 6.0)
+		for l: Array in game.arena.lines:
+			var pts: PackedVector2Array = l[0]
+			for i in pts.size() - 1:
+				_way(c, r, _map(v, ang, r, Vector3(pts[i].x, 0, pts[i].y)), _map(v, ang, r, Vector3(pts[i + 1].x, 0, pts[i + 1].y)), l[1], l[2])
 	for i in 10:
 		draw_arc(c, r * 0.5, sweep - i * 0.06, sweep - i * 0.06 + 0.06, 2, Color(Ui.AMBER, 0.14 - i * 0.014), r)
 	draw_arc(c, r + 5, 0, TAU, 60, Color("7a6c58"), 4, true)
@@ -452,6 +457,16 @@ func _radar(v: Vehicle) -> void:
 		draw_circle(c + d, 6.0, Color("17130f"))
 		draw_circle(c + d, 4.5, Color("8d867a") if o.state == Vehicle.WRECK else (Ui.GREEN if o.team == v.team else Color("ff4a2a")))
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -10), c + Vector2(7, 8), c + Vector2(0, 4), c + Vector2(-7, 8)]), Ui.AMBER)
+
+
+## Linie im Radar, am Rand des Kreises abgeschnitten.
+func _way(c: Vector2, r: float, a: Vector2, b: Vector2, width: float, col: Color) -> void:
+	var from := Geometry2D.segment_intersects_circle(a, b, Vector2.ZERO, r - 2)
+	var to := Geometry2D.segment_intersects_circle(b, a, Vector2.ZERO, r - 2)
+	var inside := a.length() < r - 2
+	if not inside and from < 0.0:
+		return
+	draw_line(c + (a if inside else a.lerp(b, from)), c + (b if b.length() < r - 2 else b.lerp(a, to)), col, width)
 
 
 func _map(v: Vehicle, ang: float, r: float, p: Vector3) -> Vector2:

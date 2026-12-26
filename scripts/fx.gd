@@ -458,29 +458,88 @@ static func _scorch(parent: Node, pos: Vector3, size: float) -> void:
 
 
 static func debris(parent: Node, pos: Vector3, count: int, col: Color, speed: float, stone := false) -> void:
-	var p := CPUParticles3D.new()
-	var b := BoxMesh.new()
-	b.size = Vector3(0.24, 0.2, 0.27) if stone else Vector3(0.3, 0.06, 0.42)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = col
-	m.metallic = 0.0 if stone else 0.4
-	m.roughness = 0.95 if stone else 0.6
-	b.material = m
-	p.mesh = b
-	p.amount = maxi(1, count)
-	p.lifetime = 1.4
-	p.direction = Vector3.UP
-	p.spread = 75
-	p.initial_velocity_min = speed * 0.5
-	p.initial_velocity_max = speed * 1.2
-	p.gravity = Vector3(0, -18, 0)
-	p.angle_max = 360
-	p.angular_velocity_min = -500
-	p.angular_velocity_max = 500
-	p.particle_flag_rotate_y = true
-	p.scale_amount_min = 0.4
-	p.scale_amount_max = 1.6
-	_once(parent, _burst(p), pos, 1.6)
+	# Zwei Formen durcheinander, sonst sieht jeder Brocken gleich aus
+	for half in 2:
+		var p := CPUParticles3D.new()
+		p.mesh = chunk(stone, half + 2 * (randi() % 2))
+		p.material_override = _chunk_mat(col, stone)
+		p.amount = maxi(1, (count + 1 - half) / 2)
+		p.lifetime = 1.4
+		p.direction = Vector3.UP
+		p.spread = 75
+		p.initial_velocity_min = speed * 0.5
+		p.initial_velocity_max = speed * 1.2
+		p.gravity = Vector3(0, -18, 0)
+		p.angle_max = 360
+		p.angular_velocity_min = -500
+		p.angular_velocity_max = 500
+		p.particle_flag_rotate_y = true
+		p.scale_amount_min = 0.35
+		p.scale_amount_max = 1.7 if stone else 1.5
+		_once(parent, _burst(p), pos, 1.6)
+
+
+static var _chunks := {}
+static var _chunk_mats := {}
+
+
+static func _chunk_mat(col: Color, stone: bool) -> StandardMaterial3D:
+	var key := col.to_html() + str(stone)
+	if not _chunk_mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = col
+		m.vertex_color_use_as_albedo = true
+		m.metallic = 0.0 if stone else 0.4
+		m.roughness = 0.95 if stone else 0.6
+		m.cull_mode = BaseMaterial3D.CULL_BACK if stone else BaseMaterial3D.CULL_DISABLED
+		_chunk_mats[key] = m
+	return _chunk_mats[key]
+
+
+## Bruchstück: kantiger Stein aus einer verbeulten Kugel oder ein geknickter Blechfetzen. Vier Formen, einmal gebaut.
+static func chunk(stone: bool, form: int) -> Mesh:
+	var key := form + (10 if stone else 0)
+	if _chunks.has(key):
+		return _chunks[key]
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = 40 + key
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var face := func(a: Vector3, b: Vector3, c: Vector3) -> void:
+		var shade := rnd.randf_range(0.72, 1.12)
+		for q in [a, b, c]:
+			st.set_color(Color(shade, shade, shade))
+			st.add_vertex(q)
+	if stone:
+		var ball := SphereMesh.new()
+		ball.radius = 0.15
+		ball.height = 0.3
+		ball.radial_segments = 6
+		ball.rings = 3
+		var flat_by := Vector3(rnd.randf_range(0.7, 1.3), rnd.randf_range(0.5, 0.9), rnd.randf_range(0.8, 1.4))
+		var moved := {}
+		var f := ball.get_faces()
+		for i in range(0, f.size(), 3):
+			var t := []
+			for q in 3:
+				var at := f[i + q].snapped(Vector3.ONE * 0.002)
+				if not moved.has(at):
+					moved[at] = at * rnd.randf_range(0.62, 1.3) * flat_by
+				t.append(moved[at])
+			face.call(t[0], t[1], t[2])
+	else:
+		var rows := []
+		for i in 4:
+			var z := (i / 3.0 - 0.5) * 0.5
+			var up := rnd.randf_range(-0.07, 0.07)
+			rows.append([Vector3(-rnd.randf_range(0.04, 0.2), up + rnd.randf_range(-0.03, 0.03), z), Vector3(rnd.randf_range(0.04, 0.2), up, z + rnd.randf_range(-0.05, 0.05))])
+		for i in 3:
+			face.call(rows[i][0], rows[i][1], rows[i + 1][0])
+			face.call(rows[i][1], rows[i + 1][1], rows[i + 1][0])
+	st.generate_normals()
+	_chunks[key] = st.commit()
+	return _chunks[key]
 
 
 static func sparks(parent: Node, pos: Vector3, col := Color("ffd27a"), count := 5) -> void:

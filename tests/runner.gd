@@ -26,7 +26,7 @@ func _ready() -> void:
 			lost = true)
 	Net.chatted.connect(func(who: String, text: String, id: int) -> void: print("CHAT %d %s: %s" % [id, who, text]))
 	main.game.autopilot = true
-	Net.settings = {"mode": mode, "bots": 5, "diff": 1}
+	Net.settings = {"mode": mode, "bots": 5, "diff": 1, "arena": int(_arg("arena", "0"))}
 	seed(int(_arg("seed", "11")))
 	match kind:
 		"bots":
@@ -35,6 +35,8 @@ func _ready() -> void:
 			_shots()
 		"seiten":
 			_pages()
+		"arena":
+			_views.call_deferred()
 		"host":
 			Net.me.name = "Windows-Gast"
 			Net.me.kind = 3
@@ -44,7 +46,7 @@ func _ready() -> void:
 				if Net.players.size() >= 2 and not Net.in_match:
 					for p in Net.players.values():
 						if p.ready:
-							Net.settings = {"mode": mode, "bots": 2, "diff": 1}
+							Net.settings = {"mode": mode, "bots": 2, "diff": 1, "arena": int(_arg("arena", "0"))}
 							print("Lobby: ", Net.players)
 							Net.chat("Alle da, ich starte.")
 							Net.start_match.call_deferred()
@@ -224,4 +226,35 @@ func _shots() -> void:
 		await _wait(float(_arg("alle", "3.0")))
 		await _snap(_arg("name", "spiel") + "%02d" % i)
 		print("Bild %d, FPS %d, Draw Calls %d" % [i, Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+	get_tree().quit()
+
+
+## Rundblick durch eine Arena ohne Partie: --sicht="x,y,z,zielx,ziely,zielz;..." oder acht feste Blicke. --zeit=s lässt die Fallen so lange laufen.
+func _views() -> void:
+	DirAccess.make_dir_recursive_absolute(out)
+	main.screen.queue_free()
+	if is_instance_valid(main.stage):
+		main.stage.free()
+	var t0 := Time.get_ticks_msec()
+	var a := Arena.make(int(_arg("arena", "0")))
+	main.add_child(a)
+	a.build(int(_arg("seed", "5")))
+	print("Arena in %d ms, %d Fundstellen, %d Teile zum Zerlegen" % [Time.get_ticks_msec() - t0, a.pickup_spots.size(), a.props.size()])
+	var cam := Camera3D.new()
+	cam.fov = 68
+	cam.far = 420
+	main.add_child(cam)
+	cam.make_current()
+	if _arg("sturm", "") != "":
+		a.set_storm(1.0)
+	var eyes := _arg("sicht", "70,5,70,0,3,0;-70,5,70,0,3,0;-70,5,-70,0,3,0;70,5,-70,0,3,0;0,4,60,0,6,120;60,3,0,120,8,20;-85,3,0,-110,8,-25;0,70,95,0,0,0").split(";")
+	for i in eyes.size():
+		var e := eyes[i].split_floats(",")
+		cam.position = Vector3(e[0], a.height(e[0], e[2]) + e[1], e[2])
+		cam.look_at(Vector3(e[3], a.height(e[3], e[5]) + e[4], e[5]))
+		for q in int(float(_arg("zeit", "0.6")) * 60.0):
+			a.act(1.0 / 60.0, null)
+			await get_tree().process_frame
+		await _snap(_arg("name", "arena") + str(i))
+	print("FPS %d, Draw Calls %d" % [Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 	get_tree().quit()

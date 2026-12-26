@@ -2,9 +2,9 @@ shader_type spatial;
 // Ein Material für alles Gebaute. Die Nummer des Werkstoffs steckt in UV.x, die Eckfarbe trägt Verschattung (R) und Kante (G).
 // Dazu das Schadensbild je Zone: Dellen, Einschusslöcher, abgeplatzter Lack, Ruß.
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
-uniform vec3 base[20] : source_color;
-uniform vec4 look_a[20]; // Metall, Rauheit, Abrieb, Rost
-uniform vec4 look_b[20]; // Staub, Relief, Maßstab, Leuchten
+uniform vec3 base[22] : source_color;
+uniform vec4 look_a[22]; // Metall, Rauheit, Abrieb, Rost
+uniform vec4 look_b[22]; // Staub, Relief, Maßstab, Leuchten
 uniform vec3 half_size = vec3(0.0); // halbe Fahrzeugmaße, 0 = keine Schadenszonen
 instance uniform vec4 zones = vec4(0.0); // vorn, hinten, links, rechts
 instance uniform float burnt = 0.0;
@@ -56,12 +56,32 @@ void fragment() {
 		float bank = sin(op.y * 2.6 + a.r * 7.0) * 0.5 + 0.5;
 		col *= mix(vec3(0.72, 0.66, 0.62), vec3(1.12, 1.08, 1.0), bank) * (0.7 + 0.6 * b.g);
 	}
-	vec3 steel = vec3(0.30, 0.29, 0.28) * (0.7 + 0.6 * b.r);
+	float brick_h = 0.0;
+	vec3 brick = vec3(0.0);
+	if (id >= 20) {
+		// Mauerwerk im Läuferverband; unter dem Putz (20) kommt es an den Schadstellen hervor
+		vec2 q = vec2(w.x > w.z ? op.z : op.x, w.y > 0.5 ? op.z : op.y) / vec2(0.46, 0.16);
+		q.x += 0.5 * mod(floor(q.y), 2.0);
+		vec2 f = abs(fract(q) - 0.5);
+		vec2 aa = fwidth(q);
+		vec2 m2 = smoothstep(vec2(0.47, 0.42) - aa, vec2(0.49, 0.47) + aa, f);
+		float mortar = max(m2.x, m2.y) * (1.0 - smoothstep(0.25, 0.7, max(aa.x, aa.y)));
+		float tone = fract(sin(dot(floor(q), vec2(12.98, 78.23))) * 43758.5);
+		brick = (id == 21 ? base[id] : base[21]) * (0.62 + 0.62 * tone) * (0.7 + 0.6 * b.g);
+		brick = mix(brick, vec3(0.36, 0.33, 0.28) * (0.7 + 0.5 * b.g), mortar);
+		brick_h = -mortar;
+		if (id == 21) {
+			col = brick;
+		} else {
+			col *= 0.72 + 0.42 * run;
+		}
+	}
+	vec3 steel = id == 20 ? brick : vec3(0.30, 0.29, 0.28) * (id == 20 ? 1.0 : 0.7 + 0.6 * b.r);
 	vec3 oxide = mix(vec3(0.13, 0.045, 0.02), vec3(0.36, 0.15, 0.055), b.g);
 	col = mix(col, steel, chip);
 	col = mix(col, oxide, rs);
-	float m = mix(mix(la.x, 0.85, chip), 0.05, rs);
-	float r = mix(mix(la.y, 0.42, chip), 0.92, rs) + (b.g - 0.5) * 0.25;
+	float m = mix(mix(la.x, id == 20 ? 0.0 : 0.85, chip), 0.05, rs);
+	float r = mix(mix(la.y, id == 20 ? 0.9 : 0.42, chip), 0.92, rs) + (b.g - 0.5) * 0.25;
 	float d = lb.x * smoothstep(0.35, 0.95, normalize(wup).y) * smoothstep(0.30, 0.62, a.r * 0.7 + (1.0 - ao) * 0.5) + lb.x * 0.45 * (1.0 - ao);
 	d = clamp(d, 0.0, 0.9);
 	col = mix(col, vec3(0.42, 0.33, 0.22), d);
@@ -98,7 +118,7 @@ void fragment() {
 		EMISSION += vec3(1.0, 0.22, 0.03) * smoothstep(0.70, 0.80, a.r * 0.45 + b.r * 0.6 + sin(TIME * 2.0 + op.x * 3.0) * 0.02) * burnt * 0.9;
 	}
 	// Relief aus dem Höhenverlauf der Struktur
-	float h = (b.r * 0.6 + b.b * 0.4) * lb.y - chip * 0.35 * lb.y - hole * 0.5;
+	float h = (b.r * 0.6 + b.b * 0.4) * lb.y - chip * 0.35 * lb.y - hole * 0.5 + brick_h * 0.05 * (id == 21 ? 1.0 : chip);
 	vec3 dx = dFdx(VERTEX);
 	vec3 dy = dFdy(VERTEX);
 	vec3 n = dot(NORMAL, NORMAL) > 1e-6 ? normalize(NORMAL) : VIEW;

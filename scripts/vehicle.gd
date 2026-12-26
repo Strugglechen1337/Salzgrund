@@ -107,6 +107,7 @@ var jet: CPUParticles3D
 var smoke: CPUParticles3D
 var flames: AudioStreamPlayer3D
 var motor: AudioStreamPlayer3D
+var beam: SpotLight3D
 var body_roll := Vector2.ZERO
 var last_vf := 0.0
 var skid_t := 0.0
@@ -204,6 +205,17 @@ func _make_fx(s: Vector3) -> void:
 	smoke.position = fire_fx.position
 	smoke.emitting = false
 	add_child(smoke)
+	if game.arena and game.arena.look.night > 0.5:
+		beam = SpotLight3D.new()
+		beam.light_color = Color("ffe2b0")
+		beam.light_energy = 16.0 if peer == Net.my_id() else 9.0
+		beam.spot_range = 44.0 if peer == Net.my_id() else 26.0
+		beam.spot_angle = 34.0
+		beam.spot_angle_attenuation = 0.8
+		beam.light_specular = 0.3
+		beam.position = Vector3(0, s.y * 0.1, -s.z * 0.5 - 0.35)
+		beam.rotation_degrees.x = -5.0
+		add_child(beam)
 	flames = AudioStreamPlayer3D.new()
 	flames.unit_size = 12.0
 	flames.max_distance = 90.0
@@ -584,6 +596,9 @@ func _process(dt: float) -> void:
 		Fx.emit(flame_fx, spit)
 	flame_fx.scale = Vector3.ONE * (1.7 if beam_t > 0.0 else 1.0)
 	smoke.emitting = (state == ALIVE and (armor < armor_max * 0.4 or engine_hurt() > 0.6)) and not fog
+	if beam:
+		# Wer vorn schwer getroffen ist, fährt mit flackerndem Licht
+		beam.visible = state == ALIVE and not fog and (zones.x < 0.6 or fmod(Time.get_ticks_msec() * 0.001 + vid, 1.7) > 0.5 + zones.x * 0.4)
 	_loop(flames, "flamme", flame_on, -2.0)
 	_extras(dt)
 	# Karosserie neigt sich in Kurven und beim Beschleunigen

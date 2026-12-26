@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND3"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND4"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
@@ -18,7 +18,8 @@ var players := {}  # Peer -> {name, kind, ready, sys}
 var me := {"name": "Spieler", "kind": 1, "ready": false, "sys": "pc"}
 var chat_log: Array[Dictionary] = []
 var _spoke := {}  # Peer -> Zeitpunkte der letzten Nachrichten
-var settings := {"mode": "gefecht", "bots": 3, "diff": 1}
+var settings := {"mode": "gefecht", "bots": 3, "diff": 1, "arena": -1}  # Arena -1: Zufall
+var _last_arena := -1
 var online := false
 var in_match := false
 var _answer: PacketPeerUDP
@@ -246,7 +247,12 @@ func start_match() -> void:
 	for i in roster.size():
 		roster[i].team = 1 if mode == "wellen" else (i % 2 if mode == "banden" else i)
 	in_match = true
-	_begin.rpc({"mode": mode, "diff": settings.diff, "seed": randi() % 100000, "roster": roster})
+	# Zufall: nie zweimal dieselbe hintereinander
+	var where: int = settings.arena
+	if where < 0:
+		where = (_last_arena + 1 + randi() % (Data.ARENAS.size() - 1)) % Data.ARENAS.size() if _last_arena >= 0 else randi() % Data.ARENAS.size()
+	_last_arena = where
+	_begin.rpc({"arena": where, "mode": mode, "diff": settings.diff, "seed": randi() % 100000, "roster": roster})
 
 
 @rpc("authority", "call_local", "reliable")

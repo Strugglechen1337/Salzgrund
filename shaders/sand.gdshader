@@ -2,6 +2,9 @@ shader_type spatial;
 // Salzwüste: Sand mit Windrippeln, helle Salzkruste mit Trockenrissen, dunkler Grund in der Schlucht, geschichteter Fels.
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 tint : source_color = vec3(1.0);
+uniform float salty = 1.0; // Anteil heller Salzkruste
+uniform float bedrock = 1.0; // 0: steile Hänge bleiben Sand statt Fels
+#include "res://shaders/rock.gdshaderinc"
 varying vec3 wp;
 varying vec3 wn;
 
@@ -19,7 +22,7 @@ void vertex() {
 void fragment() {
 	vec3 c = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) * tint;
 	vec3 n = normalize(wn);
-	float flat_ = smoothstep(0.80, 0.93, n.y);
+	float flat_ = max(smoothstep(0.80, 0.93, n.y), 1.0 - bedrock);
 	float n1 = texture(grain, wp.xz * 0.017).r;
 	float n2 = texture(grain, wp.xz * 0.11).r;
 	float n3 = texture(grain, wp.xz * 0.72).g;
@@ -27,7 +30,7 @@ void fragment() {
 	float cell = texture(grain, wp.xz * 0.19).b;
 	float dist = length(VERTEX);
 	float near = 1.0 - smoothstep(14.0, 55.0, dist);
-	float salt = smoothstep(0.50, 0.42, n1) * flat_ * smoothstep(9.0, 6.0, wp.y);
+	float salt = smoothstep(0.50, 0.42, n1) * flat_ * smoothstep(9.0, 6.0, wp.y) * salty;
 	float crack = smoothstep(0.10, 0.02, cell) * salt * mix(0.25, 1.0, near);
 	c *= 0.62 + 0.42 * n2 + 0.28 * n3;
 	// Großflächige Flecken: rostige Erde und graue Asche
@@ -37,31 +40,33 @@ void fragment() {
 	c = mix(c, c * 0.35, crack);
 	float grit = smoothstep(0.66, 0.74, n3) * near;
 	c = mix(c, vec3(0.13, 0.10, 0.08), grit * 0.5 * (1.0 - salt));
-	// Fels: waagerechte Schichten, von der Seite abgetastet
-	vec3 rock_a = texture(grain, vec2((wp.x + wp.z) * 0.05, wp.y * 0.16)).rgb;
-	vec3 rock_b = texture(grain, vec2((wp.x - wp.z) * 0.21, wp.y * 0.34)).rgb;
-	float strata = sin(wp.y * 1.7 + rock_a.r * 9.0) * 0.5 + 0.5;
-	float fine_r = texture(grain, vec2((wp.x + wp.z) * 0.55, wp.y * 0.9)).g;
-	float cleft = smoothstep(0.16, 0.02, texture(grain, vec2((wp.x - wp.z) * 0.09, wp.y * 0.05)).b);
-	vec3 rock = mix(vec3(0.15, 0.095, 0.065), vec3(0.40, 0.27, 0.185), strata) * (0.35 + 0.55 * rock_b.r + 0.35 * rock_a.g + 0.35 * fine_r) * (1.0 - 0.35 * cleft);
-	c = mix(rock, c, flat_);
+	// Aufgebrochener Asphalt, vom Rand her mit Sand überweht (Deckkraft der Eckfarbe)
+	float road = smoothstep(0.35, 0.62, (1.0 - COLOR.a) - (n1 - 0.5) * 0.9 - (n2 - 0.5) * 0.35);
+	if (road > 0.0) {
+		float gap = smoothstep(0.045, 0.0, texture(grain, wp.xz * 0.052 + 0.4 + (n2 - 0.5) * 0.03).b) * smoothstep(0.40, 0.56, n2 * 0.6 + n4 * 0.4);
+		gap = max(gap, 0.7 * smoothstep(0.06, 0.0, texture(grain, wp.xz * 0.27).b) * smoothstep(0.56, 0.64, texture(grain, wp.xz * 0.031 + 0.7).r));
+		vec3 tar = vec3(0.105, 0.098, 0.090) * (0.45 + 0.75 * n2 + 0.5 * n3);
+		tar = mix(tar, vec3(0.022, 0.020, 0.018), gap * mix(0.4, 1.0, near));
+		c = mix(c, tar, road);
+	}
+	float relief = 0.0;
+	if (flat_ < 0.99) {
+		c = mix(rock(wp, n, dist, relief), c, flat_);
+	}
 	float deep = smoothstep(-0.8, -3.6, wp.y) * flat_;
 	c = mix(c, c * vec3(0.66, 0.55, 0.47), deep);
 	ALBEDO = c;
-	ROUGHNESS = mix(0.97, 0.6, salt * n2);
+	ROUGHNESS = mix(mix(0.97, 0.6, salt * n2), 0.72, road);
 	SPECULAR = 0.35;
 	if (flat_ < 0.6 && dist < 90.0) {
-		// Bänke und Risse im Fels plastisch machen
-		float bump_r = strata * 0.5 + fine_r * 0.35 + rock_b.r * 0.4 - cleft * 0.3;
-		vec3 g = vec3(dFdx(bump_r), dFdy(bump_r), 0.0) * clamp(6.0 / dist * 1.6, 0.1, 1.6);
-		NORMAL = normalize(NORMAL - vec3(g.x, -g.y, 0.0) * 1.4 * (1.0 - flat_));
+		NORMAL = carve(normalize(NORMAL), VERTEX, relief, 0.16 * (1.0 - flat_) * (1.0 - smoothstep(30.0, 90.0, dist)));
 	}
 	if (near > 0.01 && flat_ > 0.4) {
 		float e = 0.06;
 		float h0 = height_at(wp.xz, n1, flat_) - crack * 0.05;
 		float hx = height_at(wp.xz + vec2(e, 0.0), n1, flat_) - crack * 0.05;
 		float hz = height_at(wp.xz + vec2(0.0, e), n1, flat_) - crack * 0.05;
-		vec3 bump = normalize(n + vec3(h0 - hx, 0.0, h0 - hz) / e * near * 0.55);
+		vec3 bump = normalize(n + vec3(h0 - hx, 0.0, h0 - hz) / e * near * 0.55 * (1.0 - 0.75 * road));
 		NORMAL = normalize((VIEW_MATRIX * vec4(bump, 0.0)).xyz);
 	}
 }

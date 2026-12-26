@@ -6,4 +6,6 @@ run() { "$B" -b --factory-startup -P "$D/tools/blender/models.py" -- "$D/assets/
 if [ $# -gt 0 ]; then run "$@"; exit; fi
 run rad fahrzeug0 fahrzeug1 & run fahrzeug2 fahrzeug3 & run fahrzeug4 fahrzeug5 kiste container &
 run fahrbahn fahrbahn_bruch pfeiler bruecke tank gras faesser feuertonne & run kolonne rohrbruecke mast rampe windpumpe windrotor laterne barrikade &
-run schrottstapel wrack tanklaster reifenstapel huette wachturm & run fels0 fels1 fels2 nadel0 nadel1 baum0 baum1 & wait
+run schrottstapel wrack tanklaster reifenstapel huette wachturm & run fels0 fels1 fels2 nadel0 nadel1 baum0 baum1 &
+run kugeltank halle flutlicht mauer schornstein ofen & run presse pressplatte kran magnet foerderband wuerfel bus zaun &
+run haus0 haus1 haus2 tankstelle kirche strommast truemmer & wait

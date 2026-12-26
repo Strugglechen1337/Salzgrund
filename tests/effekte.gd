@@ -12,7 +12,7 @@ func _ready() -> void:
 		if a.begins_with("--out="): out = a.substr(6)
 		if a.begins_with("--zeiten="):
 			zeiten.assign(Array(a.substr(9).split_floats(",")))
-	var arena := Arena.new()
+	var arena := Arena.make(0)
 	add_child(arena)
 	arena.build(3)
 	Fx.warm()

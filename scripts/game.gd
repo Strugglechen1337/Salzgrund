@@ -7,7 +7,6 @@ signal banner(text: String, color: Color)
 signal killed(killer: Vehicle, victim: Vehicle, weapon: int)
 signal combo_shown(mult: float, damage: float, vid: int)
 
-const STORM_EVERY := 64.0
 const STORM_LONG := 34.0
 
 var active := false
@@ -17,6 +16,7 @@ var mode := "gefecht"
 var difficulty := 1
 var arena: Arena
 var arms: Arsenal
+var nav: Nav
 var vehicles := {}
 var pickups := {}
 var respawns: Array[Dictionary] = []
@@ -110,7 +110,7 @@ func start(c: Dictionary) -> void:
 	fx = Node3D.new()
 	add_child(fx)
 	_make_skids()
-	arena = Arena.new()
+	arena = Arena.make(c.get("arena", 0))
 	add_child(arena)
 	arena.build(c.seed)
 	arms = Arsenal.new()
@@ -278,6 +278,7 @@ func clear() -> void:
 	loose = []
 	arena = null
 	arms = null
+	nav = null
 	cam = null
 	local_vid = -1
 	time = 0.0
@@ -331,6 +332,9 @@ func _physics_process(dt: float) -> void:
 		return
 	if hold:
 		hold_t += dt
+		if nav == null and host() and hold_t > 0.2:
+			nav = Nav.new()
+			nav.build(arena)
 		if host() and (waiting.is_empty() or hold_t > 25.0):
 			ev("go", [])
 	elif countdown > 0.0:
@@ -348,6 +352,7 @@ func _physics_process(dt: float) -> void:
 	if running:
 		time += dt
 	_storm(dt)
+	arena.act(dt, self)
 	_read_local()
 	if host():
 		for v: Vehicle in vehicles.values():
@@ -582,7 +587,7 @@ func _rules(dt: float) -> void:
 		return
 	storm_wait -= dt
 	if storm_wait <= 0.0:
-		storm_wait = STORM_EVERY
+		storm_wait = arena.look.storm_every
 		ev("storm", [])
 	if arena.storm > 0.7:
 		bolt_wait -= dt
@@ -717,6 +722,11 @@ func e_prop(i: int) -> void:
 	p.hp = 0.0
 	if is_instance_valid(p.node):
 		p.node.queue_free()
+		if nav:
+			# Erst wenn das Teil wirklich weg ist
+			get_tree().create_timer(0.15).timeout.connect(func() -> void:
+				if active and nav:
+					nav.refresh(p.pos))
 	if p.explosive:
 		boom(p.pos, 8.0)
 	else:

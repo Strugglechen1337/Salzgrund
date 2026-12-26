@@ -65,6 +65,13 @@ const TIMED := {
 const WEAPON_DROPS: Array[int] = [ROHR, SPUER, MOERSER, MINE, SCHROT, FLAMME, SAEGE, BLITZ, DREH, HARPUNE, HAGEL, SCHIENE, TURM, KRAEHE, HAFT]
 
 const BOT_NAMES: Array[String] = ["Rostfaust", "Dürre", "Geier", "Natron", "Asche-Jo", "Keilriemen", "Skorpion", "Mutter Kolben", "Schrottke", "Sirene", "Zunder", "Blechzahn", "Kanister", "Staublunge"]
+## id ist der Name der Datei in scripts/arenas
+const ARENAS: Array[Dictionary] = [
+	{"id": "schlucht", "name": "Salzschlucht", "text": "Klippen, eine Schlucht mit Stahlbrücke und ein Highway, dem ein Stück fehlt."},
+	{"id": "raffinerie", "name": "Raffinerie bei Nacht", "text": "Verlassen, aber noch unter Druck: Aus den Leitungen schießen Flammen."},
+	{"id": "schrottplatz", "name": "Schrottplatz", "text": "Enge Gassen aus Altblech. Die Presse fragt nicht, wer noch drinsitzt."},
+	{"id": "stadt", "name": "Versandete Stadt", "text": "Die Dünen haben die Häuser halb verschluckt, und der nächste Sturm kommt bald."},
+]
 const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "wellen": "Überfall (gemeinsam)"}
 
 

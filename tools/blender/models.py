@@ -14,7 +14,7 @@ from mathutils import Matrix, Vector, noise
 args = sys.argv[sys.argv.index("--") + 1:]
 OUT, ONLY = args[0], args[1:]
 # Reihenfolge wie in scripts/models.gd: die Nummer steckt in den UV-Koordinaten, so reicht ein Material je Modell
-IDS = ["lack", "lack2", "weiss", "stahl", "dunkel", "messing", "gummi", "felge", "glas", "holz", "seil", "rost", "stein", "plane", "beton", "asphalt", "licht", "rueck", "gras", "warn"]
+IDS = ["lack", "lack2", "weiss", "stahl", "dunkel", "messing", "gummi", "felge", "glas", "holz", "seil", "rost", "stein", "plane", "beton", "asphalt", "licht", "rueck", "gras", "warn", "putz", "ziegel"]
 parts = []
 GROUP = "rumpf"  # Name des Bauteils; "v2_haube" fällt ab, wenn die Zone vorn Stufe 2 erreicht
 
@@ -293,10 +293,11 @@ def wheel():
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cars  # noqa: E402
 import wasteland  # noqa: E402
+import ruins  # noqa: E402
 KIT = sys.modules[__name__]
 WALLS = ("container", "tank", "kolonne", "tanklaster")
-SMALL = ("mast", "windpumpe", "bruecke")  # viele dünne Stäbe, Teilen brächte nichts
-MODELS = {"rad": lambda k: k.wheel(), **cars.ALL, **wasteland.ALL}
+SMALL = ("mast", "windpumpe", "bruecke", "kran", "flutlicht", "foerderband", "schornstein")  # viele dünne Stäbe, Teilen brächte nichts
+MODELS = {"rad": lambda k: k.wheel(), **cars.ALL, **wasteland.ALL, **ruins.ALL}
 
 
 def finish(name):
