@@ -238,9 +238,11 @@ func start_match() -> void:
 	var bots: int = clampi(settings.bots, 0, 8 - roster.size())
 	if roster.size() + bots < 2 and mode != "wellen":
 		bots = 1
-	if mode != "wellen":
-		for i in bots:
-			roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(), "name": names[i], "team": 0})
+	if mode == "wellen":
+		# Allein gegen eine ganze Bande wäre witzlos: bis zu drei Wagen fahren zusammen
+		bots = maxi(0, 3 - roster.size())
+	for i in bots:
+		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(), "name": names[i], "team": 0})
 	for i in roster.size():
 		roster[i].team = 1 if mode == "wellen" else (i % 2 if mode == "banden" else i)
 	in_match = true

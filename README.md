@@ -35,6 +35,8 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 
 ## Zusammen spielen
 
+![Auf dem Handy mit Touch-Steuerung](docs/handy.jpg)
+
 1. Alle Geräte ins selbe WLAN bringen.
 2. Einer wählt **Netzwerkspiel** und eröffnet ein Spiel.
 3. Bei den anderen erscheint es unter **Netzwerkspiel** in der Liste. Antippen, Auto wählen, **Bereit**.
@@ -70,7 +72,7 @@ Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
 
 - **Jeder gegen jeden:** Wer zuletzt fährt, gewinnt.
 - **Bande gegen Bande:** Zwei Teams, kein Schaden unter Freunden.
-- **Überfall:** Gemeinsam gegen immer größere Wellen.
+- **Überfall:** Gemeinsam gegen immer größere Wellen. Fehlen Mitspieler, springt die KI ein. Wer ausfällt, ist zur nächsten Welle wieder dabei.
 
 ## Selbst bauen
 

@@ -679,6 +679,7 @@ func aim_dir(t: Variant, max_angle := 0.38, lead_speed := 0.0) -> Vector3:
 ## Grundausstattung: ein paar Raketen und eine Spezialladung, der Rest liegt draußen.
 func arm_up() -> void:
 	slots = [[Data.ROHR, 3]]
+	slot = 0
 	special = 1
 
 

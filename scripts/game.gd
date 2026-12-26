@@ -626,8 +626,9 @@ func _next_wave() -> void:
 	for v: Vehicle in vehicles.values():
 		if v.team == 1:
 			players += 1
-	var n := mini(players + wave / 2 + (1 if wave > 0 else 0), 7)
-	var names := Data.BOT_NAMES.duplicate()
+	var n := mini(maxi(2, players - 1) + (wave + 1) / 2, 7)
+	var mates := vehicles.values().map(func(v: Vehicle) -> String: return v.pname if v.team == 1 else "")
+	var names := Data.BOT_NAMES.filter(func(x: String) -> bool: return not x in mates)
 	names.shuffle()
 	for i in n:
 		next_id += 1
@@ -657,15 +658,23 @@ func e_wave(n: int, infos: Array) -> void:
 			# Wer ausgefallen ist, steigt zur nächsten Welle wieder ein
 			_set_dead(v, false)
 			v.state = Vehicle.ALIVE
-			v.armor = v.armor_max * 0.6
+			v.armor = v.armor_max * 0.75
 			v.zones = Vector4.ZERO
 			v.arm_up()
 			v.global_transform = arena.spawns[v.vid % arena.spawns.size()]
 			v.net_pos = v.global_position
 			v.linear_velocity = Vector3.ZERO
 			v.angular_velocity = Vector3.ZERO
+		elif n > 1:
+			# Verschnaufpause: Wer die Welle überstanden hat, wird geflickt
+			v.mend(0.45)
+			v.special = mini(v.special + 1, 3)
 	for i in infos.size():
 		_add_vehicle(infos[i], i * 3 + 2 + n)
+		# Die ersten Wellen fahren halb zerfallene Kisten, später kommt schwereres Blech
+		var foe: Vehicle = vehicles[infos[i].vid]
+		foe.armor_max *= clampf(0.36 + 0.08 * n, 0.4, 1.15)
+		foe.armor = foe.armor_max
 	banner.emit("WELLE %d" % n, Ui.AMBER)
 	Sfx.ui("sirene", -4.0)
 
