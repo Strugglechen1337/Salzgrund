@@ -1,0 +1,185 @@
+extends Node
+## Testläufe über die Kommandozeile: -- --test=bots | host | join | shots | seiten | lauf [--out=Ordner] [--mode=...] [--seed=n]
+
+var main: Node
+var kind := ""
+var out := ""
+var mode := "gefecht"
+var t := 0.0
+var stats := {"air": 0.0, "stuck": 0.0, "max": 0.0, "sum": 0.0, "samples": 0}
+var used := {}
+var said := 0
+var lost := false
+
+
+func _ready() -> void:
+	out = _arg("out", "user://bilder")
+	mode = _arg("mode", "gefecht")
+	main.game.feed.connect(func(s: String, _c: Color) -> void: print("[%6.1f] %s" % [main.game.time, s]))
+	main.game.banner.connect(func(s: String, _c: Color) -> void: print("[%6.1f] == %s ==" % [main.game.time, s]))
+	main.game.killed.connect(func(a: Vehicle, b: Vehicle, w: int) -> void: print("[%6.1f] %s > %s mit %d" % [main.game.time, a.pname if a else "-", b.pname, w]))
+	main.game.ended.connect(_end)
+	Net.left.connect(func(r: String) -> void:
+		print("GETRENNT: ", r)
+		if kind == "join" and lost == false and main.game.time > 0.0:
+			lost = true)
+	Net.chatted.connect(func(who: String, text: String, id: int) -> void: print("CHAT %d %s: %s" % [id, who, text]))
+	main.game.autopilot = true
+	Net.settings = {"mode": mode, "bots": 5, "diff": 1}
+	seed(int(_arg("seed", "11")))
+	match kind:
+		"bots":
+			Net.start_match.call_deferred()
+		"shots":
+			_shots()
+		"seiten":
+			_pages()
+		"host":
+			Net.me.name = "Windows-Gast"
+			Net.me.kind = 3
+			print("host: ", Net.host())
+			main._lobby()
+			Net.lobby_changed.connect(func() -> void:
+				if Net.players.size() >= 2 and not Net.in_match:
+					for p in Net.players.values():
+						if p.ready:
+							Net.settings = {"mode": mode, "bots": 2, "diff": 1}
+							print("Lobby: ", Net.players)
+							Net.chat("Alle da, ich starte.")
+							Net.start_match.call_deferred()
+							return)
+		"join":
+			Net.me.name = "Android-Gast"
+			Net.me.kind = 0
+			Net.start_search()
+			Net.found.connect(func(h: Dictionary) -> void:
+				if not Net.online:
+					print("gefunden: ", h)
+					Net.join(h.ip)
+					main._lobby()
+					await get_tree().create_timer(1.0).timeout
+					for i in 6:
+						Net.chat("Nachricht %d\nmit Umbruch" % i)
+					Net.me.ready = true
+					Net.changed_me())
+
+
+func _arg(key: String, other: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--" + key + "="):
+			return a.get_slice("=", 1)
+	return other
+
+
+func _physics_process(dt: float) -> void:
+	t += dt
+	var g: Node = main.game
+	if not g.active:
+		if t > 40.0 and kind != "seiten" and kind != "shots":
+			print("ZEIT ABGELAUFEN ohne Spiel")
+			get_tree().quit(1)
+		return
+	if kind == "join" and g.running:
+		# Der Gast fährt Kreise und schießt, damit seine Eingaben geprüft werden
+		if g.me():
+			g._input_from.rpc_id(1, 1.0 if fmod(t, 7.0) < 5.0 else -1.0, sin(t * 0.7), 2 | 4 | 16 | (32 if int(t) % 4 == 0 else 0), int(t / 6.0))
+		if int(t) / 8 > said:
+			said = int(t) / 8
+			Net.chat("Runde läuft, Sekunde %d" % g.time)
+	for v: Vehicle in g.vehicles.values():
+		if v.state == Vehicle.ALIVE and g.running:
+			stats.samples += 1
+			if v.grounded == 0:
+				stats.air += 1
+			if absf(v.speed_fwd()) < 1.0:
+				stats.stuck += 1
+			stats.sum += absf(v.speed_fwd())
+			stats.max = maxf(stats.max, v.speed_fwd())
+			if not v.global_position.is_finite():
+				print("FEHLER: Position ungültig")
+				get_tree().quit(1)
+	for s in g.arms.shots.values():
+		used[Data.WEAPONS[s.w].name] = true
+	if kind in ["host", "join"] and int(t * 60) % 300 == 0:
+		var line := []
+		for v: Vehicle in g.vehicles.values():
+			line.append("%s %s %d Z%s" % [v.pname, str(v.global_position.round()), v.armor, str((v.zones * 100.0).round())])
+		print("%s t=%.0f %s" % [kind, g.time, " | ".join(line)])
+	if kind in ["bots", "host", "join"] and g.time > (260.0 if kind == "bots" else 28.0):
+		_report("Zeitgrenze")
+
+
+func _end(title: String, _won: bool) -> void:
+	if kind != "shots" and kind != "seiten":
+		_report(title)
+
+
+func _report(why: String) -> void:
+	var n := maxf(1.0, stats.samples)
+	print("ENDE %s | Dauer %.0f s | Luft %.1f %% | Stillstand %.1f %% | Schnitt %.0f, Spitze %.0f km/h" % [why, main.game.time, 100.0 * stats.air / n, 100.0 * stats.stuck / n, stats.sum / n * 3.6, stats.max * 3.6])
+	print("Geschosse: ", ", ".join(used.keys()))
+	set_physics_process(false)
+	await get_tree().create_timer(0.5).timeout
+	get_tree().quit(0)
+
+
+func _snap(file: String) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_jpg(out.path_join(file + ".jpg"), 0.9)
+
+
+func _wait(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+
+func _pages() -> void:
+	DirAccess.make_dir_recursive_absolute(out)
+	await _wait(0.8)
+	await _snap("menue_start")
+	for i in [0, 2, 3, 4, 5]:
+		Net.me.kind = i
+		main.fresh_card.call()
+		main._show_model()
+		await _wait(0.2)
+		await _snap("menue_wagen%d" % i)
+	main._solo()
+	await _wait(0.3)
+	await _snap("menue_solo")
+	main._network()
+	await _wait(0.3)
+	await _snap("menue_netz")
+	print(Net.host())
+	main._lobby()
+	Net.players[7] = {"name": "Rosti", "kind": 4, "ready": true, "sys": "handy"}
+	Net.players[9] = {"name": "Kolben-Kai", "kind": 2, "ready": false, "sys": "pc"}
+	Net._chat(0, "", "Rosti ist dabei.")
+	Net._chat(7, "Rosti", "Moin! Bin am Handy, läuft butterweich.")
+	Net.chat("Perfekt, noch eben den Wagen tauschen.")
+	Net._chat(9, "Kolben-Kai", "Ich nehme den Glutofen, zieht euch warm an!")
+	main._fill_lobby()
+	await _wait(0.3)
+	await _snap("menue_lobby")
+	Net.online = false
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	main._options()
+	await _wait(0.3)
+	await _snap("menue_optionen")
+	get_tree().quit()
+
+
+func _shots() -> void:
+	DirAccess.make_dir_recursive_absolute(out)
+	Net.me.kind = int(_arg("wagen", "1"))
+	Net.settings.bots = 7
+	if _arg("touch", "") != "":
+		main.controls.device = "touch"
+	Net.start_match()
+	var n := int(_arg("n", "10"))
+	await _wait(4.2)
+	for i in n:
+		if _arg("sturm", "") != "" and i == 0:
+			main.game.storm_wait = 0.0
+		await _wait(float(_arg("alle", "3.0")))
+		await _snap(_arg("name", "spiel") + "%02d" % i)
+		print("Bild %d, FPS %d, Draw Calls %d" % [i, Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+	get_tree().quit()

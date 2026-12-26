@@ -1,0 +1,631 @@
+class_name Vehicle
+extends RigidBody3D
+## Ein Fahrzeug. Auf dem Gastgeber echte Physik, auf den Mitspieler-Geräten nur Anzeige.
+
+enum { ALIVE, WRECK, DEAD }
+
+const REST := 0.28
+## Felder, die einfach herunterzählen
+const CLOCKS := ["stun_t", "snare_t", "shield_t", "boost_t", "fog_t", "nitro_t", "spike_t", "magnet_t", "rapid_t", "leech_t", "drone_t", "beam_t", "flame_t", "flat_t", "dash_t", "pull_t", "ram_cd", "cd_gun", "cd_wpn"]
+## Zustände, die als Bit zu den Mitspielern gehen, mit Dauer für deren Anzeige
+const FLAGS := [["shield_t", 8.0], ["boost_t", 10.0], ["fog_t", 10.0], ["burn_t", 1.0], ["beam_t", 1.0], ["stun_t", 1.0], ["snare_t", 1.0], ["flat_t", 1.0],
+	["nitro_t", 6.0], ["spike_t", 12.0], ["magnet_t", 14.0], ["rapid_t", 10.0], ["leech_t", 12.0], ["drone_t", 12.0], ["flame_t", 0.3]]
+const MOTOR := [0, 1, 1, 2, 3, 0]  # Klangfarbe des Motors je Fahrzeug
+const DROP_AT := [0.3, 0.55, 0.8]  # Zonenschaden, ab dem Teile der Stufe 1 bis 3 abfallen
+
+var game: Node3D
+var vid := 0
+var kind := 0
+var peer := 0  # 0 = KI
+var team := 0
+var pname := ""
+var sim := true
+
+# Eingabe
+var throttle := 0.0
+var steer := 0.0
+var bits := 0  # 1 Handbremse, 2 MG, 4 Waffe, 8 Alternativschuss, 16 Spezial, 32 Turbo
+var swaps := 0
+var swaps_done := 0
+
+# Zustand
+var state := ALIVE
+var armor := 100.0
+var armor_max := 100.0
+var zones := Vector4.ZERO  # Schaden 0..1: vorn, hinten, links, rechts
+var wreck_t := 0.0
+var wreck_hp := 0.0
+var slots: Array = []  # je [Waffe, Munition]
+var slot := 0
+var special := 0
+var target := -1
+var cd_gun := 0.0
+var cd_wpn := 0.0
+var stun_t := 0.0
+var snare_t := 0.0
+var shield_t := 0.0
+var boost_t := 0.0
+var fog_t := 0.0
+var nitro_t := 0.0
+var spike_t := 0.0
+var magnet_t := 0.0
+var rapid_t := 0.0
+var leech_t := 0.0
+var drone_t := 0.0
+var burn_t := 0.0
+var burn_by := -1
+var beam_t := 0.0
+var flame_t := 0.0
+var flat_t := 0.0
+var dash_t := 0.0
+var pull_t := 0.0
+var pull_by := -1
+var combo := {}
+var kills := 0
+var gun_side := 1.0
+var prev_vel := Vector3.ZERO
+var ram_cd := 0.0
+var latch := false  # Waffe leer geschossen, Taste noch gedrückt
+var ai := {}
+var turbo := 0.5  # 0..1, lädt sich durch Driften und Treffer
+var turbo_on := false
+var drifting := false
+
+var grounded := 0
+var flip_t := 0.0
+
+# Anzeige
+var visual: Node3D
+# Lage der letzten beiden Rechenschritte, damit das Bild auch über 60 Hz ruhig läuft
+var xf_old := Transform3D.IDENTITY
+var xf_new := Transform3D.IDENTITY
+var body: MeshInstance3D
+var parts: Array[Dictionary] = []
+var wheels: Array[Node3D] = []
+var steer_count := 2
+var wheel_r := 0.55
+var spin := 0.0
+var steer_vis := 0.0
+var anchors: Array[Vector3] = []
+var net_pos := Vector3.ZERO
+var net_rot := Quaternion.IDENTITY
+var net_vel := Vector3.ZERO
+var look_zones := Vector4.ONE * -1.0
+var look_burnt := -1.0
+var lost_wheel := -1
+var fire_fx: Node3D
+var shield_fx: MeshInstance3D
+var flame_fx: CPUParticles3D
+var spike_fx: MeshInstance3D
+var drone_fx: Node3D
+var dust: CPUParticles3D
+var jet: CPUParticles3D
+var smoke: CPUParticles3D
+var flames: AudioStreamPlayer3D
+var motor: AudioStreamPlayer3D
+var body_roll := Vector2.ZERO
+var last_vf := 0.0
+var skid_t := 0.0
+
+
+func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
+	game = g
+	vid = info.vid
+	kind = info.kind
+	peer = info.peer
+	team = info.team
+	pname = info.name
+	sim = simulate
+	var d: Dictionary = Data.VEHICLES[kind]
+	var s: Vector3 = d.size
+	armor_max = Data.max_armor(kind)
+	armor = armor_max
+	arm_up()
+	mass = d.mass
+	collision_layer = 2
+	collision_mask = 3
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	center_of_mass = Vector3(0, -s.y * 0.5, 0)
+	angular_damp = 1.2
+	linear_damp = 0.05
+	continuous_cd = true
+	can_sleep = false
+	contact_monitor = true
+	max_contacts_reported = 4
+	var pm := PhysicsMaterial.new()
+	pm.friction = 0.25
+	pm.bounce = 0.15
+	physics_material_override = pm
+	var cs := CollisionShape3D.new()
+	var b := BoxShape3D.new()
+	b.size = s
+	cs.shape = b
+	add_child(cs)
+	anchors = [Vector3(-s.x * 0.45, 0, -s.z * 0.38), Vector3(s.x * 0.45, 0, -s.z * 0.38), Vector3(-s.x * 0.45, 0, s.z * 0.38), Vector3(s.x * 0.45, 0, s.z * 0.38)]
+	var built := VehicleBuilder.build(kind)
+	visual = built.root
+	body = built.body
+	parts = built.parts
+	wheels = built.wheels
+	steer_count = built.steer
+	wheel_r = built.radius
+	add_child(visual)
+	if not sim:
+		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		freeze = true
+		contact_monitor = false
+	else:
+		body_entered.connect(_on_body)
+	net_pos = position
+	_make_fx(s)
+
+
+func _make_fx(s: Vector3) -> void:
+	shield_fx = MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 28
+	sm.rings = 14
+	shield_fx.mesh = sm
+	shield_fx.scale = Vector3(s.x * 0.85, s.y * 1.3, s.z * 0.68)
+	shield_fx.material_override = Fx.shield_mat()
+	shield_fx.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	shield_fx.visible = false
+	add_child(shield_fx)
+	flame_fx = Fx.jet_flame()
+	flame_fx.position = Vector3(0, s.y * 0.4, -s.z * 0.5 - 0.6)
+	add_child(flame_fx)
+	fire_fx = Fx.fire()
+	fire_fx.position = Vector3(0, s.y * 0.35, (-s.z if Data.VEHICLES[kind].engine == 0 else s.z) * 0.28)
+	fire_fx.visible = false
+	add_child(fire_fx)
+	dust = Fx.dust()
+	dust.position = Vector3(0, -s.y * 0.5 - 0.4, s.z * 0.4)
+	add_child(dust)
+	jet = Fx.parts(30, 0.2, 0.42, [Color(0.55, 0.75, 1, 0.55), Color(0.3, 0.5, 1.0, 0.4), Color(1.0, 0.45, 0.1, 0.4), Color(0.9, 0.3, 0.05, 0)], true)
+	jet.direction = Vector3(0, 0.1, 1)
+	jet.spread = 6
+	jet.gravity = Vector3.ZERO
+	jet.initial_velocity_min = 7.0
+	jet.initial_velocity_max = 12.0
+	jet.local_coords = true
+	jet.position = Vector3(0, -s.y * 0.15, s.z * 0.5 + 0.15)
+	jet.emitting = false
+	add_child(jet)
+	smoke = Fx.parts(18, 1.5, 1.5, [Color(0.06, 0.055, 0.05, 0.0), Color(0.07, 0.065, 0.06, 0.6), Color(0.2, 0.19, 0.18, 0)], false)
+	smoke.direction = Vector3.UP
+	smoke.gravity = Vector3(0, 2.5, 0)
+	smoke.scale_amount_curve = Fx.grow()
+	smoke.position = fire_fx.position
+	smoke.emitting = false
+	add_child(smoke)
+	flames = AudioStreamPlayer3D.new()
+	flames.unit_size = 12.0
+	flames.max_distance = 90.0
+	add_child(flames)
+	motor = AudioStreamPlayer3D.new()
+	motor.unit_size = 7.0
+	motor.max_distance = 80.0
+	add_child(motor)
+
+
+func forward() -> Vector3:
+	return -global_basis.z
+
+
+func speed_fwd() -> float:
+	return (linear_velocity if sim else net_vel).dot(forward())
+
+
+func flags() -> int:
+	var f := (1 if turbo_on else 0) | (2 if drifting else 0)
+	for i in FLAGS.size():
+		if get(FLAGS[i][0]) > 0.0:
+			f |= 4 << i
+	return f
+
+
+func apply_flags(f: int) -> void:
+	turbo_on = (f & 1) != 0
+	drifting = (f & 2) != 0
+	for i in FLAGS.size():
+		var n: String = FLAGS[i][0]
+		if not f & (4 << i):
+			set(n, 0.0)
+		elif get(n) <= 0.0:
+			set(n, FLAGS[i][1])
+
+
+func pack_zones() -> int:
+	return int(zones.x * 255) | int(zones.y * 255) << 8 | int(zones.z * 255) << 16 | int(zones.w * 255) << 24
+
+
+func unpack_zones(p: int) -> void:
+	zones = Vector4(p & 255, p >> 8 & 255, p >> 16 & 255, p >> 24 & 255) / 255.0
+
+
+## Schaden auf die Zone legen, aus deren Richtung der Treffer kam.
+func hurt_zone(amount: float, from: Vector3) -> void:
+	var a := amount / armor_max * 1.8
+	var w := Vector4.ONE * 0.4
+	if from.is_finite():
+		var l := to_local(from)
+		var s: Vector3 = Data.VEHICLES[kind].size
+		var x := l.x / s.x
+		var z := l.z / s.z
+		if absf(z) > absf(x):
+			w = Vector4(1.2 if z < 0 else 0.15, 1.2 if z > 0 else 0.15, 0.45 if x < 0 else 0.15, 0.45 if x > 0 else 0.15)
+		else:
+			w = Vector4(0.45 if z < 0 else 0.15, 0.45 if z > 0 else 0.15, 1.2 if x < 0 else 0.15, 1.2 if x > 0 else 0.15)
+	zones = (zones + w * a).clamp(Vector4.ZERO, Vector4.ONE)
+
+
+func mend(share: float) -> void:
+	armor = minf(armor_max, armor + armor_max * share)
+	zones = (zones - Vector4.ONE * share * 1.3).clamp(Vector4.ZERO, Vector4.ONE)
+
+
+func engine_hurt() -> float:
+	return zones.x if Data.VEHICLES[kind].engine == 0 else zones.y
+
+
+func _physics_process(dt: float) -> void:
+	xf_old = xf_new
+	xf_new = global_transform
+	if not sim:
+		net_pos += net_vel * dt
+		global_position = global_position.lerp(net_pos, 1.0 - exp(-14.0 * dt)) if global_position.distance_to(net_pos) < 12.0 else net_pos
+		quaternion = quaternion.slerp(net_rot, 1.0 - exp(-14.0 * dt))
+		# Restzeiten laufen zur Anzeige mit, das Ende bestimmt der Gastgeber
+		for f in FLAGS:
+			if get(f[0]) > 0.0:
+				set(f[0], maxf(0.05, get(f[0]) - dt))
+		return
+	if state == DEAD:
+		return
+	for n in CLOCKS:
+		set(n, maxf(0.0, get(n) - dt))
+	prev_vel = linear_velocity
+	_suspension(dt)
+	if game.arena.storm > 0.2:
+		apply_central_force(game.arena.wind_dir * mass * 2.4 * game.arena.storm * clampf(1500.0 / mass, 0.5, 1.4))
+	if global_position.y < -25.0:
+		global_position = Vector3(global_position.x * 0.8, 15.0, global_position.z * 0.8)
+		linear_velocity = Vector3.ZERO
+
+
+func _suspension(dt: float) -> void:
+	var up := global_basis.y
+	var space := get_world_3d().direct_space_state
+	var reach := Data.VEHICLES[kind].size.y * 0.5 + 0.1 + wheel_r + REST as float
+	var g := 18.0
+	var k := mass * g / (4.0 * REST)
+	var c := 0.9 * sqrt(k * mass / 4.0)
+	grounded = 0
+	var normal := Vector3.ZERO
+	for a in anchors:
+		var from := to_global(a)
+		var q := PhysicsRayQueryParameters3D.create(from, from - up * reach, 1)
+		q.exclude = [get_rid()]
+		var hit := space.intersect_ray(q)
+		if hit.is_empty():
+			continue
+		grounded += 1
+		normal += hit.normal
+		var comp: float = reach - from.distance_to(hit.position)
+		var off := from - global_position
+		var v := (linear_velocity + angular_velocity.cross(off)).dot(up)
+		apply_force(up * clampf(k * comp - c * v, 0.0, k * REST * 5.0), off)
+	var can_drive: bool = state == ALIVE and stun_t <= 0.0 and game.running
+	var th := throttle if can_drive else 0.0
+	var st := steer if can_drive else 0.0
+	if grounded > 0:
+		normal = normal.normalized()
+		# An Steilwänden finden die Reifen keinen Halt
+		var grip_k := grounded / 4.0 * smoothstep(0.52, 0.76, normal.y)
+		var fwd := forward().slide(normal).normalized()
+		var side := global_basis.x.slide(normal).normalized()
+		var vf := linear_velocity.dot(fwd)
+		var vs := linear_velocity.dot(side)
+		# Ein zerschossener Motor zieht schlechter, platte Reifen kosten Tempo und Halt
+		var ill := smoothstep(0.55, 1.0, engine_hurt())
+		var top := Data.top_speed(kind) * (0.25 if snare_t > 0.0 else 1.0) * (0.62 if flat_t > 0.0 else 1.0) * (1.0 - 0.12 * ill)
+		if th < 0.0:
+			top *= 0.5
+		var acc := Data.acceleration(kind) * (1.0 - 0.28 * ill)
+		turbo_on = can_drive and (((bits & 32) != 0 and turbo > 0.02) or nitro_t > 0.0) and th >= 0.0 and snare_t <= 0.0
+		if turbo_on:
+			if nitro_t <= 0.0:
+				turbo = maxf(0.0, turbo - 0.42 * dt)
+			top *= 1.5
+			acc *= 2.4
+			th = 1.0
+		var want := th * top
+		var brake: bool = (bits & 1) != 0 and can_drive
+		# Handbremse mit Gas ist Driften, ohne Gas ist sie eine Bremse
+		drifting = brake and absf(vs) > 3.0 and absf(vf) > 6.0
+		if drifting:
+			turbo = minf(1.0, turbo + (0.16 + 0.02 * absf(vs)) * dt)
+		elif not turbo_on:
+			turbo = minf(1.0, turbo + 0.03 * dt)
+		if dash_t <= 0.0:
+			var limit := acc
+			if absf(th) < 0.05:
+				limit = 5.0 if can_drive else 12.0
+			elif vf * th < 0.0:
+				limit = 34.0
+			if brake:
+				limit = acc * 0.8 if th > 0.3 else 22.0
+				want = want if th > 0.3 else 0.0
+			apply_central_force(fwd * clampf((want - vf) * 4.0, -limit, limit) * mass * grip_k)
+			# Abtrieb hält den Wagen bei Tempo am Boden
+			apply_central_force(-up * mass * absf(vf) * 0.12)
+		var grip := 1.9 if brake else (5.0 if turbo_on else 7.5)
+		if flat_t > 0.0:
+			grip *= 0.45
+		if stun_t > 0.0 or state == WRECK:
+			grip = 1.5
+		apply_central_force(-side * vs * grip * mass * grip_k)
+		# Einseitiger Schaden lässt den Wagen leicht zur Seite ziehen
+		st = clampf(st + (zones.w - zones.z) * 0.07 * absf(th), -1.0, 1.0)
+		var rate := -st * Data.turn_rate(kind) * clampf(vf / 7.0, -1.0, 1.0) * (1.5 if brake else 1.0)
+		rate *= lerpf(1.0, 0.72, clampf(absf(vf) / 34.0, 0.0, 1.0))
+		var yaw := angular_velocity.dot(up)
+		angular_velocity += up * (rate - yaw) * minf(1.0, 9.0 * dt) * grip_k
+		flip_t = 0.0
+	else:
+		turbo_on = false
+		drifting = false
+		# In der Luft leicht ausrichten, damit Sprünge gut landen
+		var axis := up.cross(Vector3.UP)
+		if up.y > 0.1:
+			apply_torque(axis * mass * 7.0)
+		if linear_velocity.length() < 3.5 and state == ALIVE:
+			flip_t += dt
+			if flip_t > 1.2:
+				flip_t = 0.0
+				var f := forward()
+				f.y = 0
+				if f.length() < 0.1:
+					f = Vector3.FORWARD
+				global_transform = Transform3D(Basis.looking_at(f.normalized()), global_position + Vector3(0, 1.6, 0))
+				linear_velocity = Vector3.ZERO
+				angular_velocity = Vector3.ZERO
+
+
+func _on_body(other: Node) -> void:
+	if state == DEAD:
+		return
+	if other.has_meta("prop"):
+		# Mit Schwung durch Fässer und Bleche brechen statt daran hängen zu bleiben
+		var v := prev_vel.length()
+		if v > 11.0:
+			var i: int = other.get_meta("prop")
+			var explosive: bool = game.arena.props[i].explosive
+			game.damage_prop(i, v * 3.2, vid)
+			if game.arena.props[i].hp <= 0.0:
+				set_deferred("linear_velocity", prev_vel * (0.92 if explosive else 0.75))
+		return
+	if other.has_meta("turm"):
+		game.arms.hurt_turret(other.get_meta("turm"), prev_vel.length() * 3.0)
+		return
+	if ram_cd > 0.0:
+		return
+	if not (other is Vehicle):
+		# Harter Aufprall auf Fels oder Beton: Blech verbeult, Panzerung leidet kaum
+		var loss := prev_vel.length() - linear_velocity.length()
+		if loss > 11.0:
+			ram_cd = 0.4
+			var ahead := global_position + prev_vel.normalized() * 4.0
+			hurt_zone(loss * 0.9, ahead)
+			game.damage(self, (loss - 9.0) * 0.35, -1, 93)
+			game.ev("crash", [vid, ahead, loss])
+		return
+	var o: Vehicle = other
+	var dir := (o.global_position - global_position).normalized()
+	var rel := (prev_vel - o.prev_vel).dot(dir)
+	var mine := prev_vel.dot(dir)
+	if rel < 7.0 or mine < 3.0:
+		return
+	ram_cd = 0.5
+	var dmg := (rel - 5.0) * 0.8 * clampf(mass / o.mass, 0.5, 2.0)
+	game.ev("crash", [vid, (global_position + o.global_position) * 0.5, rel])
+	if o.spike_t > 0.0 and o.team != team:
+		game.damage(self, dmg * 1.4, o.vid, 90, -dir * mass * 3.0, o.global_position)
+	if dash_t > 0.0:
+		dash_t = 0.0
+		game.damage(o, 55.0, vid, Data.SPEZIAL, (dir + Vector3.UP * 0.5) * o.mass * 14.0, global_position)
+	else:
+		game.damage(o, dmg * (2.6 if spike_t > 0.0 else 1.0), vid, 90, dir * o.mass * 2.0, global_position)
+		hurt_zone(dmg * 0.4, o.global_position)
+
+
+# --- Anzeige -----------------------------------------------------------------
+
+## Dellen, Ruß und fehlende Teile an den Zustand der vier Zonen anpassen.
+func _show_damage() -> void:
+	var burnt := 0.0 if state == ALIVE else 1.0
+	if burnt == look_burnt and (zones - look_zones).length() < 0.015:
+		return
+	var first := look_burnt < 0.0
+	look_zones = zones
+	look_burnt = burnt
+	var z := zones if burnt == 0.0 else Vector4.ONE
+	for p in parts:
+		var hit: float = z[p.zone]
+		var at: float = DROP_AT[p.level - 1]
+		if p.on and hit > at:
+			p.on = false
+			p.node.visible = false
+			if not first:
+				game.throw_part(self, p.node, p.zone, burnt)
+		elif not p.on and hit < at - 0.08 and burnt == 0.0:
+			p.on = true
+			p.node.visible = true
+	for n: MeshInstance3D in [body] + parts.map(func(p: Dictionary) -> MeshInstance3D: return p.node):
+		n.set_instance_shader_parameter("zones", z)
+		n.set_instance_shader_parameter("burnt", burnt)
+	if burnt > 0.0 and lost_wheel < 0 and not first:
+		lost_wheel = (vid * 7 + int(global_position.x)) % wheels.size()
+		wheels[lost_wheel].visible = false
+		game.throw_part(self, wheels[lost_wheel].get_child(0), 2 + lost_wheel % 2, 0.0)
+	elif burnt == 0.0 and lost_wheel >= 0:
+		wheels[lost_wheel].visible = true
+		lost_wheel = -1
+
+
+## Lage für die Anzeige, zwischen zwei Rechenschritten gemittelt.
+func shown() -> Transform3D:
+	if xf_old == Transform3D.IDENTITY or xf_old.origin.distance_squared_to(xf_new.origin) > 16.0:
+		return global_transform
+	return xf_old.interpolate_with(xf_new, Engine.get_physics_interpolation_fraction())
+
+
+func _process(dt: float) -> void:
+	if state == DEAD:
+		return
+	_show_damage()
+	var vf := speed_fwd()
+	spin = fposmod(spin - vf / wheel_r * dt, TAU)
+	steer_vis = lerpf(steer_vis, -steer * 0.5, 1.0 - exp(-10.0 * dt))
+	var wobble := 0.12 if flat_t > 0.0 else 0.0
+	for i in wheels.size():
+		wheels[i].rotation = Vector3(spin, steer_vis if i < steer_count else 0.0, sin(spin * 2.0 + i) * wobble)
+	var fog := fog_t > 0.0
+	visual.visible = not fog or game.is_friend(self) or int(Time.get_ticks_msec() / 90.0) % 6 == 0
+	shield_fx.visible = shield_t > 0.0
+	fire_fx.visible = burn_t > 0.0 or state == WRECK or armor < armor_max * 0.18
+	jet.emitting = turbo_on
+	flame_fx.emitting = flame_t > 0.0 or beam_t > 0.0
+	flame_fx.scale = Vector3.ONE * (1.7 if beam_t > 0.0 else 1.0)
+	smoke.emitting = (state == ALIVE and (armor < armor_max * 0.4 or engine_hurt() > 0.6)) and not fog
+	_loop(flames, "flamme", flame_fx.emitting, -2.0)
+	_extras(dt)
+	# Karosserie neigt sich in Kurven und beim Beschleunigen
+	var push := clampf((vf - last_vf) / maxf(dt, 0.001), -40.0, 40.0)
+	last_vf = vf
+	body_roll = body_roll.lerp(Vector2(push * 0.0022, steer * clampf(vf / 30.0, -1.0, 1.0) * (0.13 if drifting else 0.08)), 1.0 - exp(-6.0 * dt))
+	var lean := 0.07 if state == WRECK else 0.0
+	visual.global_transform = shown() * Transform3D(Basis.from_euler(Vector3(body_roll.x, 0, body_roll.y + (lean if lost_wheel % 2 == 0 else -lean))), Vector3.ZERO)
+	skid_t -= dt
+	if drifting and skid_t <= 0.0:
+		skid_t = 0.04
+		game.skid(self)
+	dust.emitting = absf(vf) > 9.0 and (not sim or grounded > 1)
+	var near: bool = vid != game.local_vid and state == ALIVE
+	_loop(motor, "motor%d" % MOTOR[kind], near, -7.0)
+	if near:
+		motor.pitch_scale = 0.75 + clampf(absf(vf) / 34.0, 0.0, 1.3)
+
+
+func silence() -> void:
+	flames.stop()
+	motor.stop()
+
+
+func _loop(p: AudioStreamPlayer3D, sound: String, on: bool, db: float) -> void:
+	if on and not p.playing:
+		p.stream = Sfx.bank[sound]
+		p.volume_db = db + Sfx.gain()
+		p.play()
+	elif not on and p.playing:
+		p.stop()
+
+
+## Stachelkranz und Flickdrohne entstehen erst, wenn sie gebraucht werden.
+func _extras(dt: float) -> void:
+	var s: Vector3 = Data.VEHICLES[kind].size
+	if spike_t > 0.0 and spike_fx == null:
+		var k := MeshKit.new()
+		for z in 5:
+			for x in [-1.0, 1.0]:
+				k.cyl(0.09, 0.0, 0.6, MeshKit.at(Vector3(x * (s.x * 0.5 + 0.28), -s.y * 0.1, lerpf(-s.z, s.z, z / 4.0) * 0.42), Vector3(0, 0, -90.0 * x)), Color("c9d0d2"), 6)
+		for x in 5:
+			k.cyl(0.1, 0.0, 0.7, MeshKit.at(Vector3(lerpf(-s.x, s.x, x / 4.0) * 0.45, -s.y * 0.1, -s.z * 0.5 - 0.5), Vector3(-90, 0, 0)), Color("c9d0d2"), 6)
+		spike_fx = MeshInstance3D.new()
+		spike_fx.mesh = k.commit()
+		visual.add_child(spike_fx)
+	if spike_fx:
+		spike_fx.visible = spike_t > 0.0
+	if drone_t > 0.0 and drone_fx == null:
+		var k := MeshKit.new()
+		k.box(Vector3(0.36, 0.14, 0.36), Transform3D.IDENTITY, Color("6a7a72"))
+		for x in [-1.0, 1.0]:
+			for z in [-1.0, 1.0]:
+				k.rod(Vector3.ZERO, Vector3(x * 0.36, 0.04, z * 0.36), 0.03, Color("2a2c2c"))
+				k.cyl(0.2, 0.2, 0.02, MeshKit.at(Vector3(x * 0.36, 0.09, z * 0.36)), Color("9ab0a6"), 10)
+		var mi := MeshInstance3D.new()
+		mi.mesh = k.commit()
+		drone_fx = Node3D.new()
+		drone_fx.add_child(mi)
+		var beam := Fx.parts(8, 0.4, 0.22, [Color(0.5, 1.0, 0.75, 0.9), Color(0.4, 1.0, 0.7, 0.0)], true)
+		beam.direction = Vector3.DOWN
+		beam.spread = 14
+		beam.initial_velocity_min = 3.0
+		beam.initial_velocity_max = 4.0
+		beam.gravity = Vector3.ZERO
+		drone_fx.add_child(beam)
+		add_child(drone_fx)
+	if drone_fx:
+		drone_fx.visible = drone_t > 0.0
+		var a := Time.get_ticks_msec() * 0.0022
+		drone_fx.position = Vector3(cos(a) * 1.5, s.y * 0.5 + 2.2 + sin(a * 2.3) * 0.15, sin(a) * 1.5)
+
+
+func muzzle(side: float) -> Vector3:
+	var s: Vector3 = Data.VEHICLES[kind].size
+	return to_global(Vector3(side * s.x * 0.36, s.y * 0.5 + 0.15, -s.z * 0.5 - 0.5))
+
+
+## Schussrichtung; bei erfasstem Ziel im Zielkegel wird darauf ausgerichtet.
+func aim_dir(t: Variant, max_angle := 0.38, lead_speed := 0.0) -> Vector3:
+	var f := forward()
+	if t is Vehicle and is_instance_valid(t):
+		var to: Vector3 = t.global_position - muzzle(0.0)
+		if lead_speed > 0.0:
+			to += (t.linear_velocity if t.sim else t.net_vel) * (to.length() / lead_speed)
+		to = to.normalized()
+		if f.angle_to(to) < max_angle:
+			return to
+	return f
+
+
+## Waffen und einfache Aufwertungen. Was auf andere wirkt, macht game.gd.
+## Grundausstattung: ein paar Raketen und eine Spezialladung, der Rest liegt draußen.
+func arm_up() -> void:
+	slots = [[Data.ROHR, 3]]
+	special = 1
+
+
+func give(type: int) -> void:
+	if Data.TIMED.has(type):
+		set(Data.TIMED[type][0], Data.TIMED[type][1])
+		return
+	match type:
+		Data.P_SPEZIAL:
+			special = mini(special + 1, 3)
+		Data.P_FLICK:
+			mend(0.4)
+		Data.P_VOLL:
+			mend(1.0)
+			flat_t = 0.0
+			burn_t = 0.0
+	if type >= 20:
+		return
+	var w: Dictionary = Data.WEAPONS[type]
+	for s in slots:
+		if s[0] == type:
+			s[1] = mini(s[1] + w.ammo, w.max)
+			return
+	if slots.size() < 3:
+		slots.append([type, w.ammo])
+	else:
+		slots[slot] = [type, w.ammo]
+
+
+func use_ammo(n: int) -> void:
+	slots[slot][1] -= n
+	if slots[slot][1] <= 0:
+		slots.remove_at(slot)
+		slot = 0 if slots.is_empty() else slot % slots.size()

@@ -1,0 +1,289 @@
+extends Node
+## Netzwerk-Lobby. Ein Gerät ist Gastgeber und rechnet das Spiel, die anderen schicken ihre Eingaben.
+
+signal lobby_changed
+signal left(reason: String)
+signal found(host: Dictionary)
+signal begin(cfg: Dictionary)
+signal chatted(who: String, text: String, id: int)
+
+const PORT := 47810
+const FIND_PORT := 47811
+const MAX_PLAYERS := 8
+const MAGIC := "SALZGRUND2"  # hochzählen, sobald sich das Protokoll ändert
+const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
+const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
+
+var players := {}  # Peer -> {name, kind, ready, sys}
+var me := {"name": "Spieler", "kind": 1, "ready": false, "sys": "pc"}
+var chat_log: Array[Dictionary] = []
+var _spoke := {}  # Peer -> Zeitpunkte der letzten Nachrichten
+var settings := {"mode": "gefecht", "bots": 3, "diff": 1}
+var online := false
+var in_match := false
+var _answer: PacketPeerUDP
+var _probe: PacketPeerUDP
+var _sweep := 0
+var _probe_t := 0.0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	me.sys = "handy" if OS.has_feature("mobile") else "pc"
+	multiplayer.peer_connected.connect(func(_id: int) -> void: pass)
+	multiplayer.peer_disconnected.connect(_gone)
+	multiplayer.connected_to_server.connect(func() -> void: _hello.rpc_id(1, me, MAGIC))
+	multiplayer.connection_failed.connect(func() -> void: leave("Keine Verbindung zum Gastgeber."))
+	multiplayer.server_disconnected.connect(func() -> void: leave("Der Gastgeber hat das Spiel beendet."))
+
+
+func is_host() -> bool:
+	return not online or multiplayer.is_server()
+
+
+func my_id() -> int:
+	return multiplayer.get_unique_id() if online else 1
+
+
+func host() -> String:
+	var p := ENetMultiplayerPeer.new()
+	var err := p.create_server(PORT, MAX_PLAYERS - 1)
+	if err != OK:
+		return "Port %d ist belegt. Läuft schon ein Spiel?" % PORT
+	multiplayer.multiplayer_peer = p
+	online = true
+	me.ready = false
+	chat_log.clear()
+	players = {1: _clean(me)}
+	_answer = PacketPeerUDP.new()
+	if _answer.bind(FIND_PORT) != OK:
+		_answer = null
+	lobby_changed.emit()
+	return ""
+
+
+func join(address: String) -> String:
+	var p := ENetMultiplayerPeer.new()
+	if p.create_client(address.strip_edges(), PORT) != OK:
+		return "Ungültige Adresse."
+	multiplayer.multiplayer_peer = p
+	online = true
+	me.ready = false
+	chat_log.clear()
+	players = {}
+	stop_search()
+	return ""
+
+
+func leave(reason := "") -> void:
+	if not online:
+		return
+	online = false
+	in_match = false
+	players = {}
+	if _answer:
+		_answer.close()
+		_answer = null
+	multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	left.emit(reason)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _hello(info: Dictionary, magic: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if magic != MAGIC or in_match or players.size() >= MAX_PLAYERS:
+		_deny.rpc_id(id, "Das Spiel läuft schon oder ist voll." if magic == MAGIC else "Andere Spielversion. Bitte auf beiden Geräten aktualisieren.")
+		return
+	players[id] = _clean(info)
+	_push()
+	_chat.rpc(0, "", "%s ist dabei." % players[id].name)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _deny(reason: String) -> void:
+	leave.call_deferred(reason)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _update_me(info: Dictionary) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if multiplayer.is_server() and players.has(id):
+		players[id] = _clean(info)
+		_push()
+
+
+func _clean(info: Dictionary) -> Dictionary:
+	return {"name": str(info.get("name", "?")).strip_escapes().strip_edges().substr(0, 16), "kind": clampi(int(info.get("kind", 0)), 0, Data.VEHICLES.size() - 1),
+		"ready": bool(info.get("ready", false)), "sys": "handy" if str(info.get("sys", "pc")) == "handy" else "pc"}
+
+
+func changed_me() -> void:
+	if not online:
+		return
+	if multiplayer.is_server():
+		players[1] = _clean(me)
+		_push()
+	elif multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		_update_me.rpc_id(1, me)
+
+
+func _push() -> void:
+	_lobby.rpc(players, settings)
+	lobby_changed.emit()
+
+
+func push_settings() -> void:
+	if online and multiplayer.is_server():
+		_push()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _lobby(p: Dictionary, s: Dictionary) -> void:
+	players = p
+	settings = s
+	lobby_changed.emit()
+
+
+func _gone(id: int) -> void:
+	var was: Dictionary = players.get(id, {})
+	players.erase(id)
+	_spoke.erase(id)
+	if online and multiplayer.is_server():
+		_push()
+		if not was.is_empty():
+			_chat.rpc(0, "", "%s ist gegangen." % was.name)
+
+
+# --- Chat: läuft über den Gastgeber, der Name und Länge selbst festlegt -------
+
+func chat(text: String) -> void:
+	text = _tidy(text)
+	if not online or text.is_empty():
+		return
+	if multiplayer.is_server():
+		_chat.rpc(1, players[1].name, text)
+	elif multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		_say.rpc_id(1, text)
+
+
+static func _tidy(text: String) -> String:
+	return text.strip_escapes().strip_edges().substr(0, 120)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _say(text: String) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if not multiplayer.is_server() or not players.has(id):
+		return
+	# Höchstens vier Nachrichten in fünf Sekunden
+	var now := Time.get_ticks_msec()
+	var times: Array = _spoke.get(id, []).filter(func(t: int) -> bool: return now - t < 5000)
+	if times.size() >= 4:
+		return
+	times.append(now)
+	_spoke[id] = times
+	text = _tidy(text)
+	if not text.is_empty():
+		_chat.rpc(id, players[id].name, text)
+
+
+@rpc("authority", "call_local", "reliable")
+func _chat(id: int, who: String, text: String) -> void:
+	chat_log.append({"id": id, "who": who, "text": text})
+	if chat_log.size() > 60:
+		chat_log.pop_front()
+	chatted.emit(who, text, id)
+
+
+## Nur Gastgeber: Teilnehmerliste zusammenstellen und überall starten.
+func start_match() -> void:
+	for id in players:
+		players[id].ready = false
+	var roster: Array[Dictionary] = []
+	var names := Data.BOT_NAMES.duplicate()
+	names.shuffle()
+	var list := players if online else {1: me}
+	var mode: String = settings.mode
+	for id in list:
+		roster.append({"vid": roster.size(), "peer": id, "kind": list[id].kind, "name": list[id].name, "team": 0})
+	var bots: int = clampi(settings.bots, 0, 8 - roster.size())
+	if roster.size() + bots < 2 and mode != "wellen":
+		bots = 1
+	if mode != "wellen":
+		for i in bots:
+			roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(), "name": names[i], "team": 0})
+	for i in roster.size():
+		roster[i].team = 1 if mode == "wellen" else (i % 2 if mode == "banden" else i)
+	in_match = true
+	_begin.rpc({"mode": mode, "diff": settings.diff, "seed": randi() % 100000, "roster": roster})
+
+
+@rpc("authority", "call_local", "reliable")
+func _begin(cfg: Dictionary) -> void:
+	in_match = true
+	me.ready = false
+	begin.emit(cfg)
+
+
+# --- Spiele im Heimnetz finden: Suchender ruft, Gastgeber antwortet direkt ---
+
+func start_search() -> void:
+	stop_search()
+	_probe = PacketPeerUDP.new()
+	_probe.set_broadcast_enabled(true)
+	_probe.bind(0)
+	_probe_t = 0.0
+
+
+func stop_search() -> void:
+	if _probe:
+		_probe.close()
+	_probe = null
+
+
+func _process(dt: float) -> void:
+	if _answer:
+		while _answer.get_available_packet_count() > 0:
+			var msg := _answer.get_packet().get_string_from_utf8()
+			if msg == MAGIC + "?" and not in_match:
+				_answer.set_dest_address(_answer.get_packet_ip(), _answer.get_packet_port())
+				_answer.put_packet((MAGIC + "!" + JSON.stringify({"name": me.name, "n": players.size()})).to_utf8_buffer())
+	if _probe:
+		_probe_t -= dt
+		if _probe_t <= 0.0:
+			_probe_t = 1.0
+			for a in ["255.255.255.255", "127.0.0.1"] + _subnets():
+				_probe.set_dest_address(a, FIND_PORT)
+				_probe.put_packet((MAGIC + "?").to_utf8_buffer())
+			# Manche Handys verwerfen Rundrufe: deshalb das eigene Netz nach und nach auch direkt abfragen
+			for a: String in addresses().slice(0, 2):
+				for i in 64:
+					_probe.set_dest_address(a.substr(0, a.rfind(".") + 1) + str((_sweep + i) % 254 + 1), FIND_PORT)
+					_probe.put_packet((MAGIC + "?").to_utf8_buffer())
+			_sweep += 64
+		while _probe and _probe.get_available_packet_count() > 0:
+			var msg := _probe.get_packet().get_string_from_utf8()
+			if msg.begins_with(MAGIC + "!"):
+				var d: Variant = JSON.parse_string(msg.substr(MAGIC.length() + 1))
+				if d is Dictionary:
+					found.emit({"ip": _probe.get_packet_ip(), "name": str(d.get("name", "?")).substr(0, 16), "n": int(d.get("n", 1))})
+
+
+static func addresses() -> Array[String]:
+	var out: Array[String] = []
+	for a in IP.get_local_addresses():
+		if a.count(".") == 3 and (a.begins_with("192.168.") or a.begins_with("10.") or (a.begins_with("172.") and int(a.split(".")[1]) in range(16, 32))):
+			out.append(a)
+	# Echte Heimnetze zuerst, virtuelle Adapter ans Ende
+	out.sort_custom(func(a: String, b: String) -> bool: return a.begins_with("192.168.") and not b.begins_with("192.168."))
+	return out
+
+
+static func _subnets() -> Array[String]:
+	var out: Array[String] = []
+	for a in addresses():
+		out.append(a.substr(0, a.rfind(".")) + ".255")
+	return out

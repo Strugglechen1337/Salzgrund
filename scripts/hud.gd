@@ -1,0 +1,511 @@
+class_name Hud
+extends Control
+## Anzeige im Spiel: Schadensbild des Wagens, Tacho, Radar, Waffenplätze, Abschüsse, Meldungen, Chat.
+
+const STATES := [["burn_t", "flamme", "e2582a"], ["stun_t", "stoer", "9a8aff"], ["snare_t", "netz", "c9c2ae"], ["flat_t", "kraehe", "e2582a"]]
+const CAUSES := {Arsenal.RAM: "ramme", Arsenal.BURN: "flamme", Arsenal.AROUND: "explosion", Arsenal.WALL: "schaedel", Arsenal.BOLT: "blitz", Arsenal.AIR: "luft"}
+
+var game: Node3D
+var controls: Controls
+var lines: Array[Dictionary] = []
+var talk: Array[Dictionary] = []
+var kills: Array[Dictionary] = []
+var numbers: Array[Dictionary] = []
+var big := {"t": "", "c": Color.WHITE, "life": 0.0}
+var mult := 1.0
+var mult_t := 0.0
+var hit_t := 0.0
+var hurt := 0.0
+var last_armor := 0.0
+var shown_armor := 1.0
+var sweep := 0.0
+var needle := 0.0
+var font: Font
+var dark: StyleBox
+var slot_off: StyleBox
+var slot_on: StyleBox
+var inset := Vector2.ZERO
+var touch := false
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	font = Ui.font()
+	dark = Ui.plate(Color(0.1, 0.09, 0.08, 0.82), Color("7a6c58"), true)
+	slot_off = Ui.plate(Color(0.1, 0.09, 0.08, 0.72), Color("5a5145"))
+	slot_on = Ui.plate(Color(0.3, 0.18, 0.07, 0.9), Ui.AMBER, false, 14, 0.25)
+	game.feed.connect(func(t: String, c: Color) -> void:
+		lines.append({"t": t, "c": c, "life": 4.0})
+		if lines.size() > 4:
+			lines.pop_front())
+	game.banner.connect(func(t: String, c: Color) -> void: big = {"t": t, "c": c, "life": 2.6})
+	game.killed.connect(_killed)
+	game.combo_shown.connect(_combo)
+	Net.chatted.connect(func(who: String, text: String, id: int) -> void:
+		talk.append({"who": who, "t": text, "c": Ui.MUTED if id == 0 else (Ui.AMBER if id == Net.my_id() else Color("8fd4ff")), "life": 9.0})
+		if talk.size() > 5:
+			talk.pop_front())
+
+
+func reset() -> void:
+	lines.clear()
+	kills.clear()
+	numbers.clear()
+	talk.clear()
+	big.life = 0.0
+	mult_t = 0.0
+	hurt = 0.0
+	last_armor = 0.0
+	shown_armor = 1.0
+	inset = Ui.notch(self)
+
+
+func _killed(killer: Vehicle, victim: Vehicle, weapon: int) -> void:
+	kills.append({"a": killer.pname if killer and killer != victim else "", "ac": _team_color(killer), "b": victim.pname, "bc": _team_color(victim),
+		"i": CAUSES.get(weapon, Data.WEAPONS[weapon].icon if weapon >= 0 and weapon < Data.WEAPONS.size() else "schaedel"), "life": 6.0})
+	if kills.size() > 5:
+		kills.pop_front()
+	if killer and killer.vid == game.local_vid and killer != victim:
+		big = {"t": "STILLGELEGT", "c": Ui.RUST, "life": 1.3}
+
+
+func _team_color(v: Vehicle) -> Color:
+	if v == null:
+		return Ui.MUTED
+	return Ui.AMBER if v.vid == game.local_vid else (Ui.GREEN if game.is_friend(v) else Color("ff8a6a"))
+
+
+func _combo(m: float, dmg: float, vid: int) -> void:
+	hit_t = 0.22
+	if m >= 2.0:
+		mult = m
+		mult_t = 1.5
+	if dmg >= 4.0 and game.vehicles.has(vid):
+		var at: Vector3 = game.vehicles[vid].global_position + Vector3(randf_range(-1, 1), 1.8, randf_range(-1, 1))
+		numbers.append({"p": at, "t": str(roundi(dmg)), "life": 1.0, "s": clampf(18.0 + dmg * 0.4, 18.0, 44.0), "c": Color("ffe9c0").lerp(Color("ff5a2a"), clampf(dmg / 70.0, 0.0, 1.0))})
+
+
+func _process(dt: float) -> void:
+	if not visible:
+		return
+	touch = controls.device == "touch"
+	for list in [lines, talk, kills]:
+		for l in list.duplicate():
+			l.life -= dt
+			if l.life <= 0.0:
+				list.erase(l)
+	for n in numbers.duplicate():
+		n.life -= dt * 1.2
+		n.p += Vector3.UP * dt * 2.2 * n.life
+		if n.life <= 0.0:
+			numbers.erase(n)
+	big.life = maxf(0.0, big.life - dt)
+	mult_t = maxf(0.0, mult_t - dt)
+	hit_t = maxf(0.0, hit_t - dt)
+	hurt = maxf(0.0, hurt - dt * 1.6)
+	sweep = fposmod(sweep + dt * 2.2, TAU)
+	var v: Vehicle = game.me()
+	if v:
+		if v.armor < last_armor - 0.5:
+			hurt = minf(1.0, hurt + (last_armor - v.armor) / 25.0)
+		last_armor = v.armor
+		shown_armor = lerpf(shown_armor, v.armor / v.armor_max, 1.0 - exp(-4.0 * dt))
+		needle = lerpf(needle, absf(v.speed_fwd()) * 3.6, 1.0 - exp(-9.0 * dt))
+	queue_redraw()
+
+
+func _text(p: Vector2, t: String, s: int, c: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
+	draw_string_outline(font, p, t, align, w, s, clampi(s / 5, 3, 12), Color(0.05, 0.035, 0.025, 0.85 * c.a))
+	draw_string(font, p, t, align, w, s, c)
+
+
+func _icon(name: String, at: Vector2, s: float, c: Color) -> void:
+	draw_texture_rect(Data.icon(name), Rect2(at - Vector2(s, s) * 0.5, Vector2(s, s)), false, c)
+
+
+func _draw() -> void:
+	if not game.active:
+		return
+	var v: Vehicle = game.me()
+	if game.arena.storm > 0.05:
+		_vignette(Color(0.35, 0.17, 0.06), game.arena.storm * 0.55)
+	if hurt > 0.01:
+		_vignette(Color(0.9, 0.12, 0.04), hurt * 0.5)
+	if game.flash > 0.01:
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.85, 0.9, 1.0, game.flash * 0.4))
+	if v and v.turbo_on:
+		_speed_lines()
+	_numbers()
+	_names(v)
+	_radar(v)
+	_top()
+	_kill_list()
+	if v and v.state == Vehicle.ALIVE:
+		_car(v)
+		_slots(v)
+		_reticle(v)
+		_warnings(v)
+		if not touch:
+			_speedo(v)
+	elif v and game.running and not game.over:
+		var t := "Dein Wagen brennt aus" if v.state == Vehicle.WRECK else ("Zur nächsten Welle bist du wieder dabei" if game.mode == "wellen" else "Ausgeschieden, du schaust zu")
+		_text(Vector2(0, size.y * 0.8), t, 26, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	var y := 214.0
+	for l in lines:
+		_text(Vector2(26 + inset.x, y), l.t, 19, Color(l.c, clampf(l.life, 0, 1)))
+		y += 26.0
+	y = (size.y * 0.5 if touch else size.y - 130.0) - talk.size() * 25.0
+	for l in talk:
+		var a := clampf(l.life, 0, 1)
+		var x := 26.0 + inset.x
+		if l.who != "":
+			_text(Vector2(x, y), l.who + ":", 18, Color(l.c, a))
+			x += font.get_string_size(l.who + ":", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 8.0
+		_text(Vector2(x, y), l.t, 18, Color(Ui.SAND if l.who != "" else l.c, a))
+		y += 25.0
+	_center()
+
+
+## Dunkler oder roter Schleier vom Rand her, aus vier Verläufen.
+func _vignette(c: Color, a: float) -> void:
+	var o := Color(c, a)
+	var n := Color(c, 0.0)
+	var w := size.x * 0.24
+	var h := size.y * 0.3
+	for q in [[Vector2(0, 0), Vector2(w, 0), Vector2(w, size.y), Vector2(0, size.y)], [Vector2(size.x, 0), Vector2(size.x - w, 0), Vector2(size.x - w, size.y), Vector2(size.x, size.y)]]:
+		draw_polygon(PackedVector2Array(q), PackedColorArray([o, n, n, o]))
+	for q in [[Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x, h), Vector2(0, h)], [Vector2(0, size.y), Vector2(size.x, size.y), Vector2(size.x, size.y - h), Vector2(0, size.y - h)]]:
+		draw_polygon(PackedVector2Array(q), PackedColorArray([Color(o, a * 0.7), Color(o, a * 0.7), n, n]))
+
+
+func _center() -> void:
+	if mult_t > 0.0:
+		var s := int(58 + 44 * maxf(0.0, mult_t - 1.25) * 4.0)
+		var col: Color = [Ui.AMBER, Color("ff8a2a"), Color("ff4a2a")][clampi(int(mult) - 2, 0, 2)]
+		_text(Vector2(0, size.y * (0.36 if touch else 0.27)), "%d-FACH" % int(mult), s, Color(col, minf(1.0, mult_t * 2.0)), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	if big.life > 0.0:
+		var a := clampf(big.life * 2.0, 0.0, 1.0)
+		var w := font.get_string_size(big.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 62).x + 90.0
+		var r := Rect2(size.x * 0.5 - w * 0.5, size.y * 0.33, w, 84)
+		draw_rect(r, Color(0.05, 0.04, 0.03, 0.55 * a))
+		Ui.hazard(self, Rect2(r.position - Vector2(0, 8), Vector2(w, 8)), Color(big.c, a))
+		Ui.hazard(self, Rect2(Vector2(r.position.x, r.end.y), Vector2(w, 8)), Color(big.c, a))
+		_text(r.position + Vector2(0, 64), big.t, 62, Color(big.c, a), HORIZONTAL_ALIGNMENT_CENTER, w)
+	if game.countdown > 0.0 and game.countdown <= 3.0:
+		var f := fposmod(game.countdown, 1.0)
+		_text(Vector2(0, size.y * 0.45), str(ceili(game.countdown)), int(110 + 70 * f), Color(Ui.AMBER, 0.3 + 0.7 * f), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	elif game.time > 0.0 and game.time < 0.9:
+		_text(Vector2(0, size.y * 0.45), "VOLLGAS!", 104, Color(Ui.RUST, 1.0 - maxf(0.0, game.time - 0.5) * 2.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	if game.countdown > 0.0:
+		_text(Vector2(0, size.y * 0.58), Controls.HELP[controls.device], 17, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+func _speed_lines() -> void:
+	var c := size * 0.5
+	for i in 26:
+		var a := randf() * TAU
+		var d := Vector2(cos(a), sin(a) * 0.75)
+		var r := size.x * randf_range(0.36, 0.5)
+		draw_line(c + d * r, c + d * (r + randf_range(60, 200)), Color(1, 0.9, 0.75, randf_range(0.06, 0.26)), randf_range(1.5, 4.0), true)
+
+
+static func heat_color(f: float) -> Color:
+	return Color("86c65a").lerp(Color("ffb13d"), clampf(f * 2.2, 0, 1)).lerp(Color("ff3d1e"), clampf(f * 2.0 - 0.8, 0, 1)).lerp(Color("4a1a12"), clampf(f * 5.0 - 4.0, 0, 1))
+
+
+## Wagen von oben, jede Seite nach ihrem Schaden gefärbt, daneben Panzerung und Turbo.
+func _car(v: Vehicle) -> void:
+	var o := Vector2(20 + inset.x, 18)
+	draw_style_box(dark, Rect2(o, Vector2(312, 142)))
+	var s: Vector3 = Data.VEHICLES[v.kind].size
+	var h := 98.0
+	var w := clampf(h * s.x / s.z, 40.0, 58.0) * 0.5
+	var c := o + Vector2(62, 71)
+	var t := -h * 0.5
+	var b := h * 0.5
+	var z := v.zones
+	for y in [t * 0.62, b * 0.6]:
+		for x in [-w - 1.0, w - 6.0]:
+			draw_rect(Rect2(c + Vector2(x, y - 9), Vector2(7, 18)), Color("0d0c0b"))
+	var iw := w * 0.55
+	var parts := [
+		[z.x, [Vector2(-w * 0.8, t), Vector2(w * 0.8, t), Vector2(w, t + 14), Vector2(iw, t * 0.36), Vector2(-iw, t * 0.36), Vector2(-w, t + 14)]],
+		[z.y, [Vector2(-w * 0.9, b), Vector2(w * 0.9, b), Vector2(w, b - 12), Vector2(iw, b * 0.45), Vector2(-iw, b * 0.45), Vector2(-w, b - 12)]],
+		[z.z, [Vector2(-w, t + 16), Vector2(-iw - 2, t * 0.34), Vector2(-iw - 2, b * 0.43), Vector2(-w, b - 14)]],
+		[z.w, [Vector2(w, t + 16), Vector2(iw + 2, t * 0.34), Vector2(iw + 2, b * 0.43), Vector2(w, b - 14)]],
+	]
+	for p in parts:
+		var pts := PackedVector2Array(p[1].map(func(q: Vector2) -> Vector2: return c + q))
+		var col := heat_color(p[0])
+		if p[0] > 0.8 and fmod(sweep, 0.7) < 0.35:
+			col = col.lightened(0.35)
+		draw_colored_polygon(pts, col)
+		pts.append(pts[0])
+		draw_polyline(pts, Color("17130f"), 2.0, true)
+	draw_rect(Rect2(c + Vector2(-iw + 1, t * 0.33), Vector2(iw * 2 - 2, (b * 0.42 - t * 0.33))), Color("26221d"))
+	var f := clampf(v.armor / v.armor_max, 0.0, 1.0)
+	var x0 := o.x + 118
+	_text(Vector2(x0, o.y + 34), Data.VEHICLES[v.kind].name.to_upper(), 17, Ui.MUTED)
+	_text(Vector2(x0, o.y + 34), str(ceili(v.armor)), 26, heat_color(1.0 - f) if f < 0.5 else Ui.SAND, HORIZONTAL_ALIGNMENT_RIGHT, 172)
+	_bar(Rect2(x0, o.y + 44, 172, 17), f, heat_color(1.0 - f), shown_armor, 12)
+	_bar(Rect2(x0, o.y + 68, 172, 9), v.turbo, Color("bdf0ff") if v.turbo_on else Color("4ab4dc"), 0.0, 1)
+	var x := x0 + 11.0
+	for e in Data.TIMED:
+		var n: Array = Data.TIMED[e]
+		if v.get(n[0]) > 0.0:
+			_timer(Vector2(x, o.y + 105), Data.drop_icon(e), Data.drop_color(e), v.get(n[0]) / n[1])
+			x += 38.0
+	for e in STATES:
+		if v.get(e[0]) > 0.0:
+			_timer(Vector2(x, o.y + 105), e[1], Color(e[2]), 1.0)
+			x += 38.0
+	if touch:
+		_text(Vector2(o.x + 324, o.y + 40), "%d" % needle, 34, Ui.SAND)
+		_text(Vector2(o.x + 324, o.y + 58), "km/h", 14, Ui.MUTED)
+
+
+func _bar(r: Rect2, f: float, c: Color, ghost: float, cells: int) -> void:
+	draw_rect(r.grow(2), Color("0c0a09"))
+	if ghost > f:
+		draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(ghost, 0, 1), r.size.y)), Color(1, 0.95, 0.85, 0.6))
+	draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y)), c)
+	draw_rect(Rect2(r.position, Vector2(r.size.x * f, r.size.y * 0.35)), Color(1, 1, 1, 0.18))
+	for i in range(1, cells):
+		draw_rect(Rect2(r.position + Vector2(r.size.x * i / cells - 1, 0), Vector2(2, r.size.y)), Color("0c0a09"))
+
+
+func _timer(p: Vector2, icon: String, c: Color, f: float) -> void:
+	draw_circle(p, 17, Color(0.05, 0.04, 0.03, 0.9))
+	draw_arc(p, 15.5, -PI / 2.0, -PI / 2.0 + TAU * clampf(f, 0, 1), 24, c, 3, true)
+	if f > 0.25 or fmod(sweep, 0.5) < 0.3:
+		_icon(icon, p, 20, c.lightened(0.2))
+
+
+func _speedo(v: Vehicle) -> void:
+	var c := Vector2(size.x - 118 - inset.y, size.y - 104)
+	var r := 86.0
+	var a0 := deg_to_rad(145)
+	var span := deg_to_rad(250)
+	draw_circle(c, r + 6, Color(0.1, 0.09, 0.08, 0.82))
+	draw_arc(c, r + 6, 0, TAU, 60, Color("7a6c58"), 4, true)
+	draw_arc(c, r + 1, 0, TAU, 60, Color("17130f"), 5, true)
+	for i in 21:
+		var a := a0 + span * i / 20.0
+		var d := Vector2.from_angle(a)
+		var main := i % 4 == 0
+		draw_line(c + d * (r - 6), c + d * (r - (18 if main else 12)), Color(Ui.RUST if i >= 16 else Ui.SAND, 0.95 if main else 0.5), 3.0 if main else 1.5, true)
+		if main:
+			_text(c + d * (r - 31) + Vector2(-20, 5), str(i * 10), 13, Ui.MUTED, HORIZONTAL_ALIGNMENT_CENTER, 40)
+	if v.turbo > 0.01:
+		draw_arc(c, r - 2, a0, a0 + span * v.turbo, 40, Color("bdf0ff") if v.turbo_on else Color("4ab4dc"), 5, true)
+	var n := Vector2.from_angle(a0 + span * clampf(needle / 200.0, 0.0, 1.05))
+	draw_line(c - n * 12, c + n * (r - 16), Ui.RUST, 4, true)
+	draw_circle(c, 9, Color("8d867a"))
+	draw_circle(c, 5, Color("2c2a27"))
+	_text(c + Vector2(-50, 46), "%d" % needle, 34, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, 100)
+	_text(c + Vector2(-50, 64), "km/h", 13, Ui.MUTED, HORIZONTAL_ALIGNMENT_CENTER, 100)
+
+
+func _slots(v: Vehicle) -> void:
+	var w := 128.0
+	var h := 64.0
+	var x := size.x * 0.5 - w * 2.0 - 12.0
+	var y := size.y - h - 18.0
+	if touch:
+		# Oben, damit die Daumen nichts verdecken
+		w = 92.0
+		h = 50.0
+		x = size.x * 0.5 - w * 2.0 - 12.0
+		y = 76.0
+	for i in 4:
+		var r := Rect2(x + i * (w + 8), y, w, h)
+		var filled := i < v.slots.size()
+		var on := filled and i == v.slot
+		var ammo := ""
+		var icon := ""
+		var name_ := ""
+		var col := Color("5a5145")
+		if i == 3:
+			filled = v.special > 0
+			ammo = "×%d" % v.special
+			icon = Data.VEHICLES[v.kind].icon
+			name_ = Data.VEHICLES[v.kind].special
+			col = Ui.AMBER if filled else col
+		elif filled:
+			var d: Dictionary = Data.WEAPONS[v.slots[i][0]]
+			ammo = str(v.slots[i][1])
+			icon = d.icon
+			name_ = d.name
+			col = d.color.lightened(0.1)
+		draw_style_box(slot_on if on else slot_off, r)
+		if icon == "":
+			_text(r.position + Vector2(0, h * 0.5 + 6), "leer", 15, Color("6e6557"), HORIZONTAL_ALIGNMENT_CENTER, w)
+			continue
+		_icon(icon, r.position + Vector2(h * 0.52, h * 0.46), h * 0.62, Color(col, 1.0 if filled else 0.45))
+		_text(r.position + Vector2(h, h * 0.46 + (10 if touch else 6)), ammo, 24 if not touch else 21, Ui.SAND if filled else Color("6e6557"), HORIZONTAL_ALIGNMENT_RIGHT, w - h - 12)
+		if not touch:
+			_text(r.position + Vector2(8, h - 8), name_, 12, Color(Ui.SAND if on else Ui.MUTED, 0.95), HORIZONTAL_ALIGNMENT_CENTER, w - 16)
+			if on and v.cd_wpn > 0.0 and v.sim:
+				draw_rect(Rect2(r.position + Vector2(8, h - 5), Vector2((w - 16) * clampf(v.cd_wpn / 1.5, 0, 1), 3)), Ui.AMBER)
+	if v.slots.size() > 0 and Data.WEAPONS[v.slots[v.slot][0]].alt != "" and not touch:
+		var d: Dictionary = Data.WEAPONS[v.slots[v.slot][0]]
+		_text(Vector2(0, y - 10), "Alternativ: %s (%d)" % [d.alt, d.cost], 14, Color(Ui.MUTED, 0.9 if v.slots[v.slot][1] >= d.cost else 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+func _reticle(v: Vehicle) -> void:
+	var cam: Camera3D = game.cam
+	var t: Vehicle = game.vehicles.get(v.target)
+	var locked := t != null and t.state != Vehicle.DEAD
+	var p3 := t.global_position + Vector3.UP * 0.5 if locked else v.global_position + v.forward() * 40.0 + Vector3.UP * 1.5
+	if cam.is_position_behind(p3):
+		return
+	var p := cam.unproject_position(p3)
+	var c := Color("ff6a3a") if locked else Color(1, 0.95, 0.85, 0.65)
+	if locked:
+		var r := clampf(900.0 / maxf(6.0, cam.global_position.distance_to(p3)), 22.0, 74.0)
+		for i in 4:
+			var d := Vector2(1, 1).rotated(PI / 2.0 * i)
+			var k := p + d * r
+			draw_polyline(PackedVector2Array([k - Vector2(d.x * r * 0.45, 0), k, k - Vector2(0, d.y * r * 0.45)]), c, 3.0, true)
+		_bar(Rect2(p + Vector2(-34, r + 10), Vector2(68, 6)), clampf(t.armor / t.armor_max, 0, 1), c, 0.0, 1)
+		_text(p + Vector2(-60, r + 34), "%d m" % v.global_position.distance_to(t.global_position), 14, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, 120)
+		if t.state == Vehicle.WRECK:
+			_text(p + Vector2(-100, r + 54), "WRACK: draufhalten!", 15, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, 200)
+	else:
+		for i in 4:
+			var d := Vector2.UP.rotated(PI / 2.0 * i)
+			draw_line(p + d * 9, p + d * 20, c, 2.5, true)
+	draw_circle(p, 2.5, c)
+	if hit_t > 0.0:
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			draw_line(p + d * 9, p + d * 20, Color(1, 1, 1, hit_t * 4.5), 4, true)
+
+
+func _warnings(v: Vehicle) -> void:
+	var out := []
+	if v.armor < v.armor_max * 0.3:
+		out.append(["PANZERUNG NIEDRIG", Ui.RUST])
+	if v.engine_hurt() > 0.75:
+		out.append(["MOTORSCHADEN", Ui.RUST])
+	for s in game.arms.shots.values():
+		if s.target == v.vid and s.by != v.vid and s.pos.distance_to(v.global_position) < 60.0:
+			out.append(["RAKETE IM ANFLUG", Color("ff4a2a")])
+			break
+	for s in game.arms.shots.values():
+		if s.stuck and s.on == v.vid:
+			out.append(["HAFTLADUNG AM WAGEN", Color("ff4a2a")])
+			break
+	if v.flat_t > 0.0:
+		out.append(["REIFEN PLATT", Ui.AMBER])
+	if v.stun_t > 0.5:
+		out.append(["ELEKTRIK GESTÖRT", Color("b7a8ff")])
+	var y := size.y * (0.62 if touch else 0.72)
+	for o in out.slice(0, 3):
+		if fmod(Time.get_ticks_msec() * 0.001, 0.5) < 0.36:
+			_text(Vector2(0, y), o[0], 22, o[1], HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		y += 28.0
+
+
+func _radar(v: Vehicle) -> void:
+	var c := Vector2(size.x - 104 - inset.y, 104)
+	var r := 80.0
+	draw_circle(c, r + 5, Color(0.09, 0.08, 0.06, 0.85))
+	for i in 2:
+		draw_arc(c, r * (i + 1) / 3.0, 0, TAU, 36, Color(Ui.AMBER, 0.13), 1.5, true)
+	if v and game.cam:
+		var f := v.forward()
+		var ang := atan2(f.x, -f.z)
+		var last := Vector2.INF
+		for i in 19:
+			var z := -108.0 + i * 12.0
+			var p := _map(v, ang, r, Vector3(Arena.channel_x(z), 0, z))
+			if last.is_finite() and p.length() < r and last.length() < r:
+				draw_line(c + last, c + p, Color(0.55, 0.3, 0.16, 0.6), 9.0)
+			last = p
+		var a := _map(v, ang, r, Vector3(Arena.ROAD_X, 0, -50))
+		var b := _map(v, ang, r, Vector3(Arena.ROAD_X, 0, 50))
+		var hit := Geometry2D.segment_intersects_circle(a, b, Vector2.ZERO, r - 2)
+		var hit2 := Geometry2D.segment_intersects_circle(b, a, Vector2.ZERO, r - 2)
+		if hit >= 0.0 or a.length() < r:
+			var from := a if a.length() < r else a.lerp(b, hit)
+			var to := b if b.length() < r else b.lerp(a, hit2)
+			draw_line(c + from, c + to, Color(0.6, 0.58, 0.52, 0.55), 6.0)
+	for i in 10:
+		draw_arc(c, r * 0.5, sweep - i * 0.06, sweep - i * 0.06 + 0.06, 2, Color(Ui.AMBER, 0.14 - i * 0.014), r)
+	draw_arc(c, r + 5, 0, TAU, 60, Color("7a6c58"), 4, true)
+	draw_arc(c, r + 1, 0, TAU, 60, Color("17130f"), 4, true)
+	for i in 8:
+		draw_circle(c + Vector2.from_angle(TAU * i / 8.0 + 0.39) * (r + 5), 2.5, Color("b9ad98"))
+	if v == null or game.cam == null:
+		return
+	var f2 := v.forward()
+	var ang2 := atan2(f2.x, -f2.z)
+	for p in game.pickups.values():
+		var d := _map(v, ang2, r, p.pos)
+		if d.length() < r - 5.0:
+			draw_rect(Rect2(c + d - Vector2(2, 2), Vector2(4, 4)), Color(Data.drop_color(p.type), 0.75))
+	for o: Vehicle in game.vehicles.values():
+		if o == v or o.state == Vehicle.DEAD or (o.fog_t > 0.0 and o.team != v.team):
+			continue
+		var d := _map(v, ang2, r, o.global_position).limit_length(r - 7.0)
+		draw_circle(c + d, 6.0, Color("17130f"))
+		draw_circle(c + d, 4.5, Color("8d867a") if o.state == Vehicle.WRECK else (Ui.GREEN if o.team == v.team else Color("ff4a2a")))
+	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -10), c + Vector2(7, 8), c + Vector2(0, 4), c + Vector2(-7, 8)]), Ui.AMBER)
+
+
+func _map(v: Vehicle, ang: float, r: float, p: Vector3) -> Vector2:
+	return Vector2(p.x - v.global_position.x, p.z - v.global_position.z).rotated(-ang) * (r / 90.0)
+
+
+func _kill_list() -> void:
+	var y := 216.0
+	for k in kills:
+		var a := clampf(k.life, 0.0, 1.0)
+		var x: float = size.x - 24.0 - inset.y
+		var wb := font.get_string_size(k.b, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		var wa := font.get_string_size(k.a, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		draw_rect(Rect2(x - wb - wa - 50, y - 19, wb + wa + 58, 27), Color(0.05, 0.04, 0.03, 0.55 * a))
+		_text(Vector2(x - wb, y), k.b, 17, Color(k.bc, a))
+		_icon(k.i, Vector2(x - wb - 20, y - 6), 21, Color(Ui.SAND, a))
+		_text(Vector2(x - wb - wa - 40, y), k.a, 17, Color(k.ac, a))
+		y += 31.0
+
+
+func _top() -> void:
+	var t := ""
+	if game.mode == "wellen":
+		t = "WELLE %d  ·  NOCH %d GEGNER" % [game.wave, game.alive(2)]
+	elif game.mode == "banden":
+		t = "%s %d  :  %d %s" % [Net.GANGS[0].to_upper(), game.alive(0), game.alive(1), Net.GANGS[1].to_upper()]
+	else:
+		t = "NOCH %d FAHREN" % game.alive()
+	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 44.0
+	if touch:
+		_text(Vector2(0, 158), t, 17, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		return
+	draw_style_box(slot_off, Rect2(size.x * 0.5 - w * 0.5, 14, w, 36))
+	_text(Vector2(0, 39), t, 19, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+func _numbers() -> void:
+	for n in numbers:
+		if not game.cam.is_position_behind(n.p):
+			_text(game.cam.unproject_position(n.p) - Vector2(60, 0), n.t, int(n.s * (0.8 + 0.4 * maxf(0.0, n.life - 0.7) * 3.0)), Color(n.c, clampf(n.life * 2.0, 0, 1)), HORIZONTAL_ALIGNMENT_CENTER, 120)
+
+
+func _names(v: Vehicle) -> void:
+	for o: Vehicle in game.vehicles.values():
+		if o == v or o.state == Vehicle.DEAD or o.fog_t > 0.0:
+			continue
+		var p := o.global_position + Vector3.UP * 3.0
+		var d: float = game.cam.global_position.distance_to(p)
+		if d > 60.0 or game.cam.is_position_behind(p):
+			continue
+		var s: Vector2 = game.cam.unproject_position(p)
+		var a := clampf(1.4 - d / 50.0, 0.2, 0.9)
+		_text(s - Vector2(80, 0), o.pname, 15, Color(Ui.GREEN if v and o.team == v.team else Ui.SAND, a), HORIZONTAL_ALIGNMENT_CENTER, 160)
+		if o.state == Vehicle.ALIVE:
+			var f := clampf(o.armor / o.armor_max, 0, 1)
+			draw_rect(Rect2(s + Vector2(-26, 5), Vector2(52, 5)), Color(0, 0, 0, 0.6 * a))
+			draw_rect(Rect2(s + Vector2(-25, 6), Vector2(50 * f, 3)), Color(heat_color(1.0 - f), a))

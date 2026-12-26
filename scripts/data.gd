@@ -1,0 +1,106 @@
+class_name Data
+## Alle Spielwerte an einer Stelle: Fahrzeuge, Waffen, Fundstücke.
+
+const VEHICLES: Array[Dictionary] = [
+	{"name": "Wespe", "crew": "Staubreiter", "speed": 9, "accel": 9, "armor": 3, "handling": 9, "mass": 900.0, "engine": 0,
+		"size": Vector3(1.75, 0.9, 3.7), "special": "Wespenschwarm", "icon": "schwarm", "text": "Alter Rallyewagen, leicht und giftig. Der Schwarm jagt sechs kleine Raketen auf alles in Reichweite."},
+	{"name": "Dromedar", "crew": "Staubreiter", "speed": 7, "accel": 6, "armor": 6, "handling": 6, "mass": 1500.0, "engine": 0,
+		"size": Vector3(1.85, 1.2, 4.1), "special": "Stahlnetz", "icon": "netz", "text": "Geländewagen, der jede Düne schluckt. Das Stahlnetz bremst den Gegner fast bis zum Stillstand."},
+	{"name": "Glutofen", "crew": "Kesselwacht", "speed": 6, "accel": 6, "armor": 7, "handling": 5, "mass": 1900.0, "engine": 0,
+		"size": Vector3(1.95, 1.2, 4.9), "special": "Feuersturm", "icon": "flamme", "text": "Pick-up mit Brennstofftank und Dachlanze. Der Feuersturm röstet alles vor der Motorhaube."},
+	{"name": "Amboss", "crew": "Kesselwacht", "speed": 4, "accel": 4, "armor": 10, "handling": 4, "mass": 3000.0, "engine": 0,
+		"size": Vector3(2.35, 1.6, 6.0), "special": "Druckwelle", "icon": "welle", "text": "Sechsradlaster mit Räumschild. Die Druckwelle schleudert Gegner durch die Luft."},
+	{"name": "Natter", "crew": "Staubreiter", "speed": 10, "accel": 8, "armor": 4, "handling": 7, "mass": 1200.0, "engine": 1,
+		"size": Vector3(1.95, 0.76, 4.3), "special": "Rammstoß", "icon": "ramme", "text": "Flach, laut, schnell. Der Rammstoß macht aus dem Wagen ein Geschoss."},
+	{"name": "Kojote", "crew": "Kesselwacht", "speed": 8, "accel": 8, "armor": 5, "handling": 8, "mass": 1100.0, "engine": 1,
+		"size": Vector3(1.9, 1.0, 3.7), "special": "Enterhaken", "icon": "haken", "text": "Offener Buggy aus Rohren und Trotz. Der Enterhaken trifft hart und reißt das Ziel heran."},
+]
+
+enum { MG, ROHR, SPUER, MOERSER, MINE, SCHROT, SPEZIAL, FLAMME, SAEGE, BLITZ, DREH, HARPUNE, HAGEL, SCHIENE, TURM, KRAEHE, HAFT }
+
+## cost: Munition je Alternativschuss, hold: Dauerfeuer bei gehaltener Taste
+const WEAPONS: Array[Dictionary] = [
+	{"name": "Bord-MG", "icon": "mg", "alt": "", "dmg": 3.0, "cd": 0.1, "ammo": 0, "max": 0, "speed": 0.0, "radius": 0.0, "color": Color("ffd27a")},
+	{"name": "Rohrrakete", "icon": "rakete", "alt": "Fächer", "cost": 3, "dmg": 24.0, "cd": 0.5, "ammo": 6, "max": 18, "speed": 72.0, "radius": 3.5, "color": Color("ffb45a")},
+	{"name": "Spürhund", "icon": "lenkrakete", "alt": "Rudel", "cost": 3, "dmg": 18.0, "cd": 0.8, "ammo": 5, "max": 15, "speed": 38.0, "radius": 3.0, "color": Color("ff5a4a")},
+	{"name": "Fassmörser", "icon": "moerser", "alt": "Dreierwurf", "cost": 3, "dmg": 33.0, "cd": 1.1, "ammo": 4, "max": 12, "speed": 24.0, "radius": 6.5, "color": Color("d99a4a")},
+	{"name": "Tretmine", "icon": "mine", "alt": "Streuwurf", "cost": 3, "dmg": 36.0, "cd": 0.7, "ammo": 4, "max": 12, "speed": 0.0, "radius": 5.5, "color": Color("c4cf6a")},
+	{"name": "Schrotkanone", "icon": "schrot", "alt": "Rückstoß", "cost": 3, "dmg": 30.0, "cd": 0.85, "ammo": 6, "max": 18, "speed": 0.0, "radius": 0.0, "color": Color("ffe08a")},
+	{"name": "Spezialwaffe", "icon": "spezial", "alt": "", "dmg": 35.0, "cd": 1.5, "ammo": 1, "max": 3, "speed": 48.0, "radius": 3.0, "color": Color("ff8a2a")},
+	{"name": "Flammenwerfer", "icon": "flamme", "alt": "Brandkanister", "cost": 15, "dmg": 3.0, "cd": 0.08, "ammo": 60, "max": 120, "speed": 0.0, "radius": 0.0, "color": Color("ff7a1e"), "hold": true},
+	{"name": "Sägewerfer", "icon": "saege", "alt": "Dreiersäge", "cost": 3, "dmg": 22.0, "cd": 0.6, "ammo": 5, "max": 15, "speed": 44.0, "radius": 1.6, "color": Color("d6dde0")},
+	{"name": "Blitzwerfer", "icon": "blitz", "alt": "Entladung", "cost": 3, "dmg": 22.0, "cd": 0.75, "ammo": 6, "max": 15, "speed": 0.0, "radius": 0.0, "color": Color("7fd4ff")},
+	{"name": "Drehkanone", "icon": "drehkanone", "alt": "", "dmg": 2.7, "cd": 0.05, "ammo": 90, "max": 180, "speed": 0.0, "radius": 0.0, "color": Color("ffc23d"), "hold": true},
+	{"name": "Harpune", "icon": "harpune", "alt": "", "dmg": 20.0, "cd": 0.9, "ammo": 4, "max": 10, "speed": 78.0, "radius": 1.5, "color": Color("c9c2ae")},
+	{"name": "Raketenhagel", "icon": "hagel", "alt": "", "dmg": 15.0, "cd": 2.2, "ammo": 2, "max": 5, "speed": 30.0, "radius": 4.2, "color": Color("ff9a3c")},
+	{"name": "Schienenkanone", "icon": "schiene", "alt": "", "dmg": 52.0, "cd": 1.7, "ammo": 3, "max": 8, "speed": 0.0, "radius": 0.0, "color": Color("b79aff")},
+	{"name": "Selbstschussanlage", "icon": "turm", "alt": "", "dmg": 3.4, "cd": 1.2, "ammo": 1, "max": 3, "speed": 0.0, "radius": 0.0, "color": Color("9ac46a")},
+	{"name": "Krähenfüße", "icon": "kraehe", "alt": "", "dmg": 8.0, "cd": 0.9, "ammo": 3, "max": 8, "speed": 0.0, "radius": 3.6, "color": Color("a9b3b6")},
+	{"name": "Haftladung", "icon": "haft", "alt": "Doppelwurf", "cost": 2, "dmg": 46.0, "cd": 0.9, "ammo": 3, "max": 9, "speed": 46.0, "radius": 5.0, "color": Color("e84a3a")},
+]
+
+## Fundstücke: Nummern unter 20 sind Waffen, danach Aufwertungen.
+enum { P_SPEZIAL = 20, P_FLICK, P_VOLL, P_SCHILD, P_WUT, P_NEBEL, P_NITRO, P_STACHEL, P_STOER, P_MAGNET, P_LADER, P_LUFT, P_ZAPFER, P_DROHNE }
+const POWERS := {
+	P_SPEZIAL: ["Spezialladung", "spezial", Color("ff8a2a"), 16],
+	P_FLICK: ["Reparatur", "reparatur", Color("8fdc5a"), 12],
+	P_VOLL: ["Generalüberholung", "voll", Color("5cf08a"), 2],
+	P_SCHILD: ["Stahlmantel", "schild", Color("6ab4ff"), 5],
+	P_WUT: ["Doppelter Schaden", "wut", Color("ff4a3a"), 5],
+	P_NEBEL: ["Tarnnebel", "nebel", Color("c9b8e8"), 4],
+	P_NITRO: ["Nitrotank", "nitro", Color("4ae0ff"), 6],
+	P_STACHEL: ["Stachelpanzer", "stachel", Color("d6dde0"), 4],
+	P_STOER: ["Störimpuls", "stoer", Color("9a8aff"), 4],
+	P_MAGNET: ["Schrottmagnet", "magnet", Color("ff6a9a"), 4],
+	P_LADER: ["Schnelllader", "lader", Color("ffc23d"), 5],
+	P_LUFT: ["Luftschlag", "luft", Color("ff7a4a"), 3],
+	P_ZAPFER: ["Schrottzapfer", "zapfer", Color("c4545a"), 4],
+	P_DROHNE: ["Flickdrohne", "drohne", Color("7ae0b0"), 4],
+}
+## Zeitlich begrenzte Aufwertungen: Feld im Fahrzeug und Dauer in Sekunden
+const TIMED := {
+	P_SCHILD: ["shield_t", 8.0], P_WUT: ["boost_t", 10.0], P_NEBEL: ["fog_t", 10.0], P_NITRO: ["nitro_t", 6.0], P_STACHEL: ["spike_t", 12.0],
+	P_MAGNET: ["magnet_t", 14.0], P_LADER: ["rapid_t", 10.0], P_ZAPFER: ["leech_t", 12.0], P_DROHNE: ["drone_t", 12.0],
+}
+const WEAPON_DROPS: Array[int] = [ROHR, SPUER, MOERSER, MINE, SCHROT, FLAMME, SAEGE, BLITZ, DREH, HARPUNE, HAGEL, SCHIENE, TURM, KRAEHE, HAFT]
+
+const BOT_NAMES: Array[String] = ["Rostfaust", "Dürre", "Geier", "Natron", "Asche-Jo", "Keilriemen", "Skorpion", "Mutter Kolben", "Schrottke", "Sirene", "Zunder", "Blechzahn", "Kanister", "Staublunge"]
+const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "wellen": "Überfall (gemeinsam)"}
+
+
+static func drop_name(t: int) -> String:
+	return POWERS[t][0] if t >= 20 else WEAPONS[t].name
+
+
+static func drop_icon(t: int) -> String:
+	return POWERS[t][1] if t >= 20 else WEAPONS[t].icon
+
+
+static func drop_color(t: int) -> Color:
+	return POWERS[t][2] if t >= 20 else WEAPONS[t].color
+
+
+static var _icons := {}
+
+
+## Bleibt geladen: Die Anzeige malt nur mit der Nummer der Textur und hält sie nicht selbst fest.
+static func icon(name: String) -> Texture2D:
+	if not _icons.has(name):
+		_icons[name] = load("res://assets/icons/%s.svg" % name)
+	return _icons[name]
+
+
+static func top_speed(k: int) -> float:
+	return 17.0 + 1.9 * float(VEHICLES[k].speed)
+
+
+static func acceleration(k: int) -> float:
+	return 9.0 + 1.5 * float(VEHICLES[k].accel)
+
+
+static func max_armor(k: int) -> float:
+	return 140.0 + 24.0 * float(VEHICLES[k].armor)
+
+
+static func turn_rate(k: int) -> float:
+	return 1.5 + 0.13 * float(VEHICLES[k].handling)

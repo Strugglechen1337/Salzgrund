@@ -1,0 +1,818 @@
+extends Node3D
+## Das Match. Der Gastgeber rechnet alles und verteilt Ereignisse, die Mitspieler zeigen es an.
+
+signal ended(title: String, won: bool)
+signal feed(text: String, color: Color)
+signal banner(text: String, color: Color)
+signal killed(killer: Vehicle, victim: Vehicle, weapon: int)
+signal combo_shown(mult: float, damage: float, vid: int)
+
+const STORM_EVERY := 64.0
+const STORM_LONG := 34.0
+
+var active := false
+var running := false
+var cfg := {}
+var mode := "gefecht"
+var difficulty := 1
+var arena: Arena
+var arms: Arsenal
+var vehicles := {}
+var pickups := {}
+var respawns: Array[Dictionary] = []
+var local_vid := -1
+var countdown := 0.0
+var time := 0.0
+var wave := 0
+var wave_wait := 0.0
+var storm_clock := -1.0
+var storm_wait := 40.0
+var bolt_wait := 0.0
+var next_id := 1
+var snap_t := 0.0
+var over := false
+var autopilot := false  # nur für Tests: die KI fährt auch das eigene Fahrzeug
+var controls: Node
+var cam: Camera3D
+var shake := 0.0
+var flash := 0.0
+var local_swaps := 0
+var fx: Node3D
+var loose: Array[RigidBody3D] = []
+var skids: MultiMesh
+var skid_next := 0
+var kick := 0.0
+var cam_blocked := 0.0
+var cam_roll := 0.0
+var heat := 0.0  # wie heftig gerade gekämpft wird, steuert die Musik
+var count_shown := 0
+
+
+func host() -> bool:
+	return Net.is_host()
+
+
+func ev(kind: String, args: Array) -> void:
+	_ev.rpc(kind, args)
+
+
+@rpc("authority", "call_local", "reliable")
+func _ev(kind: String, args: Array) -> void:
+	if not active:
+		return
+	if has_method("e_" + kind):
+		callv("e_" + kind, args)
+	elif arms.has_method("e_" + kind):
+		arms.callv("e_" + kind, args)
+
+
+## Leuchtspur einer Kugel. hit: 0 daneben, 1 Umgebung, 2 Fahrzeug
+@rpc("authority", "call_local", "unreliable")
+func _gun(vid: int, weapon: int, from: Vector3, to: Vector3, hit: int) -> void:
+	if not active or not vehicles.has(vid):
+		return
+	var hot := weapon == Data.DREH
+	Fx.line(fx, from.lerp(to, 0.08), to, Color(1, 0.8, 0.4, 0.85), 0.09 if hot else 0.06, 0.05)
+	Fx.muzzle(fx, from, (to - from).normalized(), 1.0 if hot else 0.75)
+	if hit > 0:
+		Fx.sparks(fx, to, Color("ffd27a"), 6 if hit == 2 else 3)
+	Sfx.at("dreh" if hot else "mg", from, -6.0 if hot else -5.0)
+	if hit == 2:
+		if randf() < 0.3:
+			Sfx.at("kling", to, -10.0)
+		if vid == local_vid:
+			combo_shown.emit(1.0, 0.0, -1)
+
+
+# --- Aufbau ------------------------------------------------------------------
+
+func start(c: Dictionary) -> void:
+	clear()
+	cfg = c
+	mode = c.mode
+	difficulty = c.diff
+	active = true
+	fx = Node3D.new()
+	add_child(fx)
+	_make_skids()
+	arena = Arena.new()
+	add_child(arena)
+	arena.build(c.seed)
+	arms = Arsenal.new()
+	arms.game = self
+	add_child(arms)
+	for info in c.roster:
+		_add_vehicle(info, info.vid)
+	cam = Camera3D.new()
+	cam.fov = 68
+	cam.far = 420
+	add_child(cam)
+	cam.make_current()
+	var v: Vehicle = vehicles.get(local_vid)
+	if v:
+		# Anflug von schräg oben während des Countdowns
+		cam.global_position = v.global_position + Vector3(0, 13, 0) - v.forward() * 30.0 + v.global_basis.x * 16.0
+	countdown = 3.6
+	count_shown = 0
+	if host():
+		for i in arena.pickup_spots.size():
+			_spawn_pickup(_roll(), arena.pickup_spots[i], i, randf() < 0.2)
+
+
+## Reifenspuren: ein Ringpuffer aus flachen Streifen, ein einziger Draw Call.
+func _make_skids() -> void:
+	skids = MultiMesh.new()
+	skids.transform_format = MultiMesh.TRANSFORM_3D
+	var q := PlaneMesh.new()
+	q.size = Vector2(0.36, 1.3)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.1, 0.07, 0.05, 0.5)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	q.material = m
+	skids.mesh = q
+	skids.instance_count = 500
+	for i in skids.instance_count:
+		skids.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -60, 0)))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = skids
+	mi.custom_aabb = AABB(Vector3(-130, -20, -130), Vector3(260, 60, 260))
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	skid_next = 0
+
+
+func skid(v: Vehicle) -> void:
+	var vel := v.linear_velocity if v.sim else v.net_vel
+	vel.y = 0.0
+	if vel.length() < 3.0:
+		return
+	for i in range(v.steer_count, v.wheels.size()):
+		var p: Vector3 = v.wheels[i].global_position
+		var hit := arms.ray(p, p + Vector3.DOWN * (v.wheel_r + 0.5), 1)
+		if hit.is_empty():
+			continue
+		var n: Vector3 = hit.normal
+		skids.set_instance_transform(skid_next, Transform3D(Basis.looking_at(vel.normalized().slide(n).normalized(), n), hit.position + n * 0.05))
+		skid_next = (skid_next + 1) % skids.instance_count
+
+
+## Kurzer Zeitstopp bei schweren Treffern. Im Netzwerk nur Kamerawucht, damit alle im Takt bleiben.
+func punch(strength: float) -> void:
+	kick = maxf(kick, strength)
+	shake = maxf(shake, strength * 0.6)
+	if Net.online or Engine.time_scale < 1.0 or autopilot:
+		return
+	Engine.time_scale = 0.12
+	get_tree().create_timer(0.04 + 0.05 * strength, true, false, true).timeout.connect(func() -> void: Engine.time_scale = 1.0)
+
+
+## Abgerissenes Blech oder Rad: fliegt auf jedem Gerät für sich, liegt kurz herum und verschwindet.
+func throw_part(v: Vehicle, node: MeshInstance3D, zone: int, burnt: float) -> void:
+	loose = loose.filter(func(x: Variant) -> bool: return is_instance_valid(x))
+	if loose.size() >= (9 if arena.mobile else 22):
+		loose.pop_front().queue_free()
+	var box := node.mesh.get_aabb()
+	var b := RigidBody3D.new()
+	b.collision_layer = 0
+	b.collision_mask = 1
+	b.mass = 30.0
+	var mi := MeshInstance3D.new()
+	mi.mesh = node.mesh
+	mi.material_override = node.material_override
+	mi.position = -box.get_center()
+	b.add_child(mi)
+	var cs := CollisionShape3D.new()
+	var s := BoxShape3D.new()
+	s.size = (box.size * node.global_basis.get_scale()).max(Vector3.ONE * 0.08)
+	mi.scale = node.global_basis.get_scale()
+	mi.position *= mi.scale
+	cs.shape = s
+	b.add_child(cs)
+	fx.add_child(b)
+	mi.set_instance_shader_parameter("zones", v.zones)
+	mi.set_instance_shader_parameter("burnt", burnt)
+	var at := node.global_transform
+	b.global_transform = Transform3D(at.basis.orthonormalized(), at * box.get_center())
+	var out: Vector3 = v.global_basis * [Vector3(0, 0, -1), Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(1, 0, 0)][zone]
+	var vel := v.linear_velocity if v.sim else v.net_vel
+	b.linear_velocity = vel * 0.7 + out * randf_range(2, 5) + Vector3.UP * randf_range(3, 7)
+	b.angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
+	loose.append(b)
+	Fx.sparks(fx, b.global_position, Color("ffd27a"), 8)
+	Sfx.at("blech", b.global_position, -2.0)
+	Fx.expire(b, randf_range(6.0, 8.0))
+
+
+func clear() -> void:
+	active = false
+	running = false
+	Engine.time_scale = 1.0
+	for n in get_children():
+		n.queue_free()
+	vehicles = {}
+	pickups = {}
+	respawns = []
+	loose = []
+	arena = null
+	arms = null
+	cam = null
+	local_vid = -1
+	time = 0.0
+	wave = 0
+	wave_wait = 0.0
+	storm_clock = -1.0
+	storm_wait = 40.0
+	over = false
+	flash = 0.0
+	heat = 0.0
+	local_swaps = 0
+	Sfx.engine_off()
+	Sfx.set_storm(0.0)
+
+
+func _add_vehicle(info: Dictionary, spawn: int) -> void:
+	var v := Vehicle.new()
+	var xf := arena.spawns[spawn % arena.spawns.size()]
+	v.transform = xf
+	v.net_pos = xf.origin
+	v.net_rot = xf.basis.get_rotation_quaternion()
+	v.setup(self, info, host())
+	v.net_pos = xf.origin
+	add_child(v)
+	vehicles[v.vid] = v
+	if v.peer == Net.my_id():
+		local_vid = v.vid
+
+
+func me() -> Vehicle:
+	return vehicles.get(local_vid)
+
+
+func is_friend(v: Vehicle) -> bool:
+	var m := me()
+	return m != null and m.team == v.team
+
+
+func alive(team := -1) -> int:
+	var n := 0
+	for v: Vehicle in vehicles.values():
+		if v.state == Vehicle.ALIVE and (team < 0 or v.team == team):
+			n += 1
+	return n
+
+
+# --- Takt --------------------------------------------------------------------
+
+func _physics_process(dt: float) -> void:
+	if not active:
+		return
+	if countdown > 0.0:
+		countdown -= dt
+		if ceili(countdown) != count_shown and countdown > 0.0 and countdown <= 3.0:
+			count_shown = ceili(countdown)
+			Sfx.ui("zahl", -4.0)
+		if countdown <= 0.0:
+			running = true
+			Sfx.ui("los", -2.0)
+	if running:
+		time += dt
+	_storm(dt)
+	_read_local()
+	if host():
+		for v: Vehicle in vehicles.values():
+			if v.state == Vehicle.ALIVE and running:
+				if v.peer == 0 or (autopilot and v.vid == local_vid):
+					Ai.think(v, self, dt)
+			arms.drive(v, dt)
+		_pickups_tick(dt)
+		_rules(dt)
+		snap_t -= dt
+		if snap_t <= 0.0 and Net.online:
+			snap_t = 1.0 / 30.0
+			_send_snap()
+	arms.tick(dt)
+
+
+func _read_local() -> void:
+	var v := me()
+	if v == null or controls == null or (autopilot and host()):
+		return
+	var c: Dictionary = controls.read()
+	if c.swap:
+		local_swaps += 1
+		Sfx.ui("wechsel", -8.0)
+	if host():
+		v.throttle = c.throttle
+		v.steer = c.steer
+		v.bits = c.bits
+		v.swaps = local_swaps
+	else:
+		v.steer = c.steer
+		_input_from.rpc_id(1, c.throttle, c.steer, c.bits, local_swaps)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _input_from(th: float, st: float, b: int, sw: int) -> void:
+	if not active or not host():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	for v: Vehicle in vehicles.values():
+		if v.peer == id:
+			v.throttle = clampf(th, -1, 1) if is_finite(th) else 0.0
+			v.steer = clampf(st, -1, 1) if is_finite(st) else 0.0
+			v.bits = b
+			v.swaps = clampi(sw, v.swaps_done, v.swaps_done + 3)
+			return
+
+
+func peer_left(id: int) -> void:
+	if active and host():
+		for v: Vehicle in vehicles.values():
+			if v.peer == id:
+				v.peer = 0
+				ev("say", ["%s ist weg, die KI übernimmt." % v.pname])
+
+
+func _send_snap() -> void:
+	var chunk := []
+	for v: Vehicle in vehicles.values():
+		if v.state == Vehicle.DEAD:
+			continue
+		chunk.append([v.vid, v.global_position, v.quaternion, v.linear_velocity, v.armor, v.flags(), v.slot, v.slots, v.special, v.target, v.steer, v.wreck_t, v.turbo, v.pack_zones()])
+		if chunk.size() == 4:
+			_snap.rpc(chunk)
+			chunk = []
+	if not chunk.is_empty():
+		_snap.rpc(chunk)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _snap(chunk: Array) -> void:
+	if not active:
+		return
+	for s in chunk:
+		var v: Vehicle = vehicles.get(s[0])
+		if v == null:
+			continue
+		v.net_pos = s[1]
+		v.net_rot = s[2]
+		v.net_vel = s[3]
+		v.armor = s[4]
+		v.apply_flags(s[5])
+		v.slot = s[6]
+		v.slots = s[7]
+		v.special = s[8]
+		v.target = s[9]
+		if v.vid != local_vid:
+			v.steer = s[10]
+		v.wreck_t = s[11]
+		v.turbo = s[12]
+		v.unpack_zones(s[13])
+
+
+# --- Schaden (nur Gastgeber) -------------------------------------------------
+
+func damage_prop(i: int, amount: float, by: int) -> void:
+	var p: Dictionary = arena.props[i]
+	if p.hp <= 0.0 or not host():
+		return
+	p.hp -= amount
+	if p.hp > 0.0:
+		return
+	ev("prop", [i])
+	if p.explosive:
+		arms.blast.call_deferred(p.pos, 8.0, 38.0, by, Arsenal.AROUND)
+	elif randf() < 0.6:
+		_spawn_pickup(_roll(), arms.floor_at(p.pos) + Vector3.UP * 1.2, -1, false)
+
+
+## Zentrale Schadensstelle. weapon: Waffennummer oder eine der Ursachen ab 90 in arsenal.gd.
+func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.ZERO, from := Vector3.INF) -> void:
+	if not host() or over or v.state == Vehicle.DEAD:
+		return
+	var a: Vehicle = vehicles.get(by)
+	if a and a != v and a.team == v.team:
+		return
+	if impulse != Vector3.ZERO:
+		v.apply_central_impulse(impulse)
+	if a and a.boost_t > 0.0:
+		amount *= 2.0
+	if a and a.peer == 0 and weapon != Arsenal.BURN:
+		amount *= [0.5, 0.75, 1.0][difficulty]
+	# Lange Runden spitzen sich zu: ab zwei Minuten wächst jeder Schaden
+	if mode != "wellen":
+		amount *= 1.0 + clampf((time - 120.0) / 60.0, 0.0, 2.0)
+	# Verschiedene Waffen kurz hintereinander vervielfachen den Schaden
+	var mult := 1.0
+	if a and a != v and weapon != Arsenal.BURN:
+		var log: Dictionary = v.combo.get_or_add(by, {})
+		for w in log.keys():
+			if time - log[w] > 2.2:
+				log.erase(w)
+		var before := log.size()
+		log[weapon] = time
+		mult = minf(4.0, log.size())
+		var steady := weapon in [Data.MG, Data.DREH, Data.FLAMME, Data.TURM]
+		amount *= 1.0 + (mult - 1.0) * (0.25 if steady else 0.5)
+		a.turbo = minf(1.0, a.turbo + amount * 0.004)
+		if (not steady and amount > 3.0) or log.size() > before:
+			ev("combo", [by, v.vid, mult, amount])
+	if v.shield_t > 0.0:
+		amount *= 0.12
+	if v.state == Vehicle.ALIVE:
+		v.hurt_zone(amount, from)
+		v.armor -= amount
+		if a and a != v and a.leech_t > 0.0 and a.state == Vehicle.ALIVE:
+			a.mend(amount * 0.35 / a.armor_max)
+		if v.armor <= 0.0:
+			v.armor = 0.0
+			v.wreck_t = 7.0
+			v.wreck_hp = 35.0
+			ev("state", [v.vid, Vehicle.WRECK, by, weapon])
+	elif v.wreck_t < 6.6 and not weapon in [Data.MG, Data.DREH, Data.TURM, Arsenal.BURN]:
+		v.wreck_hp -= amount
+		if v.wreck_hp <= 0.0:
+			_total(v, by)
+
+
+func _total(v: Vehicle, by: int) -> void:
+	ev("state", [v.vid, Vehicle.DEAD, by, -1])
+	ev("say", ["Totalschaden! Von %s bleibt nur Blech." % v.pname])
+	for i in 3:
+		var a := TAU * i / 3.0 + randf()
+		_spawn_pickup([Data.P_FLICK, Data.P_SPEZIAL, _roll()][i], arms.floor_at(v.global_position + Vector3(cos(a), 0.5, sin(a)) * 4.0) + Vector3.UP * 1.2, -1, false)
+	arms.blast.call_deferred(v.global_position, 6.0, 18.0, by, Arsenal.AROUND)
+
+
+# --- Fundstücke und Regeln (nur Gastgeber) -----------------------------------
+
+func _roll() -> int:
+	if randf() < 0.55:
+		return Data.WEAPON_DROPS.pick_random()
+	var sum := 0
+	for t in Data.POWERS:
+		sum += Data.POWERS[t][3]
+	var r := randi() % sum
+	for t in Data.POWERS:
+		r -= Data.POWERS[t][3]
+		if r < 0:
+			# Beim Überfall sind Reparaturen knapp
+			return t if mode != "wellen" or t != Data.P_FLICK or randf() < 0.5 else Data.P_SPEZIAL
+	return Data.P_SPEZIAL
+
+
+func _spawn_pickup(type: int, pos: Vector3, spot: int, hidden: bool) -> void:
+	next_id += 1
+	ev("pick_add", [next_id, type, pos, spot, hidden])
+
+
+func _pickups_tick(dt: float) -> void:
+	for r in respawns.duplicate():
+		r.t -= dt
+		if r.t <= 0.0:
+			respawns.erase(r)
+			_spawn_pickup(_roll(), arena.pickup_spots[r.spot], r.spot, randf() < 0.2)
+	for id in pickups.keys():
+		var p: Dictionary = pickups[id]
+		for v: Vehicle in vehicles.values():
+			if v.state == Vehicle.ALIVE and v.global_position.distance_to(p.pos) < (14.0 if v.magnet_t > 0.0 else 3.3):
+				v.give(p.type)
+				if p.type == Data.P_STOER:
+					arms.emp(v)
+				elif p.type == Data.P_LUFT:
+					arms.air_strike(v)
+				if p.spot >= 0:
+					respawns.append({"t": 14.0 if mode != "wellen" else 22.0, "spot": p.spot})
+				ev("pick_del", [id, v.vid])
+				break
+
+
+func _rules(dt: float) -> void:
+	for v: Vehicle in vehicles.values():
+		if v.state == Vehicle.WRECK:
+			v.wreck_t -= dt
+			if v.wreck_t <= 0.0:
+				ev("state", [v.vid, Vehicle.DEAD, -1, -1])
+	if not running or over:
+		return
+	storm_wait -= dt
+	if storm_wait <= 0.0:
+		storm_wait = STORM_EVERY
+		ev("storm", [])
+	if arena.storm > 0.7:
+		bolt_wait -= dt
+		if bolt_wait <= 0.0:
+			bolt_wait = randf_range(0.7, 1.7)
+			var v: Vehicle = vehicles.values().pick_random()
+			var p := v.global_position + v.linear_velocity * 1.0 + Vector3(randf_range(-13, 13), 1, randf_range(-13, 13))
+			arms.strike(arms.floor_at(p), 4.5, 1.1, 22.0, -1, Arsenal.BOLT)
+	if mode == "wellen":
+		if alive(1) == 0 and not _any_wreck():
+			_finish("Alle Wagen verloren. Ihr habt Welle %d erreicht." % wave, -1)
+		elif alive(2) == 0 and not _any_wreck():
+			if wave_wait <= 0.0:
+				wave_wait = 4.0 if wave > 0 else 0.6
+			wave_wait -= dt
+			if wave_wait <= 0.0:
+				_next_wave()
+		return
+	var teams := {}
+	for v: Vehicle in vehicles.values():
+		if v.state == Vehicle.ALIVE:
+			teams[v.team] = v
+	if teams.size() <= 1:
+		if teams.is_empty():
+			_finish("Unentschieden, niemand fährt mehr.", -1)
+		else:
+			var w: Vehicle = teams.values()[0]
+			_finish("%s gewinnt!" % (Net.GANGS[w.team] if mode == "banden" else w.pname), w.team)
+
+
+func _any_wreck() -> bool:
+	for v: Vehicle in vehicles.values():
+		if v.state == Vehicle.WRECK:
+			return true
+	return false
+
+
+func _next_wave() -> void:
+	var infos := []
+	var players := 0
+	for v: Vehicle in vehicles.values():
+		if v.team == 1:
+			players += 1
+	var n := mini(players + wave / 2 + (1 if wave > 0 else 0), 7)
+	var names := Data.BOT_NAMES.duplicate()
+	names.shuffle()
+	for i in n:
+		next_id += 1
+		infos.append({"vid": 1000 + next_id, "peer": 0, "kind": randi() % Data.VEHICLES.size(), "name": names[i], "team": 2})
+	ev("wave", [wave + 1, infos])
+
+
+func _finish(title: String, team: int) -> void:
+	over = true
+	ev("end", [title, team])
+
+
+# --- Ereignisse (laufen auf jedem Gerät) -------------------------------------
+
+func e_say(text: String) -> void:
+	feed.emit(text, Ui.SAND)
+
+
+func e_wave(n: int, infos: Array) -> void:
+	wave = n
+	for id in vehicles.keys():
+		var v: Vehicle = vehicles[id]
+		if v.team == 2:
+			v.queue_free()
+			vehicles.erase(id)
+		elif v.state == Vehicle.DEAD:
+			# Wer ausgefallen ist, steigt zur nächsten Welle wieder ein
+			_set_dead(v, false)
+			v.state = Vehicle.ALIVE
+			v.armor = v.armor_max * 0.6
+			v.zones = Vector4.ZERO
+			v.arm_up()
+			v.global_transform = arena.spawns[v.vid % arena.spawns.size()]
+			v.net_pos = v.global_position
+			v.linear_velocity = Vector3.ZERO
+			v.angular_velocity = Vector3.ZERO
+	for i in infos.size():
+		_add_vehicle(infos[i], i * 3 + 2 + n)
+	banner.emit("WELLE %d" % n, Ui.AMBER)
+	Sfx.ui("sirene", -4.0)
+
+
+func boom(pos: Vector3, size: float) -> void:
+	Fx.boom(fx, pos, size)
+	Sfx.at("boom_gross" if size > 5.0 else "boom_klein", pos, 4.0 if size > 5.0 else 1.0, clampf(5.0 / size, 0.8, 1.25))
+	var v := me()
+	if v:
+		var d := v.global_position.distance_to(pos)
+		shake = maxf(shake, clampf(size * 3.0 / (d + 4.0), 0.0, 1.2))
+		if d < 45.0:
+			heat = minf(1.0, heat + 0.25)
+
+
+func e_crash(vid: int, pos: Vector3, strength: float) -> void:
+	Fx.sparks(fx, pos, Color("ffc27a"), int(clampf(strength, 6, 22)))
+	Fx.debris(fx, pos, 3, Color("4a4038"), 5.0)
+	Sfx.at("crash", pos, clampf(strength * 0.4 - 6.0, -6.0, 5.0))
+	var v := me()
+	if v and (vid == local_vid or v.global_position.distance_to(pos) < 5.0):
+		shake = maxf(shake, clampf(strength / 32.0, 0.15, 0.9))
+		Input.vibrate_handheld(35)
+
+
+func e_combo(by: int, vid: int, mult: float, dmg: float) -> void:
+	if by == local_vid:
+		heat = minf(1.0, heat + 0.35)
+		combo_shown.emit(mult, dmg, vid)
+		if dmg > 25.0:
+			punch(clampf(dmg / 70.0, 0.3, 1.0))
+		if mult >= 2.0:
+			Sfx.ui("combo", -9.0)
+	elif vid == local_vid:
+		heat = minf(1.0, heat + 0.3)
+
+
+func e_prop(i: int) -> void:
+	var p: Dictionary = arena.props[i]
+	p.hp = 0.0
+	if is_instance_valid(p.node):
+		p.node.queue_free()
+	if p.explosive:
+		boom(p.pos, 8.0)
+	else:
+		Fx.debris(fx, p.pos, 16, Color("22211f") if p.kind == "reifen" else Color("6a4a34"), 9.0)
+		Sfx.at("crash", p.pos, 0.0, 1.2)
+
+
+func e_pick_add(id: int, type: int, pos: Vector3, spot: int, hidden: bool) -> void:
+	var n := Node3D.new()
+	var col: Color = Data.drop_color(type) if not hidden else Color("b9ad98")
+	var crate := Models.node("kiste", Transform3D(Basis.from_scale(Vector3.ONE * 1.15), Vector3.ZERO), {"lack": (col * 0.75).to_html(false)})
+	crate.position.y = -0.7
+	n.add_child(crate)
+	var icon := Sprite3D.new()
+	icon.texture = Data.icon("frage" if hidden else Data.drop_icon(type))
+	icon.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	icon.modulate = col.lightened(0.2)
+	icon.pixel_size = 1.15 / icon.texture.get_width()
+	icon.position.y = 1.0
+	icon.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	icon.visibility_range_end = 75.0
+	n.add_child(icon)
+	n.add_child(Fx.beacon(col))
+	var l := Label3D.new()
+	l.text = "Unbekannt" if hidden else Data.drop_name(type)
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.font = Ui.font()
+	l.font_size = 60
+	l.outline_size = 18
+	l.pixel_size = 0.0085
+	l.position.y = 2.0
+	l.visibility_range_begin = 11.0
+	l.visibility_range_end = 26.0
+	n.add_child(l)
+	add_child(n)
+	n.global_position = pos
+	pickups[id] = {"type": type, "pos": pos, "spot": spot, "node": n, "mesh": crate, "icon": icon}
+
+
+func e_pick_del(id: int, by: int) -> void:
+	if not pickups.has(id):
+		return
+	var p: Dictionary = pickups[id]
+	pickups.erase(id)
+	var col := Data.drop_color(p.type)
+	var v: Vehicle = vehicles.get(by)
+	var n: Node3D = p.node
+	if v and v.global_position.distance_to(p.pos) > 4.0:
+		# Vom Magneten angezogen: fliegt zum Wagen
+		var tw := n.create_tween()
+		tw.tween_property(n, "global_position", v.global_position + (v.linear_velocity if v.sim else v.net_vel) * 0.2, 0.22)
+		tw.tween_callback(n.queue_free)
+	else:
+		n.queue_free()
+		Fx.ring(fx, p.pos, 2.5, col, 0.35)
+	if by == local_vid:
+		feed.emit("+ " + Data.drop_name(p.type), col.lightened(0.25))
+		Sfx.ui("waffe" if p.type < 20 else "fund", -3.0)
+
+
+func e_state(vid: int, st: int, by: int, weapon: int) -> void:
+	var v: Vehicle = vehicles.get(vid)
+	if v == null:
+		return
+	v.state = st
+	var killer: Vehicle = vehicles.get(by)
+	if st == Vehicle.WRECK:
+		boom(v.global_position, 5.0)
+		if killer and killer != v:
+			killer.kills += 1
+		if by == local_vid and vid != local_vid:
+			punch(1.0)
+			Sfx.ui("abschuss", -3.0)
+		killed.emit(killer, v, weapon)
+	elif st == Vehicle.DEAD:
+		if by >= 0:
+			boom(v.global_position, 9.0)
+			for p in v.parts:
+				if p.on:
+					throw_part(v, p.node, p.zone, 1.0)
+		else:
+			Fx.debris(fx, v.global_position, 8, Color("2c2622"), 5.0)
+		_set_dead(v, true)
+
+
+func _set_dead(v: Vehicle, dead: bool) -> void:
+	v.visible = not dead
+	v.collision_layer = 0 if dead else 2
+	v.collision_mask = 0 if dead else 3
+	if dead:
+		v.silence()
+	if v.sim:
+		v.set_deferred("freeze", dead)
+
+
+func e_storm() -> void:
+	storm_clock = 0.0
+	banner.emit("SANDSTURM", Color("ffb066"))
+	Sfx.ui("sirene", -1.0)
+
+
+func e_end(title: String, team: int) -> void:
+	over = true
+	var m := me()
+	var won := m != null and m.team == team
+	Sfx.ui("sieg" if won else "aus", 0.0)
+	ended.emit(title, won)
+
+
+func _storm(dt: float) -> void:
+	if storm_clock < 0.0:
+		return
+	storm_clock += dt
+	arena.set_storm(smoothstep(1.0, 7.0, storm_clock) * (1.0 - smoothstep(STORM_LONG - 7.0, STORM_LONG, storm_clock)))
+	Sfx.set_storm(arena.storm)
+	if storm_clock > STORM_LONG:
+		storm_clock = -1.0
+
+
+# --- Kamera und Anzeige ------------------------------------------------------
+
+func _process(dt: float) -> void:
+	if not active or cam == null:
+		return
+	for p in pickups.values():
+		p.mesh.rotation.y += dt * 1.4
+		p.mesh.position.y = -0.55 + sin(Time.get_ticks_msec() * 0.003 + p.pos.x) * 0.14
+		p.icon.position.y = 1.0 + sin(Time.get_ticks_msec() * 0.003 + p.pos.x) * 0.14
+	flash = maxf(0.0, flash - dt * 4.0)
+	heat = maxf(0.0, heat - dt * 0.07)
+	Sfx.tension = heat
+	var v := me()
+	if v == null or v.state == Vehicle.DEAD:
+		for o: Vehicle in vehicles.values():
+			if o.state == Vehicle.ALIVE:
+				v = o
+				if is_friend(o):
+					break
+	if v == null or v.state == Vehicle.DEAD:
+		return
+	if v.vid == local_vid and v.state == Vehicle.ALIVE:
+		Sfx.drive(v.kind, clampf(absf(v.speed_fwd()) / 34.0, 0.0, 1.3), absf(v.throttle), v.turbo_on, v.drifting and (not v.sim or v.grounded > 1))
+	else:
+		Sfx.engine_off()
+	var here := v.shown()
+	var f := -here.basis.z
+	f.y *= 0.3
+	f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
+	# In der Kurve schwenkt die Kamera leicht mit, im Drift stärker
+	f = f.rotated(Vector3.UP, v.steer * (0.22 if v.drifting else 0.07))
+	if controls and controls.looking_back():
+		f = -f
+	var big: float = Data.VEHICLES[v.kind].size.z / 4.3
+	var top := here.origin + Vector3.UP * 2.6
+	var want := here.origin - f * (7.2 + 2.1 * big) + Vector3.UP * (2.5 + 1.3 * big)
+	# Verdeckt etwas die Sicht, erst höher schauen, sonst näher heran
+	for lift in [0.0, 2.0, 4.5, 7.5]:
+		var hit := arms.ray(top, want + Vector3.UP * lift, 1)
+		if hit.is_empty():
+			want.y += lift
+			break
+		if lift == 7.5:
+			want = hit.position + (top - want).normalized() * 0.5
+	# Steht etwas im Weg, weicht die Kamera nach oben aus statt ins Heck zu kriechen
+	want.y += maxf(0.0, 7.5 - want.distance_to(here.origin)) * 0.6
+	var pace := 3.2 if countdown > 0.0 else 7.5
+	want.y = maxf(want.y, arena.height(want.x, want.z) + 1.4)
+	var at := cam.global_position.lerp(want, 1.0 - exp(-pace * dt))
+	# Nie in den eigenen Wagen hinein
+	var gap := at - here.origin
+	var least := 4.6 + big
+	if gap.length() < least:
+		at = here.origin + (gap.normalized() * 0.4 + Vector3.UP * 0.6 - f * 0.4).normalized() * least
+	# Bleibt die Sicht länger als einen Wimpernschlag verdeckt (Rampe, Brücke), springt die Kamera davor
+	var block := arms.ray(top, at, 1)
+	cam_blocked = 0.0 if block.is_empty() else cam_blocked + dt
+	if cam_blocked > 0.18:
+		at = block.position + (top - at).normalized() * 0.4
+	cam.global_position = at
+	var look := here.origin + f * 8.0 + Vector3.UP * 0.7
+	if cam.global_position.distance_to(look) > 1.0:
+		cam.look_at(look)
+	cam_roll = lerpf(cam_roll, v.steer * clampf(v.speed_fwd() / 34.0, 0.0, 1.2) * (0.06 if v.drifting else 0.028), 1.0 - exp(-4.0 * dt))
+	cam.rotate_object_local(Vector3.BACK, -cam_roll)
+	shake = maxf(0.0, shake - dt * 1.8)
+	cam.h_offset = randf_range(-1, 1) * shake * 0.35
+	cam.v_offset = randf_range(-1, 1) * shake * 0.35
+	kick = maxf(0.0, kick - dt * 5.0)
+	var wide := 64.0 + clampf(absf(v.speed_fwd()) * 0.42, 0, 17) + (13.0 if v.turbo_on else 0.0)
+	cam.fov = lerpf(cam.fov, wide, 1.0 - exp(-6.0 * dt)) - kick * 0.8
+	if v.turbo_on:
+		shake = maxf(shake, 0.12)
