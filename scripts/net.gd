@@ -249,10 +249,10 @@ func _gone(id: int) -> void:
 	var was: Dictionary = players.get(id, {})
 	players.erase(id)
 	_spoke.erase(id)
-	if online and multiplayer.is_server():
+	# Abgewiesene Fremde waren nie in der Lobby
+	if online and multiplayer.is_server() and not was.is_empty():
 		_push()
-		if not was.is_empty():
-			_chat.rpc(0, "", "%s ist gegangen." % was.name)
+		_chat.rpc(0, "", "%s ist gegangen." % was.name)
 
 
 # --- Chat: läuft über den Gastgeber, der Name und Länge selbst festlegt -------

@@ -17,15 +17,32 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 ## Was drinsteckt
 
 - **Bis zu 8 Fahrer** gegen Menschen, gegen die KI oder gemischt
-- **Windows und Android in einer Lobby**, Spiele im Heimnetz werden von selbst gefunden
+- **Windows und Android in einer Lobby**, im Heimnetz oder übers Internet mit Einladungscode
+- **Vier Arenen**, jede mit eigenen Gefahren
 - **Lobby mit Chat**, auf dem Handy mit fertigen Kurznachrichten
 - **Sechs Autos** mit eigenem Fahrgefühl und eigener Spezialwaffe
 - **15 Waffen zum Aufsammeln**, viele mit zweiter Schussart, und **14 Power-ups**
-- **Schadensmodell je Zone**: Dellen, Einschusslöcher und Ruß, dann klappern Türen und Hauben, bis sie abreißen. Treffer an der Front kosten Motorleistung
+- **Schadensmodell je Zone**: Dellen, Einschusslöcher und Ruß, dann klappern Türen und Hauben, bis sie abreißen. Auch Räder gehen verloren, dann zieht der Wagen zur Seite. Treffer an der Front kosten Motorleistung
 - **Feuer und Explosionen aus einer echten Gassimulation**
+- **Werkstatt**: 10 Lackierungen und 6 Anbauteile, freigeschaltet mit Schrott aus den Runden
+- **Rundenauswertung** mit Schaden, Abschüssen und Auszeichnungen
+- **KI, die Wege findet** und im Team zusammenarbeitet
 - **Drift, Turbo, Sprünge**, zerstörbare Fässer und Sandstürme
 - Steuerung mit **Controller, Touch oder Tastatur und Maus**
 - **Updater im Spiel**: neue Versionen lädt das Spiel auf Wunsch selbst
+
+## Arenen
+
+| | |
+|---|---|
+| ![Salzschlucht](docs/schlucht.jpg) **Salzschlucht:** Felswände, Brücken und Sandstürme | ![Raffinerie bei Nacht](docs/raffinerie.jpg) **Raffinerie bei Nacht:** Aus den Leitungen schießen Flammen |
+| ![Schrottplatz](docs/schrottplatz.jpg) **Schrottplatz:** Presse in der Mitte, Kran darüber | ![Versandete Stadt](docs/stadt.jpg) **Versandete Stadt:** Häuserkampf und Treibsand |
+
+## Werkstatt
+
+![Werkstatt](docs/werkstatt.jpg)
+
+Jede Runde bringt Schrott. Damit öffnen sich neue Lackierungen und Anbauteile. Sie ändern nur das Aussehen, nicht die Stärke.
 
 ## Installieren
 
@@ -35,6 +52,8 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 
 ## Zusammen spielen
 
+### Im Heimnetz
+
 ![Auf dem Handy mit Touch-Steuerung](docs/handy.jpg)
 
 1. Alle Geräte ins selbe WLAN bringen.
@@ -42,6 +61,13 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 3. Bei den anderen erscheint es unter **Netzwerkspiel** in der Liste. Antippen, Auto wählen, **Bereit**.
 
 Taucht nichts auf, hilft die Adresse, die beim Gastgeber in der Lobby steht. Alle brauchen dieselbe Spielversion.
+
+### Übers Internet
+
+1. Der Gastgeber eröffnet ein Spiel und tippt in der Lobby auf **Internet öffnen**. Das Spiel bittet den Router um eine Portfreigabe und zeigt einen Einladungscode.
+2. Den Code an die Freunde schicken. Sie geben ihn unter **Netzwerkspiel** ein und treten bei.
+
+Es gibt keinen Server dazwischen. Der Code enthält die Internetadresse des Gastgebers und ein Kennwort, also nur an Leute geben, denen du vertraust. Die Freigabe verschwindet, sobald die Lobby schließt. Voraussetzung ist ein Router, der Freigaben per UPnP erlaubt, und eine eigene öffentliche IPv4-Adresse. Fehlt eines davon, sagt das Spiel Bescheid, dann eröffnet am besten jemand anderes.
 
 ## Autos
 
@@ -79,7 +105,7 @@ Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
 Gebaut mit Godot 4.7.2. Modelle, Texturen, Musik und Geräusche entstehen aus den Skripten in `tools/` und liegen fertig im Repository.
 
 ```bash
-tools/build.sh 0.1.0          # ZIP für Windows und APK für Android nach build/
+tools/build.sh 0.2.0          # ZIP für Windows und APK für Android nach build/
 tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```

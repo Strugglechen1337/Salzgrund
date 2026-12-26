@@ -169,7 +169,16 @@ func _report(why: String) -> void:
 	get_tree().quit(0)
 
 
+## Auf Bildern für die Öffentlichkeit steht nie die echte Adresse dieses Rechners.
+func _mask(n: Node) -> void:
+	if n is Label and (n.text.contains("Heimnetz: ") or n.text.contains("Adresse: ")):
+		n.text = n.text.get_slice(": ", 0) + ": 192.168.0.10"
+	for c in n.get_children():
+		_mask(c)
+
+
 func _snap(file: String) -> void:
+	_mask(main)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_jpg(out.path_join(file + ".jpg"), 0.9)
 
