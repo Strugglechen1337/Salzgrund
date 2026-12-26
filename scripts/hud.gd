@@ -192,8 +192,6 @@ func _center() -> void:
 		Ui.hazard(self, Rect2(r.position - Vector2(0, 8), Vector2(w, 8)), Color(big.c, a))
 		Ui.hazard(self, Rect2(Vector2(r.position.x, r.end.y), Vector2(w, 8)), Color(big.c, a))
 		_text(r.position + Vector2(0, 64), big.t, 62, Color(big.c, a), HORIZONTAL_ALIGNMENT_CENTER, w)
-	if game.hold and game.hold_t > 0.8:
-		_text(Vector2(0, size.y * 0.42), "WARTE AUF MITFAHRER", 30, Ui.AMBER, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if game.countdown > 0.0 and game.countdown <= 3.0:
 		var f := fposmod(game.countdown, 1.0)
 		_text(Vector2(0, size.y * 0.45), str(ceili(game.countdown)), int(110 + 70 * f), Color(Ui.AMBER, 0.3 + 0.7 * f), HORIZONTAL_ALIGNMENT_CENTER, size.x)

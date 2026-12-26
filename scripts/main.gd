@@ -54,6 +54,9 @@ func _ready() -> void:
 	controls.hud = hud
 	layer.add_child(hud)
 	layer.add_child(controls)
+	var curtain := Curtain.new()
+	curtain.game = game
+	layer.add_child(curtain)
 	hud.hide()
 	controls.hide()
 	game.controls = controls

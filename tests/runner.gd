@@ -68,6 +68,19 @@ func _ready() -> void:
 				Net.found.emit({"ip": ip})
 
 
+## Ruckler: Bilder, die nach dem Startschuss länger als 50 ms brauchen
+var last_ms := 0
+var hitches := []
+var shown := 0
+func _process(_dt: float) -> void:
+	var now := Time.get_ticks_msec()
+	if main.game.running and last_ms > 0:
+		shown += 1
+		if now - last_ms > 50:
+			hitches.append("%.1f s: %d ms" % [main.game.time, now - last_ms])
+	last_ms = now
+
+
 ## Wie lange ein Wagen am selben Fleck (11 m) bleibt
 var spots := {}
 var longest := 0.0
@@ -142,6 +155,8 @@ func _end(title: String, _won: bool) -> void:
 
 func _report(why: String) -> void:
 	var n := maxf(1.0, stats.samples)
+	if DisplayServer.get_name() != "headless":
+		print("RUCKLER %d von %d Bildern: %s" % [hitches.size(), shown, ", ".join(hitches.slice(0, 30))])
 	print("FEST längstens %.1f s, über 6 s: %d mal" % [longest, spells])
 	print("ENDE %s | Dauer %.0f s | Luft %.1f %% | Stillstand %.1f %% | Schnitt %.0f, Spitze %.0f km/h" % [why, main.game.time, 100.0 * stats.air / n, 100.0 * stats.stuck / n, stats.sum / n * 3.6, stats.max * 3.6])
 	print("Geschosse: ", ", ".join(used.keys()))

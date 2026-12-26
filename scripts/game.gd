@@ -27,6 +27,12 @@ var hold := false
 var hold_t := 0.0
 var waiting := {}
 var frames := 0
+var smooth := 0  # flüssige Bilder in Folge, erst dann ist ein Gerät wirklich bereit
+var frame_at := 0
+var begun_at := 0
+var told := false
+var go_at := 0
+var probe: Node3D
 var time := 0.0
 var wave := 0
 var wave_wait := 0.0
@@ -126,6 +132,9 @@ func start(c: Dictionary) -> void:
 	hold = true
 	hold_t = 0.0
 	frames = 0
+	smooth = 0
+	told = false
+	begun_at = Time.get_ticks_msec()
 	waiting.clear()
 	for info in c.roster:
 		if info.peer != 0:
@@ -133,6 +142,39 @@ func start(c: Dictionary) -> void:
 	if host():
 		for i in arena.pickup_spots.size():
 			_spawn_pickup(_roll(), arena.pickup_spots[i], i, randf() < 0.2)
+
+
+## Generalprobe hinter dem Ladebild: Jeder Effekt und jedes Geschoss wird einmal gezeichnet, damit die Grafikkarte
+## alles kennt, bevor es ernst wird.
+func _rehearse() -> void:
+	probe = Node3D.new()
+	fx.add_child(probe)
+	var ahead := -cam.global_basis.z
+	var side := cam.global_basis.x
+	var at := cam.global_position + ahead * 16.0
+	Fx.boom(probe, at, 7.5)
+	Fx.boom(probe, at + side * 3.0, 4.0, true)
+	Fx.sparks(probe, at)
+	Fx.muzzle(probe, at, side)
+	Fx.casing(probe, at, side, Vector3.UP)
+	Fx.chips(probe, at, Vector3.UP, Color.GRAY, 3)
+	Fx.chips(probe, at, Vector3.UP, Color.GRAY, 3, true)
+	Fx.bolt(probe, at - side * 3.0, at + side * 3.0, Color("9ad0ff"), 0.09, 1.0)
+	Fx.marker(probe, at, 3.0, 1.0, Color.RED)
+	var things: Array[Node3D] = [Fx.fire(), Fx.jet_flame(), Fx.dust(), Fx.burning_tail(1.0), Fx.beacon(Color.WHITE)]
+	for w in range(1, Data.WEAPONS.size()):
+		things.append(arms._shot_node(w, 0))
+	var bubble := MeshInstance3D.new()
+	bubble.mesh = SphereMesh.new()
+	bubble.material_override = Fx.shield_mat()
+	things.append(bubble)
+	var motor := MeshInstance3D.new()
+	motor.mesh = Models.engine()
+	things.append(motor)
+	for i in things.size():
+		things[i].position = at + side * (i % 9 - 4.0) + Vector3.UP * (i / 9 - 1.0)
+		probe.add_child(things[i])
+		Fx.emit(things[i], true)
 
 
 ## Reifenspuren: ein Ringpuffer aus flachen Streifen, ein einziger Draw Call.
@@ -292,7 +334,8 @@ func _physics_process(dt: float) -> void:
 		if host() and (waiting.is_empty() or hold_t > 25.0):
 			ev("go", [])
 	elif countdown > 0.0:
-		countdown -= dt
+		# Gäste zählen nach der Uhr, damit Ruckler sie nicht hinter den Gastgeber zurückwerfen
+		countdown = countdown - dt if host() else 3.6 - (Time.get_ticks_msec() - go_at) / 1000.0
 		if ceili(countdown) != count_shown and countdown > 0.0 and countdown <= 3.0:
 			count_shown = ceili(countdown)
 			Sfx.ui("zahl", -4.0)
@@ -323,6 +366,9 @@ func _physics_process(dt: float) -> void:
 
 func e_go() -> void:
 	hold = false
+	if is_instance_valid(probe):
+		probe.queue_free()
+	go_at = Time.get_ticks_msec()
 
 
 ## Meldet dem Gastgeber, dass die Arena steht und die ersten Bilder gezeichnet sind.
@@ -804,8 +850,16 @@ func _process(dt: float) -> void:
 	if not active or cam == null:
 		return
 	frames += 1
-	if frames == 4:
-		_loaded.rpc_id(1)
+	if frames == 3:
+		_rehearse()
+	if not told:
+		# Langsame Geräte übersetzen beim ersten Bild noch Shader. Wer da schon losfährt, steht als Zielscheibe herum.
+		var now := Time.get_ticks_msec()
+		smooth = smooth + 1 if now - frame_at < 120 else 0
+		frame_at = now
+		if frames >= 12 and (smooth >= 8 and now - begun_at > 1200 or now - begun_at > 18000):
+			told = true
+			_loaded.rpc_id(1)
 	for p in pickups.values():
 		p.mesh.rotation.y += dt * 1.4
 		p.mesh.position.y = -0.55 + sin(Time.get_ticks_msec() * 0.003 + p.pos.x) * 0.14

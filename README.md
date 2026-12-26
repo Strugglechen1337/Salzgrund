@@ -20,7 +20,7 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 - **Windows und Android in einer Lobby**, Spiele im Heimnetz werden von selbst gefunden
 - **Lobby mit Chat**, auf dem Handy mit fertigen Kurznachrichten
 - **Sechs Autos** mit eigenem Fahrgefühl und eigener Spezialwaffe
-- **15 Waffen**, viele mit zweiter Schussart, und **14 Power-ups**
+- **15 Waffen zum Aufsammeln**, viele mit zweiter Schussart, und **14 Power-ups**
 - **Schadensmodell je Zone**: Dellen, Einschusslöcher und Ruß, dann klappern Türen und Hauben, bis sie abreißen. Treffer an der Front kosten Motorleistung
 - **Feuer und Explosionen aus einer echten Gassimulation**
 - **Drift, Turbo, Sprünge**, zerstörbare Fässer und Sandstürme
@@ -81,3 +81,5 @@ tools/build.sh 0.1.0          # ZIP für Windows und APK für Android nach build
 tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```
+
+Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Fremde Modelle, Bilder oder Klänge sind nicht enthalten.
