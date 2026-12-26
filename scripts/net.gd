@@ -29,6 +29,7 @@ var _my_id := randi() % 1000000000 + 1
 ## Weitere Adressen desselben Gastgebers, falls die erste nicht antwortet
 var _others: Array = []
 var _join_t := 0.0
+var _patient := 1
 var _probe_t := 0.0
 
 
@@ -57,7 +58,6 @@ func host() -> String:
 		return "Port %d ist belegt. Läuft schon ein Spiel?" % PORT
 	multiplayer.multiplayer_peer = p
 	online = true
-	_join_t = 5.0
 	me.ready = false
 	chat_log.clear()
 	players = {1: _clean(me)}
@@ -69,8 +69,10 @@ func host() -> String:
 
 
 func join(address: String, others := []) -> String:
-	_others = others.duplicate()
-	_others.erase(address)
+	# Erst jede Adresse kurz versuchen, dann alle noch einmal mit mehr Geduld
+	var all := [address] + others.filter(func(a: String) -> bool: return a != address)
+	_others = all.slice(1) + all
+	_patient = all.size()
 	return _connect_to(address)
 
 
@@ -80,6 +82,7 @@ func _connect_to(address: String) -> String:
 		return "Ungültige Adresse."
 	multiplayer.multiplayer_peer = p
 	online = true
+	_join_t = 2.5 if _others.size() >= _patient else 6.0
 	me.ready = false
 	chat_log.clear()
 	players = {}

@@ -27,7 +27,7 @@ static func build(kind: int) -> Dictionary:
 		if p[0] == "rumpf" or zone < 0:
 			body = mi
 		else:
-			parts.append({"node": mi, "zone": zone, "level": int(p[0][1]), "on": true})
+			parts.append({"node": mi, "zone": zone, "level": int(p[0][1]), "on": true, "slack": 0.0})
 	var spec: Array = WHEELS[kind]
 	var nodes: Array[Node3D] = []
 	for p: Vector3 in spec[2]:

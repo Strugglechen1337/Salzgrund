@@ -78,7 +78,10 @@ func _gun(vid: int, weapon: int, from: Vector3, to: Vector3, hit: int) -> void:
 		return
 	var hot := weapon == Data.DREH
 	Fx.line(fx, from.lerp(to, 0.08), to, Color(1, 0.8, 0.4, 0.85), 0.09 if hot else 0.06, 0.05)
-	Fx.muzzle(fx, from, (to - from).normalized(), 1.0 if hot else 0.75)
+	Fx.muzzle(fx, from, (to - from).normalized(), 1.25 if hot else 0.95)
+	var shooter: Vehicle = vehicles[vid]
+	if cam and cam.global_position.distance_squared_to(from) < 900.0:
+		Fx.casing(fx, from + shooter.global_basis.z * 0.7, shooter.global_basis.x, shooter.linear_velocity)
 	if hit > 0:
 		Fx.sparks(fx, to, Color("ffd27a"), 6 if hit == 2 else 3)
 	Sfx.at("dreh" if hot else "mg", from, -6.0 if hot else -5.0)
@@ -97,6 +100,7 @@ func start(c: Dictionary) -> void:
 	mode = c.mode
 	difficulty = c.diff
 	active = true
+	Fx.warm()
 	fx = Node3D.new()
 	add_child(fx)
 	_make_skids()
@@ -180,7 +184,7 @@ func punch(strength: float) -> void:
 
 
 ## Abgerissenes Blech oder Rad: fliegt auf jedem Gerät für sich, liegt kurz herum und verschwindet.
-func throw_part(v: Vehicle, node: MeshInstance3D, zone: int, burnt: float) -> void:
+func throw_part(v: Vehicle, node: MeshInstance3D, zone: int, burnt: float, force := 1.0, burning := false) -> void:
 	loose = loose.filter(func(x: Variant) -> bool: return is_instance_valid(x))
 	if loose.size() >= (9 if arena.mobile else 22):
 		loose.pop_front().queue_free()
@@ -208,12 +212,16 @@ func throw_part(v: Vehicle, node: MeshInstance3D, zone: int, burnt: float) -> vo
 	b.global_transform = Transform3D(at.basis.orthonormalized(), at * box.get_center())
 	var out: Vector3 = v.global_basis * [Vector3(0, 0, -1), Vector3(0, 0, 1), Vector3(-1, 0, 0), Vector3(1, 0, 0)][zone]
 	var vel := v.linear_velocity if v.sim else v.net_vel
-	b.linear_velocity = vel * 0.7 + out * randf_range(2, 5) + Vector3.UP * randf_range(3, 7)
+	b.linear_velocity = vel * 0.7 + out * randf_range(2, 5) * force + Vector3.UP * randf_range(3, 7) * force
 	b.angular_velocity = Vector3(randf_range(-9, 9), randf_range(-9, 9), randf_range(-9, 9))
 	loose.append(b)
 	Fx.sparks(fx, b.global_position, Color("ffd27a"), 8)
 	Sfx.at("blech", b.global_position, -2.0)
-	Fx.expire(b, randf_range(6.0, 8.0))
+	if burning:
+		var tail := Fx.burning_tail(clampf(box.size.length() * 0.6, 0.7, 1.5))
+		b.add_child(tail)
+		b.create_tween().tween_interval(randf_range(1.6, 3.2)).finished.connect(func() -> void: Fx.emit(tail, false))
+	Fx.expire(b, randf_range(7.0, 9.0) if arena.mobile else randf_range(11.0, 15.0))
 
 
 func clear() -> void:
@@ -616,8 +624,8 @@ func e_wave(n: int, infos: Array) -> void:
 	Sfx.ui("sirene", -4.0)
 
 
-func boom(pos: Vector3, size: float) -> void:
-	Fx.boom(fx, pos, size)
+func boom(pos: Vector3, size: float, dirt := false) -> void:
+	Fx.boom(fx, pos, size, dirt)
 	Sfx.at("boom_gross" if size > 5.0 else "boom_klein", pos, 4.0 if size > 5.0 else 1.0, clampf(5.0 / size, 0.8, 1.25))
 	var v := me()
 	if v:
@@ -730,13 +738,30 @@ func e_state(vid: int, st: int, by: int, weapon: int) -> void:
 		killed.emit(killer, v, weapon)
 	elif st == Vehicle.DEAD:
 		if by >= 0:
-			boom(v.global_position, 9.0)
-			for p in v.parts:
-				if p.on:
-					throw_part(v, p.node, p.zone, 1.0)
+			_total_loss(v)
 		else:
 			Fx.debris(fx, v.global_position, 8, Color("2c2622"), 5.0)
 		_set_dead(v, true)
+
+
+## Totalschaden: Räder, Motorblock und alle Bleche fliegen brennend davon.
+func _total_loss(v: Vehicle) -> void:
+	boom(v.global_position, 9.0)
+	var burning := 2 if arena.mobile else 4
+	for i in v.wheels.size():
+		if i != v.lost_wheel and (i < 4 or not arena.mobile):
+			throw_part(v, v.wheels[i].get_child(0), 2 + i % 2, 0.0, 2.2, burning > 0 and i % 2 == 0)
+			burning -= 1 if i % 2 == 0 else 0
+	var engine := MeshInstance3D.new()
+	engine.mesh = Models.engine()
+	v.visual.add_child(engine)
+	throw_part(v, engine, 0 if Data.VEHICLES[v.kind].engine == 0 else 1, 0.0, 2.0, true)
+	engine.queue_free()
+	for p in v.parts:
+		if p.on:
+			p.node.transform = Transform3D.IDENTITY
+			throw_part(v, p.node, p.zone, 1.0, 1.7, burning > 0)
+			burning -= 1
 
 
 func _set_dead(v: Vehicle, dead: bool) -> void:
@@ -833,7 +858,12 @@ func _process(dt: float) -> void:
 	# Bleibt die Sicht länger als einen Wimpernschlag verdeckt (Rampe, Brücke), springt die Kamera davor
 	var block := arms.ray(top, at, 1)
 	cam_blocked = 0.0 if block.is_empty() else cam_blocked + dt
-	if cam_blocked > 0.18:
+	var wall := false
+	if cam_blocked > 0.0:
+		# Verdeckt etwas Breites das ganze Bild, wird nicht gewartet; dünne Masten huschen vorbei
+		var right := cam.global_basis.x * 0.9
+		wall = not arms.ray(top + right, at + right, 1).is_empty() and not arms.ray(top - right, at - right, 1).is_empty()
+	if cam_blocked > (0.03 if wall else 0.18):
 		at = block.position + (top - at).normalized() * 0.4
 	cam.global_position = at
 	var look := here.origin + f * 8.0 + Vector3.UP * 0.7

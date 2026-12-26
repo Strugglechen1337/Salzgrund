@@ -35,6 +35,7 @@ const PAINT := [
 
 static var _parts := {}
 static var _meshes := {}
+static var _engine: Mesh
 static var _mats := {}
 static var _surface: Shader
 static var _grain: Texture2D
@@ -118,6 +119,22 @@ static func mesh(name: String, paint := {}) -> Mesh:
 		m.surface_set_material(0, material(paint))
 		_meshes[key] = m
 	return _meshes[key]
+
+
+## Motorblock, der beim Totalschaden davonfliegt.
+static func engine() -> Mesh:
+	if _engine == null:
+		var k := MeshKit.new()
+		k.box(Vector3(0.42, 0.4, 0.66), Transform3D.IDENTITY, Color("3b3d3e"), Vector2(0.8, 1.0))
+		for x in [-1.0, 1.0]:
+			k.box(Vector3(0.2, 0.14, 0.6), MeshKit.at(Vector3(x * 0.2, 0.24, 0), Vector3(0, 0, -34.0 * x)), Color("6d3322"))
+			for z in 4:
+				k.rod(Vector3(x * 0.24, 0.1, -0.24 + z * 0.16), Vector3(x * 0.42, -0.08, -0.2 + z * 0.14), 0.035, Color("5a4334"))
+		k.cyl(0.17, 0.17, 0.1, MeshKit.at(Vector3(0, 0.38, 0)), Color("8d8f8f"), 14)
+		k.cyl(0.13, 0.13, 0.06, MeshKit.at(Vector3(0, -0.02, -0.37), Vector3(90, 0, 0)), Color("9a9c9c"), 14)
+		k.cyl(0.07, 0.07, 0.06, MeshKit.at(Vector3(0.17, 0.12, -0.37), Vector3(90, 0, 0)), Color("9a9c9c"), 10)
+		_engine = k.commit()
+	return _engine
 
 
 static func node(name: String, xf := Transform3D.IDENTITY, paint := {}) -> MeshInstance3D:

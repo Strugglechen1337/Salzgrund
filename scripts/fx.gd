@@ -1,10 +1,13 @@
 class_name Fx
-## Kurzlebige Effekte. Alles aus Code, keine Bilddateien.
+## Kurzlebige Effekte. Feuer, Explosionen und Rauch sind Bildfolgen aus einer Gassimulation (tools/effects).
 
 static var _puff: Texture2D
 static var _smoke: Texture2D
 static var _shield: ShaderMaterial
 static var _grow: Curve
+static var _jet_grow: Curve
+static var _disc: QuadMesh
+static var _brass: CylinderMesh
 static var scorch: Array[Decal] = []
 
 
@@ -55,7 +58,84 @@ static func grow() -> Curve:
 	return _grow
 
 
+## Bildfolgen: Datei, Raster, erste Seite, Seiten, Abspielart, um die Achse drehen, liegend, Leuchtkraft
+const BOOKS := {
+	"feuer": ["feuer", Vector2(8, 8), 0, 64, 1, true, false, 0.1],
+	"strahl": ["strahl", Vector2(4, 8), 0, 32, 1, true, true, 0.1],
+	"knall0": ["knall0", Vector2(6, 6), 0, 36, 0, false, false, 0.55],
+	"knall1": ["knall1", Vector2(6, 6), 0, 36, 0, false, false, 0.55],
+	"krater": ["krater", Vector2(6, 6), 0, 36, 0, false, false, 0.7],
+	"rauch": ["rauch", Vector2(3, 3), 0, 9, 2, false, false, 0.0],
+	"glut": ["glut", Vector2(3, 3), 0, 9, 2, false, false, 0.5],
+	"blitz": ["blitz", Vector2(4, 2), 0, 4, 2, true, true, 1.0],
+	"stern": ["blitz", Vector2(4, 2), 4, 4, 2, false, false, 1.0],
+}
+static var _mats := {}
+
+
+## Bilder und Shader einmal vor der ersten Runde laden, damit der erste Knall nicht ruckelt.
+static func warm() -> void:
+	for k: String in BOOKS:
+		mat(k)
+	disc()
+	brass()
+
+
+static func mat(key: String, side := 1.0, loops := 1.0) -> ShaderMaterial:
+	var id := "%s%d%.2f" % [key, side, loops]
+	if not _mats.has(id):
+		var b: Array = BOOKS[key]
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/folge.gdshader")
+		m.set_shader_parameter("book", load("res://assets/effekte/%s.png" % b[0]))
+		m.set_shader_parameter("grid", b[1])
+		m.set_shader_parameter("first", float(b[2]))
+		m.set_shader_parameter("pages", float(b[3]))
+		m.set_shader_parameter("play", b[4])
+		m.set_shader_parameter("axis", b[5])
+		m.set_shader_parameter("lying", b[6])
+		m.set_shader_parameter("glow", b[7])
+		m.set_shader_parameter("side", side)
+		m.set_shader_parameter("loops", loops)
+		_mats[id] = m
+	return _mats[id]
+
+
+## Partikel mit einer Bildfolge. foot: Anteil der Höhe unter dem Ursprung (0.5 = mittig).
+static func book(key: String, amount: int, life: float, size: Vector2, ramp := [], foot := 0.5, loops := 1.0) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.amount = maxi(1, amount)
+	p.lifetime = life
+	var q := QuadMesh.new()
+	q.size = size
+	q.center_offset = Vector3(0, size.y * (0.5 - foot), 0)
+	q.material = mat(key, -1.0 if randf() < 0.5 and key != "strahl" and key != "blitz" else 1.0, loops)
+	p.mesh = q
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.anim_offset_max = 1.0
+	p.layers = 2  # Brandflecken sollen nicht auf Rauch und Feuer landen
+	p.gravity = Vector3.ZERO
+	p.initial_velocity_max = 0.0
+	if not ramp.is_empty():
+		p.color_ramp = ramp_of(ramp)
+	return p
+
+
+## Rauch- oder Staubwolken, die wachsen und sich langsam drehen.
+static func puffs(amount: int, life: float, size: float, ramp: Array) -> CPUParticles3D:
+	var p := book("rauch", amount, life, Vector2(size, size), ramp)
+	p.angle_max = 360.0
+	p.angular_velocity_min = -14.0
+	p.angular_velocity_max = 14.0
+	p.scale_amount_min = 0.7
+	p.scale_amount_max = 1.3
+	p.scale_amount_curve = grow()
+	return p
+
+
 static func parts(amount: int, life: float, size: float, ramp: Array, add: bool) -> CPUParticles3D:
+	if not add:
+		return puffs(amount, life, size, ramp)
 	var p := CPUParticles3D.new()
 	p.amount = amount
 	p.lifetime = life
@@ -67,17 +147,12 @@ static func parts(amount: int, life: float, size: float, ramp: Array, add: bool)
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.vertex_color_use_as_albedo = true
-	m.albedo_texture = puff() if add else cloud()
-	if add:
-		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	else:
-		p.angle_max = 360.0
-		if RenderingServer.get_current_rendering_method() == "forward_plus":
-			m.proximity_fade_enabled = true
-			m.proximity_fade_distance = 0.8
+	m.albedo_texture = puff()
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	q.material = m
 	p.mesh = q
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.layers = 2
 	p.color_ramp = ramp_of(ramp)
 	return p
 
@@ -110,51 +185,100 @@ static func dust() -> CPUParticles3D:
 	return p
 
 
-## Stehende Flamme, z. B. Fackel oder Feuertonne.
+## Stehende Flamme, z. B. Fackel oder Feuertonne. Die Achse des Knotens gibt die Richtung vor.
 static func flame(size: float, amount: int) -> CPUParticles3D:
-	var f := parts(amount, 0.75, size, [Color(1, 0.75, 0.3, 0.0), Color(1, 0.7, 0.25, 0.85), Color(1, 0.3, 0.06, 0.6), Color(0.35, 0.05, 0, 0)], true)
-	f.direction = Vector3.UP
-	f.spread = 14
-	f.initial_velocity_min = size * 1.6
-	f.initial_velocity_max = size * 3.2
-	f.gravity = Vector3(size * 0.5, size * 1.5, 0)
+	var f := book("feuer", clampi(roundi(amount / 11.0), 2, 4), 1.5, Vector2(size, size) * 3.6, [], 0.06, 0.75)
+	f.local_coords = true
+	f.scale_amount_min = 0.75
+	f.scale_amount_max = 1.15
 	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-	f.emission_sphere_radius = size * 0.22
-	f.preprocess = 1.0
+	f.emission_sphere_radius = size * 0.12
+	f.preprocess = 1.5
 	return f
 
 
-## Strahl des Flammenwerfers, zeigt nach vorn (-Z).
-static func jet_flame() -> CPUParticles3D:
-	var p := parts(56, 0.55, 1.5, [Color(1, 0.95, 0.75, 0.9), Color(1, 0.62, 0.16, 0.85), Color(0.95, 0.25, 0.04, 0.6), Color(0.2, 0.04, 0.01, 0)], true)
-	p.direction = Vector3(0, 0.05, -1)
-	p.spread = 9
-	p.gravity = Vector3(0, 3.0, 0)
-	p.initial_velocity_min = 19.0
-	p.initial_velocity_max = 27.0
-	p.scale_amount_curve = grow()
-	p.scale_amount_min = 0.7
-	p.scale_amount_max = 1.5
-	p.emitting = false
-	return p
+## Strahl des Flammenwerfers, zeigt nach vorn (-Z): Kernstrahl, rollende Feuerballen, Ruß am Ende.
+static func jet_flame() -> Node3D:
+	var n := Node3D.new()
+	var core := book("strahl", 3, 0.7, Vector2(6.0, 13.0), [], 0.0, 0.65)
+	core.local_coords = true
+	core.scale_amount_min = 0.85
+	core.scale_amount_max = 1.1
+	core.rotation.x = -PI * 0.5
+	n.add_child(core)
+	var p := book("glut", 26, 0.52, Vector2(2.6, 2.6), [Color(1, 1, 1, 0.0), Color(1, 0.95, 0.9, 0.55), Color(1, 0.72, 0.6, 0.7), Color(0.7, 0.3, 0.2, 0.35), Color(0.3, 0.1, 0.05, 0)])
+	_stream(p, 19.0, 27.0, 7.0)
+	n.add_child(p)
+	var s := puffs(14, 1.1, 3.4, [Color(0.05, 0.045, 0.04, 0.0), Color(0.05, 0.045, 0.04, 0.0), Color(0.07, 0.06, 0.055, 0.42), Color(0.16, 0.15, 0.14, 0)])
+	_stream(s, 15.0, 21.0, 8.0)
+	s.damping_min = 8.0
+	s.damping_max = 12.0
+	n.add_child(s)
+	emit(n, false)
+	return n
 
 
+static func _stream(p: CPUParticles3D, slow: float, fast: float, spread: float) -> void:
+	p.direction = Vector3(0, 0.03, -1)
+	p.spread = spread
+	p.gravity = Vector3(0, 4.0, 0)
+	p.initial_velocity_min = slow
+	p.initial_velocity_max = fast
+	p.angle_max = 360.0
+	p.angular_velocity_min = -90.0
+	p.angular_velocity_max = 90.0
+	p.scale_amount_curve = jet_grow()
+	p.scale_amount_min = 0.75
+	p.scale_amount_max = 1.35
+
+
+static func jet_grow() -> Curve:
+	if _jet_grow == null:
+		_jet_grow = Curve.new()
+		_jet_grow.add_point(Vector2(0, 0.12))
+		_jet_grow.add_point(Vector2(1, 1.0))
+	return _jet_grow
+
+
+static func emit(n: Node3D, on: bool) -> void:
+	for c in n.get_children():
+		if c is CPUParticles3D:
+			c.emitting = on
+
+
+## Brennendes Auto: Flammen aus dem Blech, dunkler Rauch, Glutfunken.
 static func fire() -> Node3D:
 	var n := Node3D.new()
-	var f := flame(1.25, 20)
+	var f := flame(1.15, 28)
+	f.name = "flamme"
 	f.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
-	f.emission_box_extents = Vector3(0.6, 0.1, 0.8)
+	f.emission_box_extents = Vector3(0.55, 0.05, 0.75)
 	n.add_child(f)
-	var s := parts(20, 2.0, 2.6, [Color(0.05, 0.045, 0.04, 0.0), Color(0.06, 0.055, 0.05, 0.72), Color(0.14, 0.13, 0.12, 0.4), Color(0.2, 0.19, 0.18, 0)], false)
+	var s := puffs(22, 2.3, 3.3, [Color(0.05, 0.045, 0.04, 0.0), Color(0.06, 0.054, 0.05, 0.8), Color(0.10, 0.093, 0.088, 0.55), Color(0.2, 0.19, 0.18, 0)])
 	s.direction = Vector3.UP
-	s.spread = 12
+	s.spread = 11
 	s.initial_velocity_min = 3.0
 	s.initial_velocity_max = 5.0
-	s.gravity = Vector3(0.6, 1.5, 0)
-	s.scale_amount_curve = grow()
-	s.position.y = 0.8
+	s.gravity = Vector3(0.8, 1.5, 0)
+	s.position.y = 1.2
 	n.add_child(s)
+	n.add_child(embers(12, 1.4, 4.0, false))
 	return n
+
+
+## Glut, die langsam aufsteigt und verglimmt.
+static func embers(count: int, life: float, speed: float, once := true) -> CPUParticles3D:
+	var p := parts(count, life, 0.13, [Color(1, 0.8, 0.4, 1), Color(1, 0.42, 0.1, 1), Color(0.8, 0.12, 0.02, 0.7), Color(0.3, 0.02, 0, 0)], true)
+	p.direction = Vector3.UP
+	p.spread = 60
+	p.initial_velocity_min = speed * 0.3
+	p.initial_velocity_max = speed
+	p.damping_min = speed * 0.4
+	p.damping_max = speed * 0.6
+	p.gravity = Vector3(0.7, 1.6, 0.3)
+	p.scale_amount_min = 0.4
+	p.scale_amount_max = 1.4
+	return _burst(p) if once else p
 
 
 static func shield_mat() -> ShaderMaterial:
@@ -178,8 +302,9 @@ void fragment(){
 
 
 static func _once(parent: Node, n: Node3D, pos: Vector3, life: float) -> void:
+	# Erst die Lage, dann einhängen: einmalige Partikel entstehen sofort
+	n.position = pos
 	parent.add_child(n)
-	n.global_position = pos
 	expire(n, life)
 
 
@@ -225,51 +350,95 @@ static func streaks(count: int, life: float, speed: float, col: Color) -> CPUPar
 	return _burst(p)
 
 
-static func boom(parent: Node, pos: Vector3, size: float) -> void:
+## Explosion. dirt: Einschlag im Sand mit Fontäne, sonst Feuerball.
+static func boom(parent: Node, pos: Vector3, size: float, dirt := false) -> void:
 	var n := Node3D.new()
-	var flash := _burst(parts(1, 0.12, size * 2.6, [Color(1, 0.96, 0.85, 1), Color(1, 0.7, 0.3, 0)], true))
-	n.add_child(flash)
-	var f := _burst(parts(int(12 + size * 3), 0.6, size * 0.62, [Color(1, 0.95, 0.7, 1), Color(1, 0.52, 0.12, 0.95), Color(0.75, 0.16, 0.03, 0.6), Color(0.15, 0.03, 0.01, 0)], true))
-	f.spread = 180
-	f.initial_velocity_min = size * 0.6
-	f.initial_velocity_max = size * 2.3
-	f.damping_min = size * 2.0
-	f.damping_max = size * 3.0
-	f.gravity = Vector3(0, 4, 0)
-	f.scale_amount_curve = grow()
-	n.add_child(f)
-	var s := _burst(parts(int(9 + size * 2.4), 2.1, size * 0.85, [Color(0.16, 0.09, 0.05, 0.0), Color(0.07, 0.06, 0.055, 0.85), Color(0.16, 0.14, 0.13, 0.5), Color(0.3, 0.27, 0.25, 0)], false), 0.92)
-	s.spread = 180
-	s.initial_velocity_min = size * 0.2
-	s.initial_velocity_max = size * 1.1
-	s.damping_min = size * 0.5
-	s.damping_max = size
-	s.gravity = Vector3(0, 3.2, 0)
-	s.scale_amount_curve = grow()
+	var big := size >= 7.0
+	# Zündblitz
+	n.add_child(_burst(book("stern", 1, 0.09, Vector2.ONE * size * 2.4)))
+	n.add_child(_burst(parts(1, 0.14, size * 3.2, [Color(1, 0.8, 0.5, 0.8), Color(1, 0.5, 0.15, 0)], true)))
+	# Feuerball aus der Simulation, beim Totalschaden zünden weitere nach
+	if dirt:
+		n.add_child(_burst(book("krater", 1, 1.0 + size * 0.09, Vector2.ONE * size * 2.9, [Color(1.3, 0.98, 0.7), Color(1.3, 0.98, 0.7)], 0.06)))
+	for i in (4 if big else 1):
+		var s := size * (2.3 if i == 0 else randf_range(1.0, 1.5)) * (0.55 if dirt else 1.0)
+		var b := _burst(book("knall%d" % (randi() % 2), 1, (0.85 + size * 0.075) * (1.0 if i == 0 else 0.8), Vector2.ONE * s, [Color(1.06, 0.97, 0.9), Color(1.06, 0.97, 0.9)], 0.16))
+		b.rotation.y = randf() * TAU
+		if i > 0:
+			b.position = Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.42), randf_range(-0.4, 0.4)) * size
+			b.emitting = false
+			later(b, 0.07 + i * 0.09, func() -> void: b.emitting = true)
+		n.add_child(b)
+	# Rauch, der stehen bleibt und abzieht
+	var s := _burst(puffs(int(4 + size * 0.9), 1.9 + size * 0.16, size * 0.95, [Color(0.05, 0.045, 0.04, 0.0), Color(0.07, 0.06, 0.055, 0.0), Color(0.09, 0.08, 0.075, 0.62), Color(0.2, 0.18, 0.165, 0.3), Color(0.3, 0.27, 0.25, 0)] if not dirt else [Color(0.4, 0.28, 0.18, 0.0), Color(0.4, 0.28, 0.18, 0.5), Color(0.45, 0.33, 0.22, 0.25), Color(0.5, 0.37, 0.25, 0)]), 0.9)
+	s.direction = Vector3.UP
+	s.spread = 75
+	s.initial_velocity_min = size * 0.25
+	s.initial_velocity_max = size * 0.75
+	s.damping_min = size * 0.25
+	s.damping_max = size * 0.45
+	s.gravity = Vector3(0.9, 2.0, 0)
+	s.position.y = size * 0.25
 	n.add_child(s)
 	# Staubring am Boden
-	var d := _burst(parts(int(10 + size * 1.6), 1.1, size * 0.55, [Color(0.7, 0.5, 0.32, 0.55), Color(0.66, 0.48, 0.32, 0.25), Color(0.6, 0.45, 0.32, 0)], false))
+	var d := _burst(puffs(int(9 + size * 1.5), 1.0 + size * 0.05, size * 0.62, [Color(0.58, 0.41, 0.26, 0.6), Color(0.56, 0.41, 0.27, 0.32), Color(0.52, 0.39, 0.28, 0)]))
 	d.direction = Vector3(1, 0.05, 0)
 	d.spread = 180
 	d.flatness = 0.94
-	d.initial_velocity_min = size * 1.4
-	d.initial_velocity_max = size * 2.4
-	d.damping_min = size * 1.6
-	d.damping_max = size * 2.2
-	d.gravity = Vector3.ZERO
-	d.scale_amount_curve = grow()
+	d.initial_velocity_min = size * 1.6
+	d.initial_velocity_max = size * 2.5
+	d.damping_min = size * 1.7
+	d.damping_max = size * 2.3
 	n.add_child(d)
 	n.add_child(streaks(int(6 + size * 2.5), 0.8, size * 3.6, Color(1, 0.6, 0.2, 0.9)))
+	n.add_child(embers(int(4 + size * 2.5), 1.8, size * 1.4))
 	var l := OmniLight3D.new()
 	l.light_color = Color("ff9a48")
 	l.omni_range = size * 4.5
-	l.light_energy = 7.0
+	l.light_energy = 8.0
+	l.position.y = size * 0.3
 	n.add_child(l)
-	_once(parent, n, pos, 2.6)
-	l.create_tween().tween_property(l, "light_energy", 0.0, 0.4)
-	debris(parent, pos, int(clampf(size * 1.5, 4, 16)), Color("3a3029"), size * 2.2)
+	_once(parent, n, pos, 3.6 + size * 0.1)
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 2.6, 0.15)
+	tw.tween_property(l, "light_energy", 0.0, 0.5)
+	tw.tween_callback(l.queue_free)
+	debris(parent, pos, int(clampf(size * (4.0 if dirt else 1.5), 4, 26)), Color("5a4530") if dirt else Color("3a3029"), size * (3.0 if dirt else 2.2), dirt)
 	if size >= 3.0:
+		wave(parent, pos + Vector3.UP * 0.35, size * 2.3, Color(1.0, 0.86, 0.66, 0.5), 0.32)
 		_scorch(parent, pos, size)
+
+
+static func later(n: Node, wait: float, f: Callable) -> void:
+	n.ready.connect(func() -> void:
+		var tw := n.create_tween()
+		tw.tween_interval(wait)
+		tw.tween_callback(f))
+
+
+static func disc() -> QuadMesh:
+	if _disc == null:
+		_disc = QuadMesh.new()
+		_disc.size = Vector2(2, 2)
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/druck.gdshader")
+		_disc.material = m
+	return _disc
+
+
+## Druckwelle: Ring, der sich schnell ausdehnt. axis ist die Richtung, um die er liegt.
+static func wave(parent: Node, pos: Vector3, radius: float, col: Color, life := 0.4, axis := Vector3.UP, travel := Vector3.ZERO) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = disc()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_once(parent, mi, pos, life + 0.05)
+	mi.global_basis = Basis.looking_at(axis, Vector3.RIGHT if absf(axis.y) > 0.9 else Vector3.UP)
+	mi.scale = Vector3.ONE * radius * 0.12
+	var tw := mi.create_tween().set_parallel()
+	tw.tween_property(mi, "scale", Vector3.ONE * radius, life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	if travel != Vector3.ZERO:
+		tw.tween_property(mi, "global_position", pos + travel, life)
+	tw.tween_method(func(a: float) -> void: mi.set_instance_shader_parameter("tint", Color(col.r, col.g, col.b, col.a * a)), 1.0, 0.0, life)
 
 
 ## Brandfleck am Boden, höchstens 14 gleichzeitig.
@@ -288,14 +457,14 @@ static func _scorch(parent: Node, pos: Vector3, size: float) -> void:
 	scorch.append(d)
 
 
-static func debris(parent: Node, pos: Vector3, count: int, col: Color, speed: float) -> void:
+static func debris(parent: Node, pos: Vector3, count: int, col: Color, speed: float, stone := false) -> void:
 	var p := CPUParticles3D.new()
 	var b := BoxMesh.new()
-	b.size = Vector3(0.3, 0.06, 0.42)
+	b.size = Vector3(0.24, 0.2, 0.27) if stone else Vector3(0.3, 0.06, 0.42)
 	var m := StandardMaterial3D.new()
 	m.albedo_color = col
-	m.metallic = 0.4
-	m.roughness = 0.6
+	m.metallic = 0.0 if stone else 0.4
+	m.roughness = 0.95 if stone else 0.6
 	b.material = m
 	p.mesh = b
 	p.amount = maxi(1, count)
@@ -318,14 +487,109 @@ static func sparks(parent: Node, pos: Vector3, col := Color("ffd27a"), count := 
 	_once(parent, streaks(count, 0.32, 9.0, col), pos, 0.5)
 
 
+## Mündungsfeuer mit Stichflamme und Stern; große Rohre bekommen Rauchring und Pulverdampf.
 static func muzzle(parent: Node, pos: Vector3, dir: Vector3, size := 0.7) -> void:
-	var p := _burst(parts(3, 0.06, size * 0.62, [Color(1, 0.72, 0.32, 0.9), Color(1, 0.42, 0.1, 0)], true))
-	p.direction = dir
-	p.spread = 6
-	p.initial_velocity_min = 3.0
-	p.initial_velocity_max = 12.0
-	p.gravity = Vector3.ZERO
-	_once(parent, p, pos, 0.15)
+	var n := Node3D.new()
+	var b := book("blitz", 1, 0.05 + size * 0.012, Vector2(size * 1.15, size * 1.9), [], 0.02)
+	b.local_coords = true
+	n.add_child(_burst(b))
+	var st := book("stern", 1, 0.05, Vector2.ONE * size * 1.05)
+	st.angle_max = 360.0
+	n.add_child(_burst(st))
+	if size >= 1.4:
+		var s := _burst(puffs(int(4 + size), 0.8, size * 0.7, [Color(0.55, 0.47, 0.4, 0.5), Color(0.5, 0.44, 0.38, 0.3), Color(0.5, 0.45, 0.4, 0)]))
+		s.direction = Vector3.UP
+		s.spread = 24
+		s.initial_velocity_min = size * 0.8
+		s.initial_velocity_max = size * 4.0
+		s.damping_min = size * 2.5
+		s.damping_max = size * 4.0
+		n.add_child(s)
+		var l := OmniLight3D.new()
+		l.light_color = Color("ffb060")
+		l.omni_range = size * 4.0
+		l.light_energy = 4.0
+		n.add_child(l)
+		l.ready.connect(func() -> void: l.create_tween().tween_property(l, "light_energy", 0.0, 0.1))
+		wave(parent, pos + dir * size * 0.4, size * 0.9, Color(0.9, 0.72, 0.5, 0.5), 0.28, dir, dir * size * 1.6)
+	n.basis = Basis(Quaternion(Vector3.UP, dir)) if dir.y > -0.999 else Basis(Vector3.RIGHT, PI)
+	_once(parent, n, pos, 1.0 if size >= 1.4 else 0.15)
+
+
+static func brass() -> CylinderMesh:
+	if _brass == null:
+		_brass = CylinderMesh.new()
+		_brass.top_radius = 0.022
+		_brass.bottom_radius = 0.026
+		_brass.height = 0.15
+		_brass.radial_segments = 6
+		_brass.rings = 0
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("d9a441")
+		m.metallic = 0.9
+		m.roughness = 0.3
+		_brass.material = m
+	return _brass
+
+
+## Ausgeworfene Patronenhülse.
+static func casing(parent: Node, pos: Vector3, right: Vector3, vel: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.mesh = brass()
+	p.amount = 1
+	p.lifetime = 0.7
+	var v := vel + right * randf_range(2.5, 4.5) + Vector3.UP * randf_range(2.0, 3.5)
+	p.direction = v.normalized()
+	p.spread = 4
+	p.initial_velocity_min = v.length()
+	p.initial_velocity_max = v.length()
+	p.gravity = Vector3(0, -16, 0)
+	p.angle_max = 360.0
+	p.angular_velocity_min = 500.0
+	p.angular_velocity_max = 1100.0
+	p.particle_flag_rotate_y = true
+	_once(parent, _burst(p), pos, 0.75)
+
+
+## Lacksplitter und Glas, die ein Treffer vom Auto reißt.
+static func chips(parent: Node, pos: Vector3, vel: Vector3, col: Color, count: int, glass := false) -> void:
+	var p := CPUParticles3D.new()
+	var b := BoxMesh.new()
+	b.size = Vector3(0.09, 0.012, 0.11) if glass else Vector3(0.17, 0.02, 0.24)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.7, 0.8, 0.82) if glass else col
+	m.metallic = 0.2 if glass else 0.6
+	m.roughness = 0.08 if glass else 0.45
+	b.material = m
+	p.mesh = b
+	p.amount = maxi(1, count)
+	p.lifetime = 1.1
+	p.direction = (vel * 0.5 + Vector3.UP * 4.0).normalized()
+	p.spread = 55
+	p.initial_velocity_min = vel.length() * 0.4 + 2.0
+	p.initial_velocity_max = vel.length() * 0.6 + 6.5
+	p.gravity = Vector3(0, -17, 0)
+	p.angle_max = 360
+	p.angular_velocity_min = -900
+	p.angular_velocity_max = 900
+	p.particle_flag_rotate_y = true
+	p.scale_amount_min = 0.35
+	p.scale_amount_max = 1.5
+	_once(parent, _burst(p), pos, 1.2)
+
+
+## Rauch- und Feuerschweif für weggeschleuderte Teile.
+static func burning_tail(size: float) -> Node3D:
+	var n := Node3D.new()
+	var f := book("glut", 16, 0.4, Vector2.ONE * size, [Color(1, 1, 1, 0.9), Color(1, 0.7, 0.5, 0.75), Color(0.6, 0.2, 0.1, 0)])
+	f.angle_max = 360.0
+	f.gravity = Vector3(0, 3, 0)
+	n.add_child(f)
+	var s := puffs(26, 1.5, size * 1.5, [Color(0.06, 0.05, 0.045, 0.0), Color(0.06, 0.055, 0.05, 0.7), Color(0.12, 0.11, 0.1, 0.4), Color(0.2, 0.19, 0.18, 0)])
+	s.gravity = Vector3(0.5, 1.2, 0)
+	s.initial_velocity_max = 0.6
+	n.add_child(s)
+	return n
 
 
 static func line(parent: Node, a: Vector3, b: Vector3, col: Color, width: float, life: float) -> void:
@@ -350,39 +614,29 @@ static func line(parent: Node, a: Vector3, b: Vector3, col: Color, width: float,
 		mi.create_tween().tween_property(m, "albedo_color:a", 0.0, life)
 
 
-## Zuckender Blitz zwischen zwei Punkten.
+## Zuckender Blitz zwischen zwei Punkten, mit weichem Schein, hellem Kern und Ästen.
 static func bolt(parent: Node, a: Vector3, b: Vector3, col: Color, width := 0.09, life := 0.16) -> void:
 	var n := clampi(int(a.distance_to(b) / 1.6), 3, 16)
+	var step := a.distance_to(b) / n
 	for strand in 2:
 		var last := a
 		for i in range(1, n + 1):
 			var p := a.lerp(b, float(i) / n)
 			if i < n:
-				p += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.55
-			line(parent, last, p, col if strand == 0 else Color(1, 1, 1, 0.8), width * (1.0 if strand == 0 else 0.4), life)
+				p += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * step * 0.34
+			if strand == 0:
+				line(parent, last, p, Color(col.r, col.g, col.b, col.a * 0.22), width * 4.5, life)
+				line(parent, last, p, Color(0.9, 0.95, 1.0, 0.95), width * 0.55, life)
+				if i < n and randf() < 0.45:
+					var tip := p + (b - a).normalized() * step * 0.8 + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * step * 0.8
+					line(parent, p, tip, col, width * 0.4, life * 0.8)
+			else:
+				line(parent, last, p, col, width * 0.6, life * 0.8)
 			last = p
 
 
 static func ring(parent: Node, pos: Vector3, radius: float, col: Color, life := 0.6) -> void:
-	var mi := MeshInstance3D.new()
-	var t := TorusMesh.new()
-	t.inner_radius = 0.9
-	t.outer_radius = 1.0
-	t.rings = 40
-	t.ring_segments = 6
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	m.albedo_color = col
-	t.material = m
-	mi.mesh = t
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_once(parent, mi, pos, life + 0.05)
-	mi.scale = Vector3.ONE * 0.5
-	var tw := mi.create_tween().set_parallel()
-	tw.tween_property(mi, "scale", Vector3(radius, radius * 0.5, radius), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
-	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	wave(parent, pos, radius, col, life)
 
 
 ## Einschlagwarnung: fester Außenring, der innere zieht sich bis zum Einschlag zusammen.

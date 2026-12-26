@@ -95,7 +95,8 @@ var look_burnt := -1.0
 var lost_wheel := -1
 var fire_fx: Node3D
 var shield_fx: MeshInstance3D
-var flame_fx: CPUParticles3D
+var flame_fx: Node3D
+var flame_on := false
 var spike_fx: MeshInstance3D
 var drone_fx: Node3D
 var dust: CPUParticles3D
@@ -449,15 +450,21 @@ func _show_damage() -> void:
 	if burnt == look_burnt and (zones - look_zones).length() < 0.015:
 		return
 	var first := look_burnt < 0.0
+	if not first and burnt == 0.0:
+		_shed(zones - look_zones, look_zones)
 	look_zones = zones
 	look_burnt = burnt
 	var z := zones if burnt == 0.0 else Vector4.ONE
 	for p in parts:
 		var hit: float = z[p.zone]
 		var at: float = DROP_AT[p.level - 1]
+		p.slack = clampf((hit - at + 0.17) / 0.17, 0.0, 1.0) if p.on else 0.0
+		if p.slack == 0.0:
+			p.node.transform = Transform3D.IDENTITY
 		if p.on and hit > at:
 			p.on = false
 			p.node.visible = false
+			p.slack = 0.0
 			if not first:
 				game.throw_part(self, p.node, p.zone, burnt)
 		elif not p.on and hit < at - 0.08 and burnt == 0.0:
@@ -473,6 +480,51 @@ func _show_damage() -> void:
 	elif burnt == 0.0 and lost_wheel >= 0:
 		wheels[lost_wheel].visible = true
 		lost_wheel = -1
+
+
+## Neuer Schaden reißt Lacksplitter ab, bei schweren Treffern platzen die Scheiben.
+func _shed(more: Vector4, before: Vector4) -> void:
+	var s: Vector3 = Data.VEHICLES[kind].size * 0.5
+	var vel := linear_velocity if sim else net_vel
+	for i in 4:
+		if more[i] < 0.02:
+			continue
+		var at := to_global([Vector3(0, 0, -s.z), Vector3(0, 0, s.z), Vector3(-s.x, 0, 0), Vector3(s.x, 0, 0)][i] + Vector3(randf_range(-0.4, 0.4), randf_range(-0.2, 0.3), randf_range(-0.6, 0.6)))
+		Fx.chips(game.fx, at, vel, Color(Models.PAINT[kind].lack), clampi(int(more[i] * 60.0), 2, 12))
+		for limit: float in [0.32, 0.62]:
+			if before[i] < limit and zones[i] >= limit:
+				Fx.chips(game.fx, at + global_basis.y * s.y * 0.8, vel, Color.WHITE, 18, true)
+				Sfx.at("kling", at, 0.0)
+
+
+## Lockere Teile klappern an ihrer letzten Schraube, bevor sie abreißen: Türen schwingen, die Haube schlägt hoch,
+## Stoßstangen hängen einseitig herab und schleifen Funken.
+func _rattle(vf: float) -> void:
+	var t := Time.get_ticks_msec() * 0.001
+	var pace := clampf(absf(vf) / 25.0, 0.0, 1.0)
+	for i in parts.size():
+		var p := parts[i]
+		if p.slack <= 0.0 or not p.on:
+			continue
+		var box: AABB = p.node.mesh.get_aabb()
+		var c := box.get_center()
+		var shake := (sin(t * 23.0 + i) * 0.6 + sin(t * 37.0 + i * 2.0) * 0.4) * (0.02 + 0.07 * pace)
+		var hinge := c
+		var turn := Basis.IDENTITY
+		if p.zone >= 2:
+			var out := -1.0 if p.zone == 2 else 1.0
+			hinge.z = box.position.z
+			turn = Basis(Vector3.UP, out * p.slack * (0.16 + 0.3 * pace * absf(sin(t * 3.1 + i)) + absf(shake)))
+		elif p.zone == 0 and p.level == 2:
+			hinge.z = box.end.z
+			turn = Basis(Vector3.RIGHT, -p.slack * (0.06 + 0.24 * pace + absf(shake)))
+		else:
+			var end := -1.0 if i % 2 == 0 else 1.0
+			hinge.x = c.x + end * box.size.x * 0.5
+			turn = Basis(Vector3.BACK, end * p.slack * (minf(0.3, 0.32 / maxf(box.size.x, 0.4)) + absf(shake)))
+			if pace > 0.4 and randf() < 0.05 * p.slack and grounded > 0:
+				Fx.sparks(game.fx, p.node.to_global(Vector3(c.x - end * box.size.x * 0.5, box.position.y, c.z)), Color("ffc27a"), 3)
+		p.node.transform = Transform3D(turn, hinge - turn * hinge)
 
 
 ## Lage für die Anzeige, zwischen zwei Rechenschritten gemittelt.
@@ -492,15 +544,23 @@ func _process(dt: float) -> void:
 	var wobble := 0.12 if flat_t > 0.0 else 0.0
 	for i in wheels.size():
 		wheels[i].rotation = Vector3(spin, steer_vis if i < steer_count else 0.0, sin(spin * 2.0 + i) * wobble)
+	_rattle(vf)
+	# Flammen wehen gegen die Fahrtrichtung
+	if fire_fx.visible:
+		var v := linear_velocity if sim else net_vel
+		fire_fx.get_node("flamme").global_basis = Basis(Quaternion(Vector3.UP, (Vector3.UP * 9.0 - v * 0.75).normalized()))
 	var fog := fog_t > 0.0
 	visual.visible = not fog or game.is_friend(self) or int(Time.get_ticks_msec() / 90.0) % 6 == 0
 	shield_fx.visible = shield_t > 0.0
 	fire_fx.visible = burn_t > 0.0 or state == WRECK or armor < armor_max * 0.18
 	jet.emitting = turbo_on
-	flame_fx.emitting = flame_t > 0.0 or beam_t > 0.0
+	var spit := flame_t > 0.0 or beam_t > 0.0
+	if spit != flame_on:
+		flame_on = spit
+		Fx.emit(flame_fx, spit)
 	flame_fx.scale = Vector3.ONE * (1.7 if beam_t > 0.0 else 1.0)
 	smoke.emitting = (state == ALIVE and (armor < armor_max * 0.4 or engine_hurt() > 0.6)) and not fog
-	_loop(flames, "flamme", flame_fx.emitting, -2.0)
+	_loop(flames, "flamme", flame_on, -2.0)
 	_extras(dt)
 	# Karosserie neigt sich in Kurven und beim Beschleunigen
 	var push := clampf((vf - last_vf) / maxf(dt, 0.001), -40.0, 40.0)

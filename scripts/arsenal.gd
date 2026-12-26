@@ -605,8 +605,10 @@ func e_stick(id: int, vid: int, off: Vector3) -> void:
 
 
 func e_boom(id: int, pos: Vector3, size: float) -> void:
+	# Mörser und Minen werfen Sand auf, alles andere ist reines Feuer
+	var dirt: bool = shots.has(id) and shots[id].w in [Data.MOERSER, Data.MINE]
 	_drop(id)
-	game.boom(pos, size)
+	game.boom(pos, size, dirt)
 
 
 func e_thud(id: int, pos: Vector3) -> void:
@@ -629,9 +631,8 @@ func e_cone(vid: int, alt: bool) -> void:
 	for i in 12:
 		var d := v.forward().rotated(Vector3.UP, randf_range(-0.24, 0.24)).rotated(v.global_basis.x, randf_range(-0.08, 0.08))
 		Fx.line(game.fx, m, m + d * randf_range(12, 21), Color(1.0, 0.82, 0.45, 0.8), 0.07, 0.09)
-	Fx.muzzle(game.fx, m, v.forward(), 2.6 if alt else 2.0)
-	if alt:
-		Fx.ring(game.fx, m, 6.0, Color(1.0, 0.8, 0.5, 0.7), 0.35)
+	Fx.muzzle(game.fx, m, v.forward(), 3.4 if alt else 2.6)
+	Fx.casing(game.fx, v.global_position + Vector3.UP * 0.8, v.global_basis.x, v.linear_velocity)
 	Sfx.at("schrot", m, 3.0, 0.85 if alt else 1.0)
 
 
@@ -704,7 +705,7 @@ func e_strike(pos: Vector3, r: float, w: int) -> void:
 		Fx.bolt(game.fx, pos + Vector3(randf_range(-9, 9), 55, randf_range(-9, 9)), pos, Color(0.75, 0.85, 1.0, 1.0), 0.5, 0.3)
 		game.flash = 1.0
 		Sfx.at("donner", pos, 8.0)
-	game.boom(pos, r)
+	game.boom(pos, r, w == AIR)
 
 
 func e_turret(id: int, by: int, team: int, pos: Vector3) -> void:
@@ -769,7 +770,8 @@ func e_special(vid: int) -> void:
 	match v.kind:
 		3:
 			for i in 5:
-				Fx.ring(game.fx, p + v.forward() * (3.0 + i * 4.0), 2.5 + i * 1.8, Color(1.0, 0.85, 0.6, 0.85), 0.45)
+				var from := p + v.forward() * (2.0 + i * 1.4)
+				Fx.wave(game.fx, from, 2.6 + i * 1.5, Color(1.0, 0.9, 0.72, 0.8), 0.34 + i * 0.07, v.forward(), v.forward() * (5.0 + i * 4.0))
 			Fx.muzzle(game.fx, v.muzzle(0.0), v.forward(), 4.0)
 			Sfx.at("welle", p, 5.0)
 		4:
@@ -809,6 +811,8 @@ func _shot_node(w: int, kind: int) -> Node3D:
 	var col: Color = Data.WEAPONS[w].color
 	if w in [Data.ROHR, Data.SPUER, Data.HAGEL] or w == Data.SPEZIAL and kind == 0:
 		var smoke := Fx.parts(24, 0.8, 0.9, [Color(0.5, 0.45, 0.4, 0.0), Color(0.42, 0.38, 0.35, 0.5), Color(0.5, 0.46, 0.43, 0)], false)
+		smoke.amount = 30
+		smoke.lifetime = 1.3
 		smoke.direction = Vector3(0, 0, 1)
 		smoke.spread = 8
 		smoke.gravity = Vector3(0, 0.8, 0)
@@ -816,17 +820,15 @@ func _shot_node(w: int, kind: int) -> Node3D:
 		smoke.scale_amount_curve = Fx.grow()
 		smoke.position.z = 0.8
 		n.add_child(smoke)
-		var jet := Fx.parts(10, 0.12, 0.75, [Color(1, 0.95, 0.75, 1), Color(1, 0.55, 0.15, 0.8), Color(1, 0.2, 0.03, 0)], true)
-		jet.direction = Vector3(0, 0, 1)
-		jet.spread = 5
-		jet.gravity = Vector3.ZERO
-		jet.initial_velocity_min = 5.0
-		jet.initial_velocity_max = 9.0
+		var jet := Fx.book("blitz", 2, 0.09, Vector2(0.75, 1.9), [Color(1, 1, 1, 0.9), Color(1, 0.8, 0.6, 0.6)], 0.02)
 		jet.local_coords = true
-		jet.position.z = 0.6
+		jet.scale_amount_min = 0.7
+		jet.scale_amount_max = 1.1
+		jet.rotation.x = PI * 0.5
+		jet.position.z = 0.5
 		n.add_child(jet)
 	elif w == Data.FLAMME:
-		n.add_child(Fx.flame(0.8, 14))
+		n.add_child(Fx.burning_tail(1.1))
 	elif w == Data.SAEGE:
 		var sp := Fx.streaks(14, 0.3, 7.0, Color(1, 0.65, 0.25, 0.9))
 		sp.one_shot = false
@@ -863,10 +865,13 @@ func _shot_mesh(w: int, kind: int) -> Mesh:
 			for x in [-0.3, 0.0, 0.3]:
 				k.cyl(0.37, 0.37, 0.06, MeshKit.at(Vector3(x, 0, 0), Vector3(0, 0, 90)), steel, 14)
 		Data.MINE:
-			k.cyl(0.62, 0.5, 0.2, MeshKit.at(Vector3(0, 0.05, 0)), Color("55573a"), 16)
-			k.cyl(0.3, 0.26, 0.1, MeshKit.at(Vector3(0, 0.19, 0)), steel, 12)
-			for i in 6:
-				k.cyl(0.05, 0.05, 0.08, MeshKit.at(Vector3(cos(TAU * i / 6.0), 0.42, sin(TAU * i / 6.0)) * Vector3(0.44, 0.4, 0.44)), Color("2a2c2c"), 6)
+			k.cyl(0.56, 0.6, 0.12, MeshKit.at(Vector3(0, 0.02, 0)), Color("3a3832"), 18)
+			k.ball(Vector3(0.5, 0.34, 0.5), MeshKit.at(Vector3(0, 0.12, 0)), Color("4a3a30"), 7, 14)
+			for i in 14:
+				var up := 0.12 if i < 9 else 0.62
+				var a := TAU * i / 9.0 if i < 9 else TAU * i / 5.0 + 0.3
+				var d := Vector3(cos(a) * sqrt(1.0 - up * up), up, sin(a) * sqrt(1.0 - up * up))
+				k.cyl(0.07, 0.0, 0.34, Transform3D(Basis(Quaternion(Vector3.UP, d)), Vector3(0, 0.12, 0) + d * Vector3(0.6, 0.44, 0.6)), steel, 6)
 		Data.KRAEHE:
 			for i in 13:
 				var a := i * 2.4
