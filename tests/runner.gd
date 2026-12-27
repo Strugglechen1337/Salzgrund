@@ -30,13 +30,17 @@ func _ready() -> void:
 	Voice.muted = false
 	if kind in ["host", "join"]:
 		_dress()
-	Net.settings = {"mode": mode, "bots": 5, "diff": 1, "arena": int(_arg("arena", "0"))}
+	Net.settings = {"mode": mode, "bots": 5, "diff": 1, "arena": int(_arg("arena", "0")), "back": int(_arg("back", "0"))}
 	seed(int(_arg("seed", "11")))
 	match kind:
 		"bots":
 			Net.start_match.call_deferred()
 		"shots":
 			_shots()
+		"pad":
+			_pad.call_deferred()
+		"fahrt":
+			_track.call_deferred()
 		"stimme":
 			_codec.call_deferred()
 		"seiten":
@@ -52,7 +56,7 @@ func _ready() -> void:
 				if Net.players.size() >= 2 and not Net.in_match:
 					for p in Net.players.values():
 						if p.ready:
-							Net.settings = {"mode": mode, "bots": 2, "diff": 1, "arena": int(_arg("arena", "0"))}
+							Net.settings = {"mode": mode, "bots": 2, "diff": 1, "arena": int(_arg("arena", "0")), "back": int(_arg("back", "0"))}
 							print("Lobby: ", Net.players)
 							Net.chat("Alle da, ich starte.")
 							Net.start_match.call_deferred()
@@ -110,6 +114,9 @@ func _lens() -> void:
 var spots := {}
 var longest := 0.0
 var spells := 0
+var doing := {}
+var pace := {}
+var stops := {}
 func _spot(v: Vehicle) -> void:
 	var now: float = main.game.time
 	var p := Vector2(v.global_position.x, v.global_position.z)
@@ -119,7 +126,27 @@ func _spot(v: Vehicle) -> void:
 		spots[v.vid] = [p, now]
 	var since: float = now - spots[v.vid][1]
 	longest = maxf(longest, since)
-	if v.contact_monitor and since > 8.0 and fmod(since, 2.0) < 0.017:
+	if _arg("spur", "") != "" and Engine.get_physics_frames() % 24 == 0 and v.state == Vehicle.ALIVE:
+		var a: Dictionary = v.ai
+		print("SPUR %s %.1f %s v %.1f gas %.1f lenk %.1f will %s flucht %.1f zurück %.1f fest %.1f nah %.0f ziel %s über %s stun %.1f netz %.1f rad %d an %s" % [v.pname, now, Vector2(v.global_position.x, v.global_position.z).round(), v.speed_fwd(), v.throttle, v.steer, a.get("want"), a.get("flee", 0), a.get("back", 0), a.get("stuck", 0), a.get("near", 0), Vector2(a.goal.x, a.goal.z).round() if a.has("goal") else 0, Vector2(a.aim.x, a.aim.z).round() if a.has("aim") else 0, v.stun_t, v.snare_t, v.bare, v.get_colliding_bodies().map(func(b: Node) -> String: return str(b.get_path()).right(40) + str(b.get_meta_list()))])
+	# Ruckartige Stopps zählen: mehr als 5 m/s in einem Zehntel weg, ohne Treffer durch andere Wagen
+	var had: Array = pace.get_or_add(v.vid, [])
+	had.append(v.linear_velocity.length())
+	if had.size() > 6:
+		var gone: float = had.pop_front() - had[-1]
+		if gone > 5.0 and v.state == Vehicle.ALIVE:
+			var on := v.get_colliding_bodies()
+			var what: String = "nichts" if on.is_empty() else ("Wagen" if on[0] is Vehicle else ("Gerät" if on[0].has_meta("prop") else "Fels"))
+			if what == "Fels":
+				var hits := []
+				for x in [-0.95, 0.0, 0.95]:
+					var from := v.to_global(Vector3(x * Data.VEHICLES[v.kind].size.x * 0.5, 0.1, 0))
+					var q := PhysicsRayQueryParameters3D.create(from, from + v.forward() * 4.5 * signf(v.speed_fwd() + 0.1), 1)
+					hits.append(not v.get_world_3d().direct_space_state.intersect_ray(q).is_empty())
+				what = "frontal" if hits[1] else ("Ecke" if hits[0] or hits[2] else "Seite")
+			stops[what] = stops.get(what, 0) + 1
+			had.clear()
+	if v.contact_monitor and since > 8.0 and fmod(since, 4.0) < 0.016:
 		var touch := v.get_colliding_bodies().map(func(b: Node) -> String: return str(b.name) + str(b.get_meta_list()))
 		print("KLEMMT %s seit %.0f s bei %s, oben %.2f, Räder %d, Gas %.1f, Lenkung %.1f, Tempo %.1f, stun %.1f, will %s, Berührt %s" % [v.pname, since, v.global_position.round(), v.global_basis.y.y, v.grounded, v.throttle, v.steer, v.speed_fwd(), v.stun_t, v.ai.get("want", "-"), touch])
 
@@ -154,6 +181,9 @@ func _physics_process(dt: float) -> void:
 			if absf(v.speed_fwd()) < 1.0:
 				stats.stuck += 1
 			_spot(v)
+			var why := "steht" if absf(v.speed_fwd()) < 1.0 else ("rückwärts" if v.speed_fwd() < 0.0 else "vorwärts")
+			why += " %s%s" % [v.ai.get("want", "-"), " Flucht" if v.ai.get("flee", 0.0) > 0.0 else ""]
+			doing[why] = doing.get(why, 0) + 1
 			stats.sum += absf(v.speed_fwd())
 			stats.max = maxf(stats.max, v.speed_fwd())
 			if not v.global_position.is_finite():
@@ -169,6 +199,8 @@ func _physics_process(dt: float) -> void:
 		for v: Vehicle in g.vehicles.values():
 			line.append("%s %s %d Z%s" % [v.pname, str(v.global_position.round()), v.armor, str((v.zones * 100.0).round())])
 		print("%s t=%.0f %s" % [kind, g.time, " | ".join(line)])
+	if kind == "bots" and g.limit > 0.0 and int(t * 60) % 1800 == 0:
+		print("STAND %.0f s: %s" % [g.time, ", ".join(g.vehicles.values().map(func(v: Vehicle) -> String: return "%s %d/%d" % [v.pname, v.kills, v.rung]))])
 	if kind in ["bots", "host", "join"] and g.time > float(_arg("dauer", "260" if kind == "bots" else "28")):
 		_report("Zeitgrenze")
 
@@ -216,7 +248,7 @@ func _dress() -> void:
 
 
 func _end(title: String, _won: bool) -> void:
-	if kind != "shots" and kind != "seiten":
+	if not kind in ["shots", "seiten", "pad", "fahrt"]:
 		_report(title)
 
 
@@ -226,6 +258,9 @@ func _report(why: String) -> void:
 		print("RUCKLER %d von %d Bildern: %s" % [hitches.size(), shown, ", ".join(hitches.slice(0, 30))])
 	print("KAMERA in Bauten %d, in Wagen %d von %d Bildern" % [inside[0], inside[1], shown])
 	print("FEST längstens %.1f s, über 6 s: %d mal" % [longest, spells])
+	var shares := doing.keys().map(func(k: String) -> String: return "%s %.0f%%" % [k, 100.0 * doing[k] / n])
+	print("STOPPS je Wagen und Minute: ", ", ".join(stops.keys().map(func(k: String) -> String: return "%s %.1f" % [k, stops[k] * 3600.0 / n])))
+	print("TUN ", ", ".join(shares))
 	print("ENDE %s | Dauer %.0f s | Luft %.1f %% | Stillstand %.1f %% | Schnitt %.0f, Spitze %.0f km/h" % [why, main.game.time, 100.0 * stats.air / n, 100.0 * stats.stuck / n, stats.sum / n * 3.6, stats.max * 3.6])
 	print("Geschosse: ", ", ".join(used.keys()))
 	if kind in ["host", "join"]:
@@ -403,7 +438,7 @@ func _pages() -> void:
 	main._options()
 	await _wait(0.3)
 	await _snap("menue_optionen")
-	Net.settings = {"mode": "gefecht", "bots": 7, "diff": 1, "arena": 1}
+	Net.settings = {"mode": "gefecht", "bots": 7, "diff": 1, "arena": 1, "back": 5}
 	Net.start_match()
 	await _wait(0.15)
 	await _snap("menue_laden")
@@ -415,6 +450,242 @@ func _pages() -> void:
 	g.e_end("Rostfaust gewinnt!", 0, g.tally)
 	await _wait(3.2)
 	await _snap("menue_ende")
+	get_tree().quit()
+
+
+## Alle Seiten nur mit Controller-Eingaben ablaufen. Meldet jeden Knopf, der so nicht erreichbar ist.
+func _press(button: int) -> void:
+	for down in [true, false]:
+		var e := InputEventJoypadButton.new()
+		e.device = 3
+		e.button_index = button
+		e.pressed = down
+		Input.parse_input_event(e)
+		await get_tree().process_frame
+		await get_tree().process_frame
+
+
+func _name(c: Control) -> String:
+	return "%s „%s“" % [c.get_class(), str(c.get("text") if c.get("text") != null else "").substr(0, 28)]
+
+
+func _reach(page: String) -> void:
+	await _wait(0.25)
+	var root: Control = main.pad.root()
+	var first := get_viewport().gui_get_focus_owner()
+	if first == null:
+		print("PAD %s: am Anfang nichts ausgewählt" % page)
+		await _press(JOY_BUTTON_DPAD_DOWN)
+		first = get_viewport().gui_get_focus_owner()
+	var seen := {first: true}
+	var open := [first]
+	while not open.is_empty():
+		var at: Control = open.pop_back()
+		for b in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+			at.grab_focus()
+			if at is Range and b in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT]:
+				continue
+			await _press(b)
+			var now := get_viewport().gui_get_focus_owner()
+			if now and not seen.has(now):
+				seen[now] = true
+				open.append(now)
+	var all := MenuPad.choices(root)
+	var miss := all.filter(func(c: Control) -> bool: return not seen.has(c))
+	print("PAD %s: %d von %d erreichbar%s" % [page, all.size() - miss.size(), all.size(), "" if miss.is_empty() else ", FEHLT: " + ", ".join(miss.map(_name))])
+	first.grab_focus()
+
+
+func _pad() -> void:
+	DirAccess.make_dir_recursive_absolute(out)
+	await _wait(0.6)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	print("PAD Gerät: ", main.controls.device)
+	await _press(JOY_BUTTON_DPAD_UP)
+	await _reach("Hauptmenü")
+	await _snap("pad_start")
+	var k: int = Net.me.kind
+	await _press(JOY_BUTTON_RIGHT_SHOULDER)
+	print("PAD RB blättert: ", Net.me.kind == (k + 1) % 7)
+	await _press(JOY_BUTTON_A)
+	await _wait(0.2)
+	print("PAD A öffnet: ", not main.at_home)
+	await _reach("Gegen die KI")
+	var o: OptionButton = MenuPad.choices(main.screen).filter(func(c: Control) -> bool: return c is OptionButton)[1]
+	o.grab_focus()
+	var was := o.selected
+	await _press(JOY_BUTTON_A)
+	await _wait(0.2)
+	await _snap("pad_liste")
+	print("PAD Liste offen: ", o.get_popup().visible)
+	await _press(JOY_BUTTON_DPAD_DOWN)
+	await _press(JOY_BUTTON_A)
+	await _wait(0.2)
+	print("PAD Liste gewählt: ", o.selected == was + 1, ", zu: ", not o.get_popup().visible)
+	o.grab_focus()
+	await _press(JOY_BUTTON_A)
+	await _wait(0.2)
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	print("PAD B schließt nur die Liste: ", not o.get_popup().visible and not main.at_home)
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	print("PAD B zurück: ", main.at_home)
+	main._options()
+	await _reach("Einstellungen")
+	await _snap("pad_optionen")
+	var s: HSlider = MenuPad.choices(main.screen)[0]
+	s.grab_focus()
+	var v := s.value
+	await _press(JOY_BUTTON_DPAD_LEFT)
+	print("PAD Regler: ", s.value < v)
+	main._credits()
+	await _wait(0.2)
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	print("PAD Mitwirkende zurück zu Einstellungen: ", not main.at_home)
+	main._network()
+	await _reach("Netzwerk")
+	var ed: LineEdit = MenuPad.choices(main.screen)[0]
+	ed.grab_focus()
+	await _press(JOY_BUTTON_A)
+	print("PAD Eingabefeld: ", ed.is_editing())
+	await _press(JOY_BUTTON_B)
+	print("PAD Eingabefeld verlassen: ", not ed.is_editing() and not main.at_home)
+	Garage.scrap = 3000
+	main._workshop()
+	for i in 3:
+		main.workshop.tab = i
+		main.workshop._fill()
+		await _reach("Werkstatt %d" % i)
+	await _snap("pad_werkstatt")
+	main.workshop._start_painting()
+	await _reach("Malen")
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	print("PAD Malen zurück: ", not main.workshop.painting)
+	Net.host()
+	main._lobby()
+	Net.players[7] = {"name": "Rosti", "kind": 4, "ready": true, "sys": "handy"}
+	main._fill_lobby()
+	await _reach("Lobby")
+	await _snap("pad_lobby")
+	await _press(JOY_BUTTON_B)
+	print("PAD Lobby bleibt offen: ", Net.online)
+	Net.leave()
+	await _wait(0.3)
+	Net.settings = {"mode": "gefecht", "bots": 2, "diff": 1, "arena": 1, "back": 5}
+	main._solo()
+	await _wait(0.2)
+	await _press(JOY_BUTTON_A)
+	await _wait(9.0)
+	print("PAD Partie läuft: ", main.game.running)
+	await _press(JOY_BUTTON_START)
+	await _reach("Pause")
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	print("PAD Pause zu: ", not is_instance_valid(main.popup))
+	await _press(JOY_BUTTON_START)
+	await _wait(0.2)
+	await _press(JOY_BUTTON_START)
+	await _wait(0.2)
+	print("PAD Start schließt Pause: ", not is_instance_valid(main.popup))
+	main.game.e_end("Rostfaust gewinnt!", 0, main.game.tally)
+	await _wait(3.0)
+	await _reach("Ende")
+	get_tree().quit()
+
+
+## Fahrgefühl auf einer ebenen Platte messen: Anfahren, Turbo, Bremsen, Einlenken, Kurve, Loslassen.
+func _track() -> void:
+	Net.settings.bots = 1
+	Net.me.kind = int(_arg("wagen", "1"))
+	main.game.autopilot = false
+	Net.start_match()
+	await _wait(1.0)
+	var g: Node = main.game
+	while not g.running:
+		await get_tree().physics_frame
+	var floor_box := StaticBody3D.new()
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(4000, 2, 4000)
+	cs.shape = bs
+	floor_box.add_child(cs)
+	floor_box.position.y = 300
+	g.add_child(floor_box)
+	g.controls.process_mode = Node.PROCESS_MODE_DISABLED
+	g.controls = null
+	for k in Data.VEHICLES.size() if _arg("wagen", "") == "" else [int(_arg("wagen", "1"))]:
+		var v: Vehicle = g.me()
+		v.kind = k
+		v.mass = Data.VEHICLES[k].mass
+		v.top_v = Data.top_speed(k)
+		v.pull_v = Data.acceleration(k)
+		v.turn_v = Data.turn_rate(k)
+		v.linear_velocity = Vector3.ZERO
+		v.angular_velocity = Vector3.ZERO
+		v.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, 303, 0))
+		v.throttle = 0.0
+		v.steer = 0.0
+		v.bits = 0
+		await _wait(1.5)
+		v.armor = v.armor_max
+		v.shield_t = 60.0
+		var line := "FAHRT %-9s" % Data.VEHICLES[k].name
+		v.throttle = 1.0
+		var c := 0.0
+		var marks := {}
+		while c < 7.0:
+			await get_tree().physics_frame
+			c += 1.0 / 60.0
+			for m in [30, 50, 70]:
+				if v.speed_fwd() * 3.6 >= m and not marks.has(m):
+					marks[m] = c
+		line += " 0-30 %.1f s, 0-50 %.1f s, 0-70 %.1f s, Ende %.0f km/h" % [marks.get(30, -1), marks.get(50, -1), marks.get(70, -1), v.speed_fwd() * 3.6]
+		v.turbo = 1.0
+		v.bits = 32
+		c = 0.0
+		var most := 0.0
+		while v.turbo > 0.03:
+			await get_tree().physics_frame
+			c += 1.0 / 60.0
+			most = maxf(most, v.speed_fwd())
+		v.bits = 0
+		line += " | Turbo %.1f s bis %.0f km/h" % [c, most * 3.6]
+		await _wait(3.0)
+		v.steer = 1.0
+		c = 0.0
+		var half := -1.0
+		var turn_max := 0.0
+		var slip := 0.0
+		while c < 2.5:
+			await get_tree().physics_frame
+			c += 1.0 / 60.0
+			var w := absf(v.angular_velocity.y)
+			turn_max = maxf(turn_max, w)
+			slip = maxf(slip, absf(v.linear_velocity.dot(v.global_basis.x)))
+			if half < 0.0 and w > 0.6:
+				half = c
+		var pace := v.linear_velocity.length()
+		line += " | Lenken: spürbar nach %.2f s, Kurvenradius %.0f m bei %.0f km/h, Heck %.1f m/s" % [half, pace / maxf(0.01, absf(v.angular_velocity.y)), pace * 3.6, slip]
+		await _snap("fahrt%d" % k) if _arg("out", "") != "" else null
+		v.steer = 0.0
+		c = 0.0
+		while absf(v.angular_velocity.y) > 0.1 and c < 3.0:
+			await get_tree().physics_frame
+			c += 1.0 / 60.0
+		line += ", gerade nach %.2f s" % c
+		await _wait(2.0)
+		v.throttle = -1.0
+		var from := v.global_position
+		c = 0.0
+		var v0 := v.speed_fwd()
+		while v.speed_fwd() > 0.5 and c < 5.0:
+			await get_tree().physics_frame
+			c += 1.0 / 60.0
+		line += " | Bremsen aus %.0f km/h: %.1f s, %.0f m" % [v0 * 3.6, c, from.distance_to(v.global_position)]
+		print(line)
 	get_tree().quit()
 
 

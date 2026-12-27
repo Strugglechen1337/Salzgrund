@@ -123,10 +123,10 @@ static func rank(list: Array) -> String:
 ## Werte für die Balken der Werkstatt, 0 bis 1.
 static func stats(kind: int, u: Array) -> Array:
 	return [
-		["Tempo", Data.top_speed(kind) * (1.0 + 0.03 * u[MOTOR]) / 41.5],
-		["Antritt", Data.acceleration(kind) * (1.0 + 0.06 * u[MOTOR]) / 29.5],
+		["Tempo", Data.top_speed(kind) * (1.0 + 0.03 * u[MOTOR]) / 29.4],
+		["Antritt", Data.acceleration(kind) * (1.0 + 0.06 * u[MOTOR]) / 10.6],
 		["Panzerung", Data.max_armor(kind) * (1.0 + 0.07 * u[PANZER]) / 513.0],
-		["Lenkung", Data.turn_rate(kind) * (1.0 + 0.04 * u[FAHRWERK]) / 3.2],
+		["Lenkung", Data.turn_rate(kind) * (1.0 + 0.04 * u[FAHRWERK]) / 2.36],
 		["Feuerkraft", 0.5 * (1.0 + 0.09 * u[DACH] + 0.06 * u[ROHRE]) / 0.875],
 		["Rammkraft", pow(Data.VEHICLES[kind].mass / 3000.0, 0.45) * (1.0 + 0.14 * u[RAMME]) / 1.7],
 		["Turbo", 0.6 * (1.0 + 0.105 * u[TURBO]) / 0.915],

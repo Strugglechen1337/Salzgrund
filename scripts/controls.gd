@@ -46,13 +46,22 @@ func _init() -> void:
 		for p in PAD[a]:
 			if p[0] == "btn":
 				var e := InputEventJoypadButton.new()
+				e.device = -1  # jeder Controller zählt, egal welche Nummer das Gerät ihm gibt
 				e.button_index = p[1]
 				InputMap.action_add_event(a, e)
 			else:
 				var e := InputEventJoypadMotion.new()
+				e.device = -1
 				e.axis = p[1]
 				e.axis_value = p[2]
 				InputMap.action_add_event(a, e)
+	# Die Engine kennt fürs Menü nur das Steuerkreuz: Bestätigen und Zurück gehören auf A und B
+	for q in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var e := InputEventJoypadButton.new()
+		e.device = -1
+		e.button_index = q[1]
+		if not InputMap.action_has_event(q[0], e):
+			InputMap.action_add_event(q[0], e)
 	for m in [["gun", MOUSE_BUTTON_LEFT], ["weapon", MOUSE_BUTTON_RIGHT], ["alt", MOUSE_BUTTON_MIDDLE]]:
 		var e := InputEventMouseButton.new()
 		e.button_index = m[1]
@@ -101,6 +110,7 @@ func _input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("pause"):
 		pause_pressed.emit()
+		get_viewport().set_input_as_handled()
 	elif e.is_action_pressed("mute") and Net.online:
 		Voice.toggle()
 	elif e.is_action_pressed("chat") and Net.online:

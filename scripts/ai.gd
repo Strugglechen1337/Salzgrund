@@ -14,7 +14,7 @@ const USE := {
 static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	var a: Dictionary = v.ai
 	if a.is_empty():
-		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}, "look_t": 0.0, "was": v.global_position, "flee": 0.0, "aim": Vector3.ZERO, "aim_t": 0.0, "mate": -1})
+		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}, "look_t": 0.0, "was": v.global_position, "flee": 0.0, "aim": Vector3.ZERO, "aim_t": 0.0, "mate": -1, "near": 99.0, "tries": 0})
 	a.wob += dt
 	a.t -= dt
 	a.chase += dt
@@ -27,11 +27,11 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	if Vector2(p.x - a.was.x, p.z - a.was.z).length() > 11.0:
 		a.look_t = 0.0
 		a.was = p
-	if a.look_t > 5.0:
+	if a.look_t > 6.0:
 		a.look_t = 2.0
 		if a.flee <= 0.0 and v.stun_t <= 0.0:
-			a.flee = 3.5
-			a.back = 1.5 if absf(v.speed_fwd()) < 4.0 else 0.0
+			a.flee = 4.5
+			a.back = 2.0 if absf(v.speed_fwd()) < 3.0 else 0.0
 			a.goal = game.nav.random_spot() if game.nav and randf() < 0.5 else _way_out(v)
 			a.aim_t = 0.0
 			if a.item >= 0:
@@ -75,35 +75,44 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 		a.t = 1.6
 		a.goal = v.global_position + f.rotated(Vector3.UP, a.side * 0.5) * 40.0
 	var avoid := _avoid(v, f, foe, detour)
-	var steer := clampf(-ang * 1.8, -1.0, 1.0)
+	# Der Wagen lenkt träge: rechtzeitig gegenhalten, sonst pendelt er
+	var steer := clampf((v.angular_velocity.y * 0.3 - ang) * 1.9, -1.0, 1.0)
 	if avoid != 0.0:
 		steer = clampf(steer * 0.35 + avoid, -1.0, 1.0)
 	v.steer = clampf(steer + sin(a.wob * 1.3) * 0.08, -1.0, 1.0)
 	v.throttle = 1.0
-	if absf(ang) > 1.3 and v.speed_fwd() > 14.0:
+	if absf(ang) > 1.3 and v.speed_fwd() > 10.0:
 		v.throttle = 0.35
 	# Ziel liegt im eigenen Wendekreis: vom Gas, sonst kreist man ewig darum
 	var pace := v.speed_fwd()
-	var circle := pace / (v.turn_v * lerpf(1.0, 0.72, clampf(pace / 34.0, 0.0, 1.0)))
-	if pace > 6.0 and absf(ang) > 0.3 and minf(dist, to.length()) < 2.4 * circle * sin(minf(absf(ang), PI * 0.5)):
+	var circle := pace / (v.turn_v * lerpf(1.0, 0.78, clampf(pace / Data.FAST, 0.0, 1.0)))
+	if pace > 8.5 and absf(ang) > 0.3 and minf(dist, to.length()) < 2.4 * circle * sin(minf(absf(ang), PI * 0.5)):
 		v.throttle = -0.4
+	# Etwas dicht vor der Schnauze: erst Tempo raus, dann herum. Geradeaus dagegen kostet mehr Zeit
+	if pace > 5.0 and a.near < pace * 0.62:
+		v.throttle = -0.6 if a.near < pace * 0.4 else 0.0
 	# Festgefahren: zurücksetzen und andersherum einschlagen
 	if a.back > 0.0:
 		a.back -= dt
 		v.throttle = -1.0
 		# Hinten ist auch etwas im Weg: gleich wieder nach vorn
-		a.stuck = a.stuck + dt if absf(v.speed_fwd()) < 0.8 else 0.0
-		if a.stuck > 0.4:
+		a.stuck = a.stuck + dt if absf(v.speed_fwd()) < 0.6 else 0.0
+		if a.stuck > 0.9:
 			a.stuck = 0.0
 			a.back = 0.0
 		# Beim Zurücksetzen so einschlagen, dass die Schnauze zum Ziel zeigt
-		v.steer = a.side if a.flee <= 0.0 else signf(ang)
-	elif absf(v.speed_fwd()) < 2.0 and v.stun_t <= 0.0:
-		a.stuck += dt
-		if a.stuck > 0.45:
+		v.steer = signf(ang) if a.tries < 2 else a.side
+		if a.tries < 2 and absf(ang) < 0.3 and a.back < 0.9:
+			a.back = 0.0
+	elif absf(v.speed_fwd()) < 1.5 and v.stun_t <= 0.0:
+		# Steht etwas direkt vor der Schnauze, hilft Warten nicht
+		a.stuck += dt * (3.0 if a.near < 3.6 else 1.0)
+		if a.stuck > 0.95:
 			a.stuck = 0.0
-			a.back = randf_range(0.6, 1.0)
+			a.back = randf_range(1.5, 2.1)
 			a.side = -a.side
+			# Erst zum Ziel hin wenden, klappt das nicht, abwechselnd herausschaukeln
+			a.tries = a.tries + 1 if a.look_t > 5.0 else 0
 	else:
 		a.stuck = 0.0
 	_shoot(v, game, a, foe, dt)
@@ -113,7 +122,7 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 		a.turbo = false
 	if a.get("turbo", false) and absf(ang) < 0.25 and to.length() > 25.0 and avoid == 0.0 and a.back <= 0.0:
 		v.bits |= 32
-	if absf(ang) > 0.9 and absf(ang) < 2.2 and v.speed_fwd() > 17.0 and avoid == 0.0:
+	if absf(ang) > 0.9 and absf(ang) < 2.2 and v.speed_fwd() > 12.0 and avoid == 0.0:
 		v.bits |= 1
 
 
@@ -146,7 +155,7 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 		d *= 0.75 if o.vid == v.ai.get("last", -1) else 1.0
 		if o.state == Vehicle.WRECK:
 			d *= 0.8 if not v.slots.is_empty() else 3.0
-		if game.mode != "gefecht":
+		if not game.mode in ["gefecht", "leiter"]:
 			d *= _pressure(v, o, game)
 		if d < best:
 			best = d
@@ -175,7 +184,7 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 			if p.type in FIX and a.skip.get(id, 0.0) <= game.time and v.global_position.distance_to(p.pos) < 70.0:
 				need_fix = true
 				break
-	if need_fix or a.foe == -1 or (v.slots.is_empty() and best > 22.0) or (v.slots.size() < 2 and best > 32.0):
+	if need_fix or a.foe == -1 or game.mode != "leiter" and ((v.slots.is_empty() and best > 22.0) or (v.slots.size() < 2 and best > 32.0)):
 		var pick := INF
 		for id in game.pickups:
 			var p: Dictionary = game.pickups[id]
@@ -203,7 +212,7 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 		a.goal = game.nav.random_spot() if game.nav else Vector3(randf_range(-80, 80), 0, randf_range(-80, 80))
 		# Zwischen den Wellen bei den Mitspielern bleiben
 		for m: Vehicle in game.vehicles.values():
-			if m != v and m.team == v.team and m.peer != 0 and m.state == Vehicle.ALIVE and game.mode != "gefecht":
+			if m != v and m.team == v.team and m.peer != 0 and m.state == Vehicle.ALIVE and not game.mode in ["gefecht", "leiter"]:
 				a.goal = m.global_position + m.global_basis.x * (14.0 if v.vid % 2 else -14.0)
 				break
 
@@ -223,7 +232,7 @@ static func _pressure(v: Vehicle, o: Vehicle, game: Node3D) -> float:
 
 ## Eine Reparatur bleibt liegen, wenn ein Kamerad in der Nähe sie nötiger hat.
 static func _weaker_mate(v: Vehicle, pos: Vector3, game: Node3D) -> bool:
-	if game.mode == "gefecht":
+	if game.mode in ["gefecht", "leiter"]:
 		return false
 	for m: Vehicle in game.vehicles.values():
 		if m != v and m.team == v.team and m.state == Vehicle.ALIVE and m.armor / m.armor_max < v.armor / v.armor_max - 0.08 and m.global_position.distance_to(pos) < 35.0:
@@ -234,21 +243,28 @@ static func _weaker_mate(v: Vehicle, pos: Vector3, game: Node3D) -> bool:
 static func _avoid(v: Vehicle, f: Vector3, foe: Vehicle, detour: bool) -> float:
 	var space := v.get_world_3d().direct_space_state
 	# Auf einem geplanten Umweg nur auf das unmittelbar Nächste achten, sonst zuckt der Wagen an jeder Ecke
-	var reach := clampf(absf(v.speed_fwd()) * 0.42, 5.0, 12.0) if detour else clampf(absf(v.speed_fwd()) * 0.75, 7.0, 22.0)
+	var reach := clampf(absf(v.speed_fwd()) * 0.7, 5.0, 13.0) if detour else clampf(absf(v.speed_fwd()) * 1.1, 7.0, 22.0)
 	var free: Array[float] = []
 	for deg in [-38.0, -14.0, 0.0, 14.0, 38.0]:
 		var dir := f.rotated(Vector3.UP, deg_to_rad(-deg))
-		var from := v.global_position + Vector3(0, 0.6, 0)
-		var q := PhysicsRayQueryParameters3D.create(from, from + dir * reach + Vector3(0, reach * 0.12, 0), 3)
-		q.exclude = [v.get_rid()] if foe == null else [v.get_rid(), foe.get_rid()]
-		var hit := space.intersect_ray(q)
-		# Befahrbare Hänge sind kein Hindernis
-		if hit.is_empty() or hit.normal.y > 0.78 or (hit.collider.has_meta("prop") and v.speed_fwd() > 12.5):
-			free.append(1.0)
-		else:
-			free.append(from.distance_to(hit.position) / reach)
+		var clear := 1.0
+		# Zwei Höhen: Der tiefe Fühler liegt an der Neigung des Wagens und findet Felsen und Kisten unter der Haube
+		for low in 2:
+			var from := v.global_position + Vector3(0, 0.6 - 0.65 * low, 0)
+			var rise := dir * reach + Vector3(0, reach * 0.12, 0)
+			if low:
+				rise = (dir - v.global_basis.y * dir.dot(v.global_basis.y)).normalized() * reach
+			var q := PhysicsRayQueryParameters3D.create(from, from + rise, 3)
+			q.exclude = [v.get_rid()] if foe == null else [v.get_rid(), foe.get_rid()]
+			var hit := space.intersect_ray(q)
+			# Befahrbare Hänge sind kein Hindernis
+			if not hit.is_empty() and hit.normal.y < (0.6 if low else 0.78) and not (hit.collider.has_meta("prop") and v.speed_fwd() > 9.0):
+				clear = minf(clear, from.distance_to(hit.position) / reach)
+		free.append(clear)
+	v.ai.near = 99.0
 	if minf(free[1], minf(free[2], free[3])) > 0.95:
 		return 0.0
+	v.ai.near = minf(free[2], minf(free[1], free[3])) * reach
 	var left := free[0] + free[1]
 	var right := free[3] + free[4]
 	return -1.0 if left > right else 1.0
@@ -299,7 +315,7 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 
 ## Steht ein Kamerad in der Schusslinie, wird keine Rakete verschwendet.
 static func _mate_ahead(v: Vehicle, dist: float, game: Node3D) -> bool:
-	if game.mode == "gefecht":
+	if game.mode in ["gefecht", "leiter"]:
 		return false
 	for m: Vehicle in game.vehicles.values():
 		if m == v or m.team != v.team or m.state == Vehicle.DEAD:

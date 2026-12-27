@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND7"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND8"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
@@ -18,7 +18,7 @@ var players := {}  # Peer -> {name, kind, ready, sys}
 var me := {"name": "Spieler", "kind": 1, "paint": 0, "extra": 0, "ready": false, "sys": "pc"}
 var chat_log: Array[Dictionary] = []
 var _spoke := {}  # Peer -> Zeitpunkte der letzten Nachrichten
-var settings := {"mode": "gefecht", "bots": 3, "diff": 1, "arena": -1, "tuning": true}  # Arena -1: Zufall, tuning: Ausbauten zählen
+var settings := {"mode": "gefecht", "bots": 3, "diff": 1, "arena": -1, "tuning": true, "back": 5}  # Arena -1: Zufall, tuning: Ausbauten zählen, back: Data.COMEBACK
 var _last_arena := -1
 var online := false
 var in_match := false
@@ -359,7 +359,7 @@ func start_match() -> void:
 	if where < 0:
 		where = (_last_arena + 1 + randi() % (Data.ARENAS.size() - 1)) % Data.ARENAS.size() if _last_arena >= 0 else randi() % Data.ARENAS.size()
 	_last_arena = where
-	_begin.rpc({"arena": where, "mode": mode, "diff": settings.diff, "seed": randi() % 100000, "level": level, "roster": roster})
+	_begin.rpc({"arena": where, "mode": mode, "diff": settings.diff, "back": {"wellen": 0, "leiter": 10}.get(mode, int(settings.get("back", 0))), "seed": randi() % 100000, "level": level, "roster": roster})
 
 
 @rpc("authority", "call_local", "reliable")

@@ -73,7 +73,7 @@ static func theme() -> Theme:
 	for c in ["Button", "OptionButton"]:
 		t.set_stylebox("normal", c, plate(steel, Color("6a5f50"), false, 12))
 		t.set_stylebox("hover", c, plate(Color("3b342b"), AMBER, false, 12, 0.18))
-		t.set_stylebox("focus", c, plate(Color(0.3, 0.2, 0.08, 0.35), AMBER, false, 12, 0.45))
+		t.set_stylebox("focus", c, plate(Color(0.62, 0.36, 0.06, 0.42), Color("ffd27a"), false, 12, 0.6))
 		t.set_stylebox("pressed", c, plate(Color("5c3413"), AMBER, false, 12, 0.3))
 		t.set_stylebox("disabled", c, plate(Color(0.13, 0.12, 0.11, 0.8), Color("3c3730"), false, 12))
 		t.set_color("font_color", c, SAND)
@@ -103,7 +103,11 @@ static func theme() -> Theme:
 	t.set_stylebox("fill", "ProgressBar", fill)
 	t.set_stylebox("slider", "HSlider", bar)
 	t.set_stylebox("grabber_area", "HSlider", fill)
-	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
+	var hot := fill.duplicate()
+	hot.bg_color = Color("ffe2a0")
+	hot.border_color = AMBER
+	t.set_stylebox("grabber_area_highlight", "HSlider", hot)
+	t.set_stylebox("focus", "CheckButton", plate(Color(0.62, 0.36, 0.06, 0.3), Color("ffd27a"), false, 6))
 	t.set_color("font_color", "Label", SAND)
 	t.set_color("default_color", "RichTextLabel", SAND)
 	_theme = t

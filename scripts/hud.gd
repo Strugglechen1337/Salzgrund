@@ -156,7 +156,13 @@ func _draw() -> void:
 		if not touch:
 			_speedo(v)
 	elif v and game.running and not game.over:
-		var t := "Dein Wagen brennt aus" if v.state == Vehicle.WRECK else ("Zur nächsten Welle bist du wieder dabei" if game.mode == "wellen" else "Ausgeschieden, du schaust zu")
+		var t := "Ausgeschieden, du schaust zu"
+		if v.state == Vehicle.WRECK:
+			t = "Dein Wagen brennt aus"
+		elif game.limit > 0.0:
+			t = "Weiter in %d" % maxi(1, ceili(v.back_at - game.time))
+		elif game.mode == "wellen":
+			t = "Zur nächsten Welle bist du wieder dabei"
 		_text(Vector2(0, size.y * 0.8), t, 26, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var y := 214.0
 	for l in lines:
@@ -343,7 +349,7 @@ func _slots(v: Vehicle) -> void:
 			col = Ui.AMBER if filled else col
 		elif filled:
 			var d: Dictionary = Data.WEAPONS[v.slots[i][0]]
-			ammo = str(v.slots[i][1])
+			ammo = str(v.slots[i][1]) if game.mode != "leiter" else ""
 			icon = d.icon
 			name_ = d.name
 			col = d.color.lightened(0.1)
@@ -512,6 +518,8 @@ func _top() -> void:
 	var t := ""
 	if game.mode == "wellen":
 		t = "WELLE %d  ·  NOCH %d GEGNER" % [game.wave, game.alive(2)]
+	elif game.limit > 0.0:
+		t = _standing()
 	elif game.mode == "banden":
 		t = "%s %d  :  %d %s" % [Net.GANGS[0].to_upper(), game.alive(0), game.alive(1), Net.GANGS[1].to_upper()]
 	else:
@@ -522,6 +530,26 @@ func _top() -> void:
 		return
 	draw_style_box(slot_off, Rect2(size.x * 0.5 - w * 0.5, 14, w, 36))
 	_text(Vector2(0, 39), t, 19, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+## Zwischenstand mit Restzeit: wer führt und wo man selbst steht.
+func _standing() -> String:
+	var left := maxi(0, ceili(game.limit - game.time))
+	var clock := "%d:%02d" % [left / 60, left % 60]
+	if game.mode == "banden":
+		return "%s %d  :  %d %s  ·  %s" % [Net.GANGS[0].to_upper(), int(game.score(0)), int(game.score(1)), Net.GANGS[1].to_upper(), clock]
+	var ladder: bool = game.mode == "leiter"
+	var m: Vehicle = game.me()
+	var first: Vehicle = null
+	for v: Vehicle in game.vehicles.values():
+		if v != m and (first == null or (v.rung if ladder else v.kills) > (first.rung if ladder else first.kills)):
+			first = v
+	var t := clock
+	if m:
+		t += "  ·  DU: WAFFE %d VON %d" % [mini(m.rung + 1, Data.LADDER.size()), Data.LADDER.size()] if ladder else "  ·  DU %d" % m.kills
+	if first:
+		t += "  ·  %s %d" % [first.pname.to_upper(), first.rung + 1 if ladder else first.kills]
+	return t
 
 
 func _numbers() -> void:

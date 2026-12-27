@@ -34,6 +34,11 @@ var info: Label
 var reward: Array = []
 var invite: VBoxContainer
 var fresh_card := Callable()
+var flip_car := Callable()  # blättert auf dieser Seite die Wagen
+var page_back := Callable()  # wohin „Zurück“ von dieser Seite führt, sonst ins Hauptmenü
+var leave_button: Button
+var at_home := false
+var pad: MenuPad
 var test: Node
 
 
@@ -63,6 +68,9 @@ func _ready() -> void:
 	var curtain := Curtain.new()
 	curtain.game = game
 	layer.add_child(curtain)
+	pad = MenuPad.new()
+	pad.main = self
+	add_child(pad)
 	hud.hide()
 	controls.hide()
 	game.controls = controls
@@ -109,6 +117,13 @@ func _load() -> void:
 		for k in [["paint", Garage.PAINTS], ["extra", Garage.EXTRAS]]:
 			var i := clampi(int(c.get_value("me", k[0], 0)), 0, k[1].size() - 1)
 			Net.me[k[0]] = i if Garage.open(k[1], i) else 0
+		var modes := Data.MODES.keys()
+		Net.settings.mode = c.get_value("regeln", "mode", "gefecht") if c.get_value("regeln", "mode", "") in modes else "gefecht"
+		Net.settings.arena = clampi(int(c.get_value("regeln", "arena", -1)), -1, Data.ARENAS.size() - 1)
+		Net.settings.bots = clampi(int(c.get_value("regeln", "bots", 3)), 0, 7)
+		Net.settings.diff = clampi(int(c.get_value("regeln", "diff", 1)), 0, 2)
+		Net.settings.tuning = bool(c.get_value("regeln", "tuning", true))
+		Net.settings.back = int(c.get_value("regeln", "back", 5)) if int(c.get_value("regeln", "back", 5)) in Data.COMEBACK else 5
 		Sfx.volume = float(c.get_value("me", "volume", 0.8))
 		Sfx.music = float(c.get_value("me", "music", 0.6))
 		Voice.volume = clampf(float(c.get_value("me", "stimmen", 1.0)), 0.0, 1.0)
@@ -153,6 +168,9 @@ func _save() -> void:
 		c.set_value("werkstatt", k[0], k[1])
 	for i in Data.VEHICLES.size():
 		c.set_value("ausbau", Data.VEHICLES[i].name, Garage.ups[i])
+	if not Net.online or Net.is_host():
+		for k in ["mode", "arena", "bots", "diff", "tuning", "back"]:
+			c.set_value("regeln", k, Net.settings.get(k))
 	c.set_value("me", "volume", Sfx.volume)
 	c.set_value("me", "music", Sfx.music)
 	c.set_value("me", "stimmen", Voice.volume)
@@ -165,18 +183,29 @@ func _save() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if updater and is_instance_valid(updater.overlay):
-			updater.go_back()
-		elif is_instance_valid(talk_box):
-			_talk_close()
-		elif game.active:
-			_pause()
-		elif is_instance_valid(workshop):
-			workshop.back()
-		elif Net.online:
-			Net.leave()
+		back()
+
+
+## Eine Ebene zurück: Zurück-Taste am Handy, B am Controller, Esc an der Tastatur.
+func back() -> void:
+	if updater and is_instance_valid(updater.overlay):
+		updater.go_back()
+	elif is_instance_valid(talk_box):
+		_talk_close()
+	elif game.active:
+		_pause()
+	elif is_instance_valid(workshop):
+		workshop.back()
+	elif page_back.is_valid():
+		page_back.call()
+	elif Net.online:
+		# Nicht aus Versehen aus der Lobby fallen: erst zum Knopf springen, dann gehen
+		if is_instance_valid(leave_button) and not leave_button.has_focus():
+			leave_button.grab_focus()
 		else:
-			_home()
+			Net.leave()
+	elif not at_home:
+		_home()
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -256,6 +285,10 @@ func _page(width := 440, card := true, place := "hof") -> VBoxContainer:
 	info = null
 	invite = null
 	fresh_card = Callable()
+	flip_car = Callable()
+	page_back = Callable()
+	leave_button = null
+	at_home = false
 	if is_instance_valid(workshop):
 		workshop.free()
 	workshop = null
@@ -281,6 +314,14 @@ func _page(width := 440, card := true, place := "hof") -> VBoxContainer:
 	_stage(place)
 	if card:
 		_car_card(inset.y)
+	var keys := [["A", "Wählen"], ["B", "Zurück"]]
+	if card or place == "halle":
+		keys.append(["LB RB", "Wagen"])
+	var hint := pad.hint(keys)
+	screen.add_child(hint)
+	var place_hint := func() -> void: hint.position = Vector2(panel.get_rect().end.x + 14, screen.size.y - 28 - hint.custom_minimum_size.y)
+	panel.resized.connect(place_hint)
+	place_hint.call_deferred()
 	return box
 
 
@@ -411,6 +452,7 @@ func _car_card(right: float) -> void:
 		_show_model()
 		_save()
 		Net.changed_me()
+	flip_car = flip
 	row.add_child(Ui.button("◀", flip.bind(-1), 56))
 	row.add_child(mid)
 	row.add_child(Ui.button("▶", flip.bind(1), 56))
@@ -454,6 +496,7 @@ func _car_card(right: float) -> void:
 
 func _home() -> void:
 	var box := _page()
+	at_home = true
 	_head(box, "SALZGRUND", 74)
 	var l := Ui.label("Der Sprit ist knapp, die Straße gehört dem Letzten, der noch fährt.", 17, Ui.MUTED)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -494,12 +537,19 @@ func _match_options(box: Container, bots_text: String) -> void:
 		place = HBoxContainer.new()
 		place.add_theme_constant_override("separation", 8)
 		box.add_child(place)
+	var later: OptionButton
+	var fits := func() -> void:
+		# Die Leiter läuft immer weiter, beim Überfall geht es zur nächsten Welle zurück ins Spiel
+		var free: bool = Net.settings.mode in ["gefecht", "banden"]
+		later.disabled = not free
+		later.modulate.a = 1.0 if free else 0.4
 	var kind := _option(place, "Modus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
 		Net.settings.mode = modes[i]
-		Net.push_settings())
+		fits.call()
+		_keep_rules())
 	var where := _option(place, "Arena", ["Zufall"] + Data.ARENAS.map(func(a: Dictionary) -> String: return a.name), Net.settings.arena + 1, func(i: int) -> void:
 		Net.settings.arena = i - 1
-		Net.push_settings())
+		_keep_rules())
 	if lobby:
 		for o: OptionButton in [kind, where]:
 			o.get_parent().get_child(0).hide()
@@ -517,19 +567,30 @@ func _match_options(box: Container, bots_text: String) -> void:
 	row.add_child(left)
 	_option(left, bots_text, range(0, 8), Net.settings.bots, func(i: int) -> void:
 		Net.settings.bots = i
-		Net.push_settings()).custom_minimum_size.x = 84
+		_keep_rules()).custom_minimum_size.x = 84
 	var right := HBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(right)
 	var strength := _option(right, "", ["Leicht", "Normal", "Hart"], Net.settings.diff, func(i: int) -> void:
 		Net.settings.diff = i
-		Net.push_settings())
+		_keep_rules())
 	strength.get_parent().get_child(0).hide()
 	strength.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if lobby:
 		_option(box, "Ausbau", ["Zählt", "Alle Wagen gleich"], 0 if Net.settings.get("tuning", true) else 1, func(i: int) -> void:
 			Net.settings.tuning = i == 0
-			Net.push_settings())
+			_keep_rules())
+	var waits := Data.COMEBACK.keys()
+	later = _option(box, "Totalschaden" if not lobby else "Nach K.o.", Data.COMEBACK.values(), maxi(0, waits.find(Net.settings.back)), func(i: int) -> void:
+		Net.settings.back = waits[i]
+		_keep_rules())
+	fits.call()
+
+
+## Regeln an die Mitspieler geben und für das nächste Mal merken.
+func _keep_rules() -> void:
+	Net.push_settings()
+	_save()
 
 
 func _solo() -> void:
@@ -670,7 +731,9 @@ func _lobby() -> void:
 		var x := Ui.button(q[0], q[1], 0, q[2])
 		x.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		low.add_child(x)
+		leave_button = x
 	box.add_child(low)
+	MenuPad.pair(low.get_child(0), low.get_child(1), b)
 	_chat_panel()
 	_focus(b)
 	_fill_lobby()
@@ -863,6 +926,8 @@ func _fill_lobby() -> void:
 	if is_instance_valid(info):
 		var place: int = Net.settings.get("arena", -1)
 		info.text = "%s, %s, %d KI-Fahrer%s. Der Gastgeber startet." % [Data.MODES[Net.settings.mode], "Arena per Zufall" if place < 0 else Data.ARENAS[place].name, Net.settings.bots, "" if Net.settings.get("tuning", true) else ", Ausbau zählt nicht"]
+		if Net.settings.mode in ["gefecht", "banden"]:
+			info.text += " Nach Totalschaden: %s." % Data.COMEBACK.get(int(Net.settings.get("back", 0)), "Zuschauen").to_lower()
 	if is_instance_valid(ready_button):
 		ready_button.text = "Doch nicht bereit" if Net.me.ready else "Bereit"
 
@@ -941,6 +1006,7 @@ func _options() -> void:
 ## Nennt alle, deren freie Werke im Spiel stecken. Die CC-BY-Wagen verlangen das ausdrücklich.
 func _credits() -> void:
 	var box := _page(620, false)
+	page_back = _options
 	_head(box, "MITWIRKENDE")
 	var roll := ScrollContainer.new()
 	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1019,12 +1085,6 @@ func _talk_close() -> void:
 		talk_box = null
 		if game.active and not is_instance_valid(popup):
 			controls.show()
-
-
-func _input(e: InputEvent) -> void:
-	if is_instance_valid(talk_box) and e.is_action_pressed("ui_cancel"):
-		_talk_close()
-		get_viewport().set_input_as_handled()
 
 
 func _dialog(title: String) -> VBoxContainer:
@@ -1107,7 +1167,7 @@ func _ended(title: String, won: bool) -> void:
 	box.add_child(t)
 	var list: Array = game.vehicles.values()
 	list = list.filter(func(v: Vehicle) -> bool: return game.tally.has(v.vid))
-	list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.kills > b.kills or (a.kills == b.kills and game.tally[a.vid][1] > game.tally[b.vid][1]))
+	list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.rung > b.rung or a.rung == b.rung and a.kills > b.kills or (a.rung == b.rung and a.kills == b.kills and game.tally[a.vid][1] > game.tally[b.vid][1]))
 	var prizes := Garage.awards(game.tally)
 	var grid := GridContainer.new()
 	grid.columns = 8

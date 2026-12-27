@@ -4,6 +4,8 @@ extends Node
 
 const LOOPS := ["flamme", "motor0", "motor1", "motor2", "motor3", "quietschen", "turbo", "sturm", "wind", "musik_menue"]
 const SONGS := 6
+const EFFECTS := -3.5
+const MUSIC := -2.5
 var bank := {}
 var sets := {}  # Klang -> alle Fassungen
 var volume := 0.8
@@ -71,8 +73,9 @@ func _player(sound: String) -> AudioStreamPlayer:
 	return p
 
 
+## Lautstärke der Geräusche. EFFECTS und MUSIC sind die Grundmischung, darauf wirken die Regler.
 func gain() -> float:
-	return linear_to_db(maxf(volume, 0.0001))
+	return linear_to_db(maxf(volume, 0.0001)) + EFFECTS
 
 
 func at(sound: String, pos: Vector3, db := 0.0, pitch := 1.0) -> void:
@@ -175,7 +178,7 @@ func _process(dt: float) -> void:
 	for i in 2:
 		_level[i] = move_toward(_level[i], want[i], dt * (0.9 if want[i] > _level[i] else 0.45))
 		if _music[i].playing:
-			_music[i].volume_db = linear_to_db(maxf(0.0001, _level[i] * music * _duck)) - 6.0
+			_music[i].volume_db = linear_to_db(maxf(0.0001, _level[i] * music * _duck)) + MUSIC
 			if _level[i] <= 0.0 and want[i] <= 0.0:
 				_music[i].stop()
 	if air.playing:

@@ -230,6 +230,7 @@ func _fill() -> void:
 				Net.me.ready = not Net.me.ready
 				Net.changed_me(), 0, "ok")
 			low.add_child(_wide(main.ready_button))
+		MenuPad.pair(low.get_child(0), low.get_child(1))
 	refresh()
 
 
@@ -709,8 +710,9 @@ func _process(dt: float) -> void:
 	if not painting or Input.get_connected_joypads().is_empty():
 		return
 	# Controller: rechter Stick führt den Pinsel, RT malt, Schultertasten drehen
-	var v := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
-	var press := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) > 0.4
+	var id: int = Input.get_connected_joypads()[0]
+	var v := Vector2(Input.get_joy_axis(id, JOY_AXIS_RIGHT_X), Input.get_joy_axis(id, JOY_AXIS_RIGHT_Y))
+	var press := Input.get_joy_axis(id, JOY_AXIS_TRIGGER_RIGHT) > 0.4
 	if v.length() > 0.18:
 		if cursor == Vector2.INF:
 			cursor = Vector2(size.x * 0.68, size.y * 0.55)
@@ -725,7 +727,7 @@ func _process(dt: float) -> void:
 		elif not press and has_meta("pad"):
 			stroke = false
 			remove_meta("pad")
-	var q := float(Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)) - float(Input.is_joy_button_pressed(0, JOY_BUTTON_LEFT_SHOULDER))
+	var q := float(Input.is_joy_button_pressed(id, JOY_BUTTON_RIGHT_SHOULDER)) - float(Input.is_joy_button_pressed(id, JOY_BUTTON_LEFT_SHOULDER))
 	if q != 0.0:
 		main.turn += q * 1.6 * dt
 
@@ -771,6 +773,10 @@ func _right_side() -> void:
 		main._show_model()
 		_store()
 		_fill()
+	main.flip_car = func(by: int) -> void:
+		# Beim Malen drehen die Schultertasten den Wagen
+		if not painting:
+			flip.call(by)
 	row.add_child(Ui.button("◀", flip.bind(-1), 50))
 	row.add_child(mid)
 	row.add_child(Ui.button("▶", flip.bind(1), 50))

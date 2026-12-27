@@ -8,6 +8,7 @@ signal killed(killer: Vehicle, victim: Vehicle, weapon: int)
 signal combo_shown(mult: float, damage: float, vid: int)
 
 const STORM_LONG := 34.0
+const COMEBACK := 2.5  # Sekunden vom Totalschaden bis zum Wiedereinstieg
 
 var active := false
 var running := false
@@ -61,6 +62,10 @@ var cam_push := Vector3.ZERO
 var lens := SphereShape3D.new()
 var cam_over := 0.0  # wie weit die Kamera gerade über einen fremden Wagen gehoben ist
 var cam_roll := 0.0
+var cam_dir := Vector3.FORWARD
+var cam_who := -1
+var limit := 0.0  # Sekunden, nach denen abgerechnet wird; 0: Der letzte Fahrer gewinnt
+var due := {}  # vid -> Sekunden bis zum Wiedereinstieg (Gastgeber)
 var tally := {}  # vid -> [Abschüsse, Schaden, Eingesteckt, Fundstücke, beste Kette, Strecke], zählt der Gastgeber
 var heat := 0.0  # wie heftig gerade gekämpft wird, steuert die Musik
 var told_at := 0
@@ -155,6 +160,8 @@ func start(c: Dictionary) -> void:
 	cfg = c
 	mode = c.mode
 	difficulty = c.diff
+	limit = 60.0 * c.get("back", 0)
+	due.clear()
 	active = true
 	Net.patience(true)
 	Fx.warm()
@@ -361,6 +368,11 @@ func _add_vehicle(info: Dictionary, spawn: int) -> void:
 	v.net_pos = xf.origin
 	add_child(v)
 	vehicles[v.vid] = v
+	if mode == "leiter":
+		# Kurze Duelle, damit die Leiter vorankommt
+		v.armor_max *= 0.42
+		v.armor = v.armor_max
+		v.climb(0)
 	if v.peer == Net.my_id():
 		local_vid = v.vid
 
@@ -570,7 +582,7 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 	if a and a.peer == 0 and weapon != Arsenal.BURN:
 		amount *= [0.5, 0.75, 1.0][difficulty]
 	# Lange Runden spitzen sich zu: ab zwei Minuten wächst jeder Schaden
-	if mode != "wellen":
+	if mode != "wellen" and limit <= 0.0:
 		amount *= 1.0 + clampf((time - 120.0) / 60.0, 0.0, 2.0)
 	# Verschiedene Waffen kurz hintereinander vervielfachen den Schaden
 	var mult := 1.0
@@ -601,10 +613,16 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 			a.mend(amount * 0.35 / a.armor_max)
 		if v.armor <= 0.0:
 			v.armor = 0.0
-			v.wreck_t = 7.0
+			v.wreck_t = 7.0 if limit <= 0.0 else 3.0
 			v.wreck_hp = 35.0
 			ev("state", [v.vid, Vehicle.WRECK, by, weapon])
-	elif v.wreck_t < 6.6 and not weapon in [Data.MG, Data.DREH, Data.TURM, Arsenal.BURN]:
+			if mode == "leiter" and a and a != v and a.rung < Data.LADDER.size() and (weapon == Data.LADDER[a.rung] or weapon == Arsenal.BURN):
+				if a.rung == Data.LADDER.size() - 1:
+					a.rung += 1
+					_finish("%s hat die Leiter geschafft!" % a.pname, a.team)
+				else:
+					ev("rung", [a.vid, a.rung + 1])
+	elif v.wreck_t < (6.6 if limit <= 0.0 else 2.6) and not weapon in [Data.MG, Data.DREH, Data.TURM, Arsenal.BURN]:
 		v.wreck_hp -= amount
 		if v.wreck_hp <= 0.0:
 			_total(v, by)
@@ -615,13 +633,16 @@ func _total(v: Vehicle, by: int) -> void:
 	ev("say", ["Totalschaden! Von %s bleibt nur Blech." % v.pname])
 	for i in 3:
 		var a := TAU * i / 3.0 + randf()
-		_spawn_pickup([Data.P_FLICK, Data.P_SPEZIAL, _roll()][i], arms.floor_at(v.global_position + Vector3(cos(a), 0.5, sin(a)) * 4.0) + Vector3.UP * 1.2, -1, false)
+		_spawn_pickup([Data.P_FLICK, Data.P_SPEZIAL if mode != "leiter" else Data.P_FLICK, _roll()][i], arms.floor_at(v.global_position + Vector3(cos(a), 0.5, sin(a)) * 4.0) + Vector3.UP * 1.2, -1, false)
 	arms.blast.call_deferred(v.global_position, 6.0, 18.0, by, Arsenal.AROUND)
 
 
 # --- Fundstücke und Regeln (nur Gastgeber) -----------------------------------
 
 func _roll() -> int:
+	# Auf der Leiter liegt nur, was dem Wagen hilft: Waffen gibt es für Abschüsse
+	if mode == "leiter":
+		return [Data.P_FLICK, Data.P_FLICK, Data.P_SCHILD, Data.P_ZAPFER, Data.P_DROHNE, Data.P_VOLL].pick_random()
 	if randf() < 0.55:
 		return Data.WEAPON_DROPS.pick_random()
 	var sum := 0
@@ -671,6 +692,13 @@ func _rules(dt: float) -> void:
 				ev("state", [v.vid, Vehicle.DEAD, -1, -1])
 	if not running or over:
 		return
+	if limit > 0.0:
+		for v: Vehicle in vehicles.values():
+			if v.state == Vehicle.DEAD:
+				due[v.vid] = due.get(v.vid, COMEBACK) - dt
+				if due[v.vid] <= 0.0:
+					due.erase(v.vid)
+					ev("back", [v.vid, _free_spawn(v)])
 	storm_wait -= dt
 	if storm_wait <= 0.0:
 		storm_wait = arena.look.storm_every
@@ -692,6 +720,10 @@ func _rules(dt: float) -> void:
 			if wave_wait <= 0.0:
 				_next_wave()
 		return
+	if limit > 0.0:
+		if time >= limit:
+			_settle()
+		return
 	var teams := {}
 	for v: Vehicle in vehicles.values():
 		if v.state == Vehicle.ALIVE:
@@ -702,6 +734,55 @@ func _rules(dt: float) -> void:
 		else:
 			var w: Vehicle = teams.values()[0]
 			_finish("%s gewinnt!" % (Net.GANGS[w.team] if mode == "banden" else w.pname), w.team)
+
+
+## Punkte je Seite: Sprossen auf der Leiter, sonst Abschüsse. Bei Gleichstand zählt der ausgeteilte Schaden.
+func score(team: int) -> float:
+	var sum := 0.0
+	for v: Vehicle in vehicles.values():
+		if v.team == team:
+			sum += (v.rung if mode == "leiter" else v.kills) + minf(0.9, (tally[v.vid][1] if tally.has(v.vid) else 0.0) / 100000.0)
+	return sum
+
+
+func _settle() -> void:
+	var best := -1.0
+	var winner := -1
+	var tie := false
+	for v: Vehicle in vehicles.values():
+		if v.team == winner:
+			continue
+		var s := score(v.team)
+		if s > best:
+			best = s
+			winner = v.team
+			tie = false
+		elif is_equal_approx(s, best):
+			tie = true
+	if tie or best < 1.0:
+		_finish("Die Zeit ist um, unentschieden.", -1)
+		return
+	var who := ""
+	for v: Vehicle in vehicles.values():
+		if v.team == winner:
+			who = Net.GANGS[winner] if mode == "banden" else v.pname
+	_finish("Die Zeit ist um, %s gewinnt!" % who, winner)
+
+
+## Startplatz mit dem größten Abstand zum nächsten Gegner.
+func _free_spawn(v: Vehicle) -> int:
+	var best := 0
+	var most := -1.0
+	for i in arena.spawns.size():
+		var near := 400.0
+		for o: Vehicle in vehicles.values():
+			if o != v and o.state != Vehicle.DEAD:
+				near = minf(near, o.global_position.distance_to(arena.spawns[i].origin) * (1.0 if o.team != v.team else 2.0))
+		near += randf() * 12.0
+		if near > most:
+			most = near
+			best = i
+	return best
 
 
 func _any_wreck() -> bool:
@@ -760,14 +841,7 @@ func e_wave(n: int, infos: Array) -> void:
 			vehicles.erase(id)
 		elif v.state == Vehicle.DEAD:
 			# Wer ausgefallen ist, steigt zur nächsten Welle wieder ein
-			_set_dead(v, false)
-			v.state = Vehicle.ALIVE
-			v.armor = v.armor_max * 0.75
-			v.renew()
-			v.global_transform = arena.spawns[v.vid % arena.spawns.size()]
-			v.net_pos = v.global_position
-			v.linear_velocity = Vector3.ZERO
-			v.angular_velocity = Vector3.ZERO
+			_revive(v, v.vid % arena.spawns.size(), 0.75)
 		elif n > 1:
 			# Verschnaufpause: Wer die Welle überstanden hat, wird geflickt
 			v.mend(0.45)
@@ -780,6 +854,50 @@ func e_wave(n: int, infos: Array) -> void:
 		foe.armor = foe.armor_max
 	banner.emit("WELLE %d" % n, Ui.AMBER)
 	Sfx.ui("sirene", -4.0)
+
+
+## Repariert zurück auf die Strecke.
+func _revive(v: Vehicle, spawn: int, share := 1.0) -> void:
+	_set_dead(v, false)
+	v.state = Vehicle.ALIVE
+	v.armor = v.armor_max * share
+	v.renew()
+	v.global_transform = arena.spawns[spawn]
+	v.net_pos = v.global_position
+	v.net_rot = v.quaternion
+	v.net_vel = Vector3.ZERO
+	v.xf_old = v.global_transform
+	v.xf_new = v.global_transform
+	v.linear_velocity = Vector3.ZERO
+	v.angular_velocity = Vector3.ZERO
+
+
+func e_back(vid: int, spawn: int) -> void:
+	var v: Vehicle = vehicles.get(vid)
+	if v == null:
+		return
+	_revive(v, spawn)
+	v.shield_t = 3.0
+	v.turbo = 0.5
+	if mode == "leiter":
+		v.climb(v.rung)
+	if vid == local_vid:
+		banner.emit("WEITER GEHT'S", Ui.AMBER)
+		Sfx.ui("los", -5.0)
+
+
+## Nächste Sprosse der Waffenleiter.
+func e_rung(vid: int, n: int) -> void:
+	var v: Vehicle = vehicles.get(vid)
+	if v == null:
+		return
+	v.climb(n)
+	var weapon: String = Data.WEAPONS[Data.LADDER[n]].name
+	if vid == local_vid:
+		banner.emit(weapon.to_upper(), Ui.AMBER)
+		Sfx.ui("fund", -1.0)
+	elif n >= Data.LADDER.size() - 2:
+		feed.emit("%s hat schon Waffe %d von %d!" % [v.pname, n + 1, Data.LADDER.size()], Ui.RUST)
 
 
 func boom(pos: Vector3, size: float, dirt := false) -> void:
@@ -906,6 +1024,7 @@ func e_state(vid: int, st: int, by: int, weapon: int) -> void:
 		else:
 			Fx.debris(fx, v.global_position, 8, Color("2c2622"), 5.0)
 		_set_dead(v, true)
+		v.back_at = time + COMEBACK
 
 
 ## Totalschaden: Räder, Motorblock und alle Bleche fliegen brennend davon.
@@ -1012,7 +1131,7 @@ func _process(dt: float) -> void:
 	if v == null or v.state == Vehicle.DEAD:
 		return
 	if v.vid == local_vid and v.state == Vehicle.ALIVE:
-		Sfx.drive(v.kind, clampf(absf(v.speed_fwd()) / 34.0, 0.0, 1.3), absf(v.throttle), v.turbo_on, v.drifting and (not v.sim or v.grounded > 1))
+		Sfx.drive(v.kind, clampf(absf(v.speed_fwd()) / Data.FAST, 0.0, 1.3), absf(v.throttle), v.turbo_on, v.drifting and (not v.sim or v.grounded > 1))
 	else:
 		Sfx.engine_off()
 	var here := v.shown()
@@ -1020,7 +1139,13 @@ func _process(dt: float) -> void:
 	f.y *= 0.3
 	f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
 	# In der Kurve schwenkt die Kamera leicht mit, im Drift stärker
-	f = f.rotated(Vector3.UP, v.steer * (0.22 if v.drifting else 0.07))
+	f = f.rotated(Vector3.UP, -v.wheel_at * (0.2 if v.drifting else 0.06))
+	# Die Kamera folgt dem Heck träge, so sieht man den Wagen in die Kurve gehen
+	if cam_who != v.vid or cam_dir.dot(f) < -0.6:
+		cam_dir = f
+		cam_who = v.vid
+	cam_dir = cam_dir.lerp(f, 1.0 - exp(-5.0 * dt)).normalized()
+	f = cam_dir
 	if controls and controls.looking_back():
 		f = -f
 	var big: float = Data.VEHICLES[v.kind].size.z / 4.3
@@ -1046,7 +1171,7 @@ func _process(dt: float) -> void:
 	# Steht etwas im Weg, weicht die Kamera nach oben aus statt ins Heck zu kriechen
 	if under > 8.9:
 		want.y += maxf(0.0, 6.6 - want.distance_to(here.origin)) * 0.6
-	var pace := 3.2 if countdown > 0.0 else 7.5
+	var pace := 3.2 if countdown > 0.0 else 8.5
 	want.y = maxf(want.y, arena.height(want.x, want.z) + 1.4)
 	var at := (cam.global_position - cam_push - Vector3.UP * cam_over).lerp(want, 1.0 - exp(-pace * dt))
 	# Nie in den eigenen Wagen hinein
@@ -1090,13 +1215,15 @@ func _process(dt: float) -> void:
 	var look := here.origin + f * lerpf(1.2, 8.0, smoothstep(1.5, 5.0, Vector2(at.x - here.origin.x, at.z - here.origin.z).length())) + Vector3.UP * 0.7
 	if cam.global_position.distance_to(look) > 1.0:
 		cam.look_at(look)
-	cam_roll = lerpf(cam_roll, v.steer * clampf(v.speed_fwd() / 34.0, 0.0, 1.2) * (0.06 if v.drifting else 0.028), 1.0 - exp(-4.0 * dt))
+	cam_roll = lerpf(cam_roll, -v.wheel_at * clampf(v.speed_fwd() / Data.FAST, 0.0, 1.2) * (0.06 if v.drifting else 0.028), 1.0 - exp(-4.0 * dt))
 	cam.rotate_object_local(Vector3.BACK, -cam_roll)
 	shake = maxf(0.0, shake - dt * 1.8)
-	cam.h_offset = randf_range(-1, 1) * shake * 0.35
-	cam.v_offset = randf_range(-1, 1) * shake * 0.35
+	# Schütteln als Schwingung statt als Zufall je Bild, sonst flimmert es bei hoher Bildrate
+	var beat := Time.get_ticks_msec() * 0.001
+	cam.h_offset = (sin(beat * 61.0) + sin(beat * 97.0 + 1.3)) * 0.5 * shake * 0.35
+	cam.v_offset = (sin(beat * 73.0 + 0.7) + sin(beat * 109.0)) * 0.5 * shake * 0.35
 	kick = maxf(0.0, kick - dt * 5.0)
-	var wide := 64.0 + clampf(absf(v.speed_fwd()) * 0.42, 0, 17) + (13.0 if v.turbo_on else 0.0)
-	cam.fov = lerpf(cam.fov, wide, 1.0 - exp(-6.0 * dt)) - kick * 0.8
+	var wide := 64.0 + clampf(absf(v.speed_fwd()) / Data.FAST, 0.0, 1.5) * 11.0 + (12.0 if v.turbo_on else 0.0)
+	cam.fov = lerpf(cam.fov, wide, 1.0 - exp(-4.0 * dt)) - kick * 0.8
 	if v.turbo_on:
-		shake = maxf(shake, 0.12)
+		shake = maxf(shake, 0.07)

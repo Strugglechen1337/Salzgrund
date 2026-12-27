@@ -4,7 +4,7 @@ extends RigidBody3D
 
 enum { ALIVE, WRECK, DEAD }
 
-const REST := 0.28
+const REST := 0.34
 ## Felder, die einfach herunterzählen
 const CLOCKS := ["stun_t", "snare_t", "shield_t", "boost_t", "fog_t", "nitro_t", "spike_t", "magnet_t", "rapid_t", "leech_t", "drone_t", "beam_t", "flame_t", "flat_t", "dash_t", "pull_t", "ram_cd", "cd_gun", "cd_wpn"]
 ## Zustände, die als Bit zu den Mitspielern gehen, mit Dauer für deren Anzeige
@@ -64,6 +64,8 @@ var pull_t := 0.0
 var pull_by := -1
 var combo := {}
 var kills := 0
+var rung := 0  # Stufe auf der Waffenleiter
+var back_at := 0.0  # Spielzeit des Wiedereinstiegs, für die Anzeige
 var gun_side := 1.0
 var prev_vel := Vector3.ZERO
 var ram_cd := 0.0
@@ -91,6 +93,16 @@ var steer_count := 2
 var wheel_r := 0.55
 var spin := 0.0
 var steer_vis := 0.0
+var gas := 0.0  # Gas und Lenkrad folgen der Eingabe verzögert
+var wheel_at := 0.0
+var sag := PackedFloat32Array([0, 0, 0, 0])  # Federweg je Ecke, für die Räder im Bild
+var hubs_at: Array[Vector3] = []
+var lift := PackedFloat32Array([0, 0, 0, 0, 0, 0])
+var lean := Vector2.ZERO  # Nicken und Wanken des Aufbaus
+var lean_v := Vector2.ZERO
+var lean_old := Vector2.ZERO
+var pace_f := 0.0
+var turn_f := 0.0
 var anchors: Array[Vector3] = []
 var net_pos := Vector3.ZERO
 var net_rot := Quaternion.IDENTITY
@@ -121,8 +133,6 @@ var smoke: CPUParticles3D
 var flames: AudioStreamPlayer3D
 var motor: AudioStreamPlayer3D
 var beam: SpotLight3D
-var body_roll := Vector2.ZERO
-var last_vf := 0.0
 var skid_t := 0.0
 
 
@@ -159,13 +169,11 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	contact_monitor = true
 	max_contacts_reported = 4
 	var pm := PhysicsMaterial.new()
-	pm.friction = 0.25
+	pm.friction = 0.12
 	pm.bounce = 0.15
 	physics_material_override = pm
 	var cs := CollisionShape3D.new()
-	var b := BoxShape3D.new()
-	b.size = s
-	cs.shape = b
+	cs.shape = _hull(s)
 	add_child(cs)
 	anchors = [Vector3(-s.x * 0.45, 0, -s.z * 0.38), Vector3(s.x * 0.45, 0, -s.z * 0.38), Vector3(-s.x * 0.45, 0, s.z * 0.38), Vector3(s.x * 0.45, 0, s.z * 0.38)]
 	var built := VehicleBuilder.build(kind, paint, extra, ups, skin, info.get("art", PackedByteArray()))
@@ -176,6 +184,7 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	wheels = built.wheels
 	steer_count = built.steer
 	wheel_r = built.radius
+	hubs_at.assign(wheels.map(func(w: Node3D) -> Vector3: return w.position))
 	add_child(visual)
 	if not sim:
 		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
@@ -315,6 +324,12 @@ func mend(share: float) -> void:
 
 ## Frisch aus der Werkstatt, für die nächste Welle.
 func renew() -> void:
+	for n in CLOCKS:
+		set(n, 0.0)
+	burn_t = 0.0
+	combo.clear()
+	gas = 0.0
+	wheel_at = 0.0
 	zones = Vector4.ZERO
 	hubs = Vector4.ZERO
 	bare = -1
@@ -335,6 +350,9 @@ func _physics_process(dt: float) -> void:
 			net_pos += net_vel * dt
 		global_position = global_position.lerp(net_pos, 1.0 - exp(-14.0 * dt)) if global_position.distance_to(net_pos) < 12.0 else net_pos
 		quaternion = quaternion.slerp(net_rot, 1.0 - exp(-14.0 * dt))
+		wheel_at = move_toward(wheel_at, -steer, dt * 3.4)
+		_springs()
+		_sway(dt)
 		# Restzeiten laufen zur Anzeige mit, das Ende bestimmt der Gastgeber
 		for f in FLAGS:
 			if get(f[0]) > 0.0:
@@ -346,8 +364,9 @@ func _physics_process(dt: float) -> void:
 		set(n, maxf(0.0, get(n) - dt))
 	prev_vel = linear_velocity
 	_suspension(dt)
+	_sway(dt)
 	if game.arena.storm > 0.2:
-		apply_central_force(game.arena.wind_dir * mass * 2.4 * game.arena.storm * clampf(1500.0 / mass, 0.5, 1.4))
+		apply_central_force(game.arena.wind_dir * mass * 1.6 * game.arena.storm * clampf(1500.0 / mass, 0.5, 1.4))
 	if global_position.y < -25.0:
 		global_position = Vector3(global_position.x * 0.8, 15.0, global_position.z * 0.8)
 		linear_velocity = Vector3.ZERO
@@ -359,7 +378,7 @@ func _suspension(dt: float) -> void:
 	var full := Data.VEHICLES[kind].size.y * 0.5 + 0.1 + wheel_r + REST as float
 	var g := 18.0
 	var k := mass * g / (4.0 * REST)
-	var c := 0.9 * sqrt(k * mass / 4.0)
+	var c := 1.05 * sqrt(k * mass / 4.0)
 	grounded = 0
 	var normal := Vector3.ZERO
 	for i in 4:
@@ -370,16 +389,23 @@ func _suspension(dt: float) -> void:
 		q.exclude = [get_rid()]
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():
+			sag[i] = lerpf(sag[i], -0.2, 0.2)
 			continue
 		grounded += 1
 		normal += hit.normal
 		var comp: float = reach - from.distance_to(hit.position)
+		sag[i] = clampf(comp - REST, -0.2, 0.22)
 		var off := from - global_position
 		var v := (linear_velocity + angular_velocity.cross(off)).dot(up)
 		apply_force(up * clampf(k * comp - c * v, 0.0, k * REST * 5.0), off)
 	var can_drive: bool = state == ALIVE and stun_t <= 0.0 and game.running
-	var th := throttle if can_drive else 0.0
-	var st := steer if can_drive else 0.0
+	# Das Gaspedal braucht einen Moment, das Lenkrad auch; zurück in die Mitte geht es schneller
+	var push := throttle if can_drive else 0.0
+	gas = move_toward(gas, push, dt * (1.9 if absf(push) > absf(gas) and push * gas >= 0.0 else 5.0))
+	var turn := -steer if can_drive else 0.0
+	wheel_at = move_toward(wheel_at, turn, dt * (3.2 if absf(turn) > absf(wheel_at) and turn * wheel_at >= 0.0 else 4.6))
+	var th := gas
+	var st := -wheel_at
 	if grounded > 0:
 		normal = normal.normalized()
 		# An Steilwänden finden die Reifen keinen Halt
@@ -397,47 +423,57 @@ func _suspension(dt: float) -> void:
 		turbo_on = can_drive and (((bits & 32) != 0 and turbo > 0.02) or nitro_t > 0.0) and th >= 0.0 and snare_t <= 0.0
 		if turbo_on:
 			if nitro_t <= 0.0:
-				turbo = maxf(0.0, turbo - 0.42 * dt / (1.0 + 0.09 * ups[Garage.TURBO]))
-			top *= 1.5
-			acc *= 2.4
+				turbo = maxf(0.0, turbo - 0.33 * dt / (1.0 + 0.09 * ups[Garage.TURBO]))
+			top *= 1.55
+			acc *= 2.3
 			th = 1.0
+			gas = 1.0
 		var want := th * top
 		var brake: bool = (bits & 1) != 0 and can_drive
 		# Handbremse mit Gas ist Driften, ohne Gas ist sie eine Bremse
-		drifting = brake and absf(vs) > 3.0 and absf(vf) > 6.0
+		drifting = brake and absf(vs) > 2.0 and absf(vf) > 5.0
 		if drifting:
-			turbo = minf(1.0, turbo + (0.16 + 0.02 * absf(vs)) * dt * (1.0 + 0.12 * ups[Garage.TURBO]))
+			turbo = minf(1.0, turbo + (0.16 + 0.03 * absf(vs)) * dt * (1.0 + 0.12 * ups[Garage.TURBO]))
 		elif not turbo_on:
-			turbo = minf(1.0, turbo + 0.03 * dt * (1.0 + 0.12 * ups[Garage.TURBO]))
+			turbo = minf(1.0, turbo + 0.05 * dt * (1.0 + 0.12 * ups[Garage.TURBO]))
 		if dash_t <= 0.0:
-			var limit := acc
-			if absf(th) < 0.05:
-				limit = 5.0 if can_drive else 12.0
+			# Voller Zug erst nach dem Anrollen, gegen Ende geht dem Motor die Luft aus
+			var ease := clampf(vf * th / maxf(top, 1.0), 0.0, 1.0)
+			var limit := acc * lerpf(0.72, 1.0, smoothstep(0.0, 0.16, ease)) * (1.0 - 0.6 * ease * ease)
+			if turbo_on:
+				limit = acc
+			if vf > top + 1.0:
+				limit = 4.5  # nach dem Turbo rollt der Wagen aus, statt zu bremsen
+			elif absf(th) < 0.05:
+				limit = 3.2 if can_drive else 8.0
 			elif vf * th < 0.0:
-				limit = 34.0
+				limit = 17.0
 			if brake:
-				limit = acc * 0.8 if th > 0.3 else 22.0
+				limit = acc * 0.8 if th > 0.3 else 15.0
 				want = want if th > 0.3 else 0.0
 			apply_central_force(fwd * clampf((want - vf) * 4.0, -limit, limit) * mass * grip_k)
+			# Am Hang hilft der Motor nach, sonst bliebe ein schwerer Wagen stehen
+			apply_central_force(fwd * 18.0 * fwd.y * 0.85 * minf(1.0, absf(th) * 1.5) * mass * grip_k)
 			# Abtrieb hält den Wagen bei Tempo am Boden
 			apply_central_force(-up * mass * absf(vf) * 0.12)
-		var grip := 1.9 if brake else (5.0 if turbo_on else 7.5) * hold_v
+		# Seitenhalt: weich genug, dass das Heck in der Kurve ein wenig nachschiebt
+		var grip: float = 1.3 if brake else (3.6 + 0.16 * Data.VEHICLES[kind].handling) * (0.8 if turbo_on else 1.0) * hold_v
 		if flat_t > 0.0:
 			grip *= 0.45
 		if bare >= 0:
 			grip *= 0.8
 		if stun_t > 0.0 or state == WRECK:
-			grip = 1.5
+			grip = 1.3
 		apply_central_force(-side * vs * grip * mass * grip_k)
 		# Einseitiger Schaden lässt den Wagen leicht zur Seite ziehen
 		st = clampf(st + (zones.w - zones.z) * 0.07 * absf(th), -1.0, 1.0)
 		if bare >= 0:
 			# Die schleifende Achse zieht den Wagen deutlich auf ihre Seite
 			st = clampf(st + (-0.24 if bare % 2 == 0 else 0.24) * clampf(absf(vf) / 12.0, 0.0, 1.0), -1.0, 1.0)
-		var rate := -st * turn_v * clampf(vf / 7.0, -1.0, 1.0) * (1.5 if brake else 1.0)
-		rate *= lerpf(1.0, 0.72, clampf(absf(vf) / 34.0, 0.0, 1.0))
+		var rate := -st * turn_v * clampf(vf / 7.5, -1.0, 1.0) * (1.55 if brake else 1.0)
+		rate *= lerpf(1.0, 0.78, clampf(absf(vf) / Data.FAST, 0.0, 1.0))
 		var yaw := angular_velocity.dot(up)
-		angular_velocity += up * (rate - yaw) * minf(1.0, 9.0 * dt) * grip_k
+		angular_velocity += up * (rate - yaw) * minf(1.0, 5.0 * dt) * grip_k
 		flip_t = 0.0
 		_unwedge(dt)
 	else:
@@ -460,6 +496,31 @@ func _suspension(dt: float) -> void:
 				angular_velocity = Vector3.ZERO
 
 
+## Federwege auf Mitspieler-Geräten, nur fürs Bild.
+func _springs() -> void:
+	var up := global_basis.y
+	var space := get_world_3d().direct_space_state
+	var full := Data.VEHICLES[kind].size.y * 0.5 + 0.1 + wheel_r + REST as float
+	for i in 4:
+		var from := to_global(anchors[i])
+		var q := PhysicsRayQueryParameters3D.create(from, from - up * full, 1)
+		var hit := space.intersect_ray(q)
+		sag[i] = lerpf(sag[i], -0.2 if hit.is_empty() else clampf(full - from.distance_to(hit.position) - REST, -0.2, 0.22), 0.35)
+
+
+## Der Aufbau federt nach: taucht beim Bremsen ein, hebt beim Gasgeben die Nase, wankt in Kurven. Eine gedämpfte
+## Feder im Takt der Physik, damit nichts zuckt, wenn das Bild schneller läuft.
+func _sway(dt: float) -> void:
+	var v := linear_velocity if sim else net_vel
+	var was := pace_f
+	pace_f = lerpf(pace_f, v.dot(forward()), 0.2)
+	turn_f = lerpf(turn_f, (angular_velocity.dot(global_basis.y) if sim else wheel_at * turn_v * clampf(pace_f / 7.5, -1.0, 1.0)), 0.2)
+	var goal := Vector2(clampf((pace_f - was) / dt * 0.0062, -0.085, 0.085), clampf(-turn_f * pace_f * 0.0036, -0.11, 0.11))
+	lean_old = lean
+	lean_v += ((goal - lean) * 52.0 - lean_v * 6.2) * dt
+	lean += lean_v * dt
+
+
 ## Zwischen Felsen verkeilt: Wer vor und zurück vergeblich Gas gibt, wird angehoben und zur Arenamitte geschoben.
 func _unwedge(dt: float) -> void:
 	if global_position.distance_to(wedge_pos) > 1.2 or state != ALIVE or stun_t > 0.0:
@@ -480,18 +541,64 @@ func _unwedge(dt: float) -> void:
 		angular_velocity = Vector3.ZERO
 
 
+## Kasten mit gebrochenen Ecken und Kufen: An Felskanten und Pfosten gleitet er ab, statt mit der Ecke einzuhaken.
+static func _hull(s: Vector3) -> ConvexPolygonShape3D:
+	var h := s * 0.5
+	var cut := minf(0.55, h.x * 0.55)
+	var pts := PackedVector3Array()
+	for x in [-1.0, 1.0]:
+		for z in [-1.0, 1.0]:
+			for y in [-h.y + minf(0.42, h.y), h.y * 0.5]:
+				pts.append(Vector3(x * h.x, y, z * (h.z - cut * 1.5)))
+				pts.append(Vector3(x * (h.x - cut), y, z * h.z))
+			pts.append(Vector3(x * h.x * 0.8, h.y, z * h.z * 0.8))
+			pts.append(Vector3(x * (h.x - 0.28), -h.y, z * (h.z - 0.9)))
+	var c := ConvexPolygonShape3D.new()
+	c.points = pts
+	return c
+
+
+## An Fels und Wand entlangschrammen statt kleben: Das Tempo längs der Wand bleibt, die Schnauze dreht von ihr weg.
+func _integrate_forces(s: PhysicsDirectBodyState3D) -> void:
+	if not sim or state != ALIVE or s.get_contact_count() == 0:
+		return
+	var wall := Vector3.ZERO
+	for i in s.get_contact_count():
+		var n := s.get_contact_local_normal(i)
+		if absf(n.y) < 0.65 and s.get_contact_collider_object(i) is StaticBody3D:
+			wall += n
+	wall.y = 0.0
+	if wall.length() < 0.1:
+		return
+	wall = wall.normalized()
+	var v := s.linear_velocity
+	var along := Vector3(prev_vel.x, 0, prev_vel.z).slide(wall)
+	var now := Vector3(v.x, 0, v.z).slide(wall)
+	if along.length() > 2.0 and now.dot(along) < along.length_squared() * 0.96:
+		s.linear_velocity += along * 0.96 - now
+	var f := forward()
+	var into := -f.dot(wall)
+	if into > 0.08 and gas > 0.2:
+		# Wer frontal davorsteht, dreht dahin, wohin er lenkt
+		var turn := signf(f.cross(wall).y)
+		if into > 0.94 and absf(wheel_at) > 0.3:
+			turn = signf(wheel_at)
+		var spin := s.angular_velocity.dot(Vector3.UP)
+		s.angular_velocity += Vector3.UP * (turn * (0.6 + 1.6 * into) - spin) * minf(1.0, 7.0 * s.step)
+
+
 func _on_body(other: Node) -> void:
 	if state == DEAD:
 		return
 	if other.has_meta("prop"):
 		# Mit Schwung durch Fässer und Bleche brechen statt daran hängen zu bleiben
 		var v := prev_vel.length()
-		if v > 11.0:
+		if v > 5.0:
 			var i: int = other.get_meta("prop")
 			var explosive: bool = game.arena.props[i].explosive
-			game.damage_prop(i, v * 3.2, vid)
+			game.damage_prop(i, v * 6.5, vid)
 			if game.arena.props[i].hp <= 0.0:
-				set_deferred("linear_velocity", prev_vel * (0.92 if explosive else 0.75))
+				set_deferred("linear_velocity", prev_vel * (0.92 if explosive else 0.85))
 		return
 	if other.has_meta("turm"):
 		game.arms.hurt_turret(other.get_meta("turm"), prev_vel.length() * 3.0)
@@ -501,22 +608,22 @@ func _on_body(other: Node) -> void:
 	if not (other is Vehicle):
 		# Harter Aufprall auf Fels oder Beton: Blech verbeult, Panzerung leidet kaum
 		var loss := prev_vel.length() - linear_velocity.length()
-		if loss > 11.0:
+		if loss > 8.5:
 			ram_cd = 0.4
 			var ahead := global_position + prev_vel.normalized() * 4.0
 			var tough: float = 1.0 - 0.12 * ups[Garage.RAMME]
-			hurt_zone(loss * 0.9 * tough, ahead)
-			game.damage(self, (loss - 9.0) * 0.35 * tough, -1, 93)
+			hurt_zone(loss * 1.2 * tough, ahead)
+			game.damage(self, (loss - 7.0) * 0.45 * tough, -1, 93)
 			game.ev("crash", [vid, ahead, loss])
 		return
 	var o: Vehicle = other
 	var dir := (o.global_position - global_position).normalized()
 	var rel := (prev_vel - o.prev_vel).dot(dir)
 	var mine := prev_vel.dot(dir)
-	if rel < 7.0 or mine < 3.0:
+	if rel < 5.0 or mine < 2.0:
 		return
 	ram_cd = 0.5
-	var dmg: float = (rel - 5.0) * 0.8 * clampf(mass / o.mass, 0.5, 2.0) * (1.0 + 0.14 * ups[Garage.RAMME])
+	var dmg: float = (rel - 3.5) * 1.1 * clampf(mass / o.mass, 0.5, 2.0) * (1.0 + 0.14 * ups[Garage.RAMME])
 	game.ev("crash", [vid, (global_position + o.global_position) * 0.5, rel])
 	if o.spike_t > 0.0 and o.team != team:
 		game.damage(self, dmg * 1.4, o.vid, 90, -dir * mass * 3.0, o.global_position)
@@ -642,10 +749,21 @@ func _process(dt: float) -> void:
 	var vf := speed_fwd()
 	_show_wheel(vf)
 	spin = fposmod(spin - vf / wheel_r * dt, TAU)
-	steer_vis = lerpf(steer_vis, -steer * 0.5, 1.0 - exp(-10.0 * dt))
+	steer_vis = lerpf(steer_vis, wheel_at * 0.5, 1.0 - exp(-16.0 * dt))
 	var wobble := 0.12 if flat_t > 0.0 else 0.0
+	# Der Aufbau neigt sich, die Räder bleiben am Boden und federn einzeln
+	var k := Engine.get_physics_interpolation_fraction()
+	var tilt := lean_old.lerp(lean, k)
+	var slump := (0.07 if lost_wheel % 2 == 0 else -0.07) if state == WRECK else 0.0
+	var sway := Transform3D(Basis.from_euler(Vector3(tilt.x, 0, tilt.y + slump)), Vector3.ZERO)
+	var level := sway.affine_inverse()
 	for i in wheels.size():
-		wheels[i].rotation = Vector3(spin, steer_vis if i < steer_count else 0.0, sin(spin * 2.0 + i) * wobble)
+		var at := hubs_at[i]
+		var along := clampf((at.z - anchors[0].z) / (anchors[2].z - anchors[0].z), 0.0, 1.0)
+		var side := 0 if at.x < 0.0 else 1
+		var travel := lerpf(sag[side], sag[side + 2], along)
+		lift[i] = lerpf(lift[i], travel, 1.0 - exp(-22.0 * dt))
+		wheels[i].transform = level * Transform3D(Basis.from_euler(Vector3(spin, steer_vis if i < steer_count else 0.0, sin(spin * 2.0 + i) * wobble), EULER_ORDER_YXZ), at + Vector3.UP * lift[i])
 	_rattle(vf)
 	# Flammen wehen gegen die Fahrtrichtung
 	if fire_fx.visible:
@@ -667,21 +785,16 @@ func _process(dt: float) -> void:
 		beam.visible = state == ALIVE and not fog and (zones.x < 0.6 or fmod(Time.get_ticks_msec() * 0.001 + vid, 1.7) > 0.5 + zones.x * 0.4)
 	_loop(flames, "flamme", flame_on, -2.0)
 	_extras(dt)
-	# Karosserie neigt sich in Kurven und beim Beschleunigen
-	var push := clampf((vf - last_vf) / maxf(dt, 0.001), -40.0, 40.0)
-	last_vf = vf
-	body_roll = body_roll.lerp(Vector2(push * 0.0022, steer * clampf(vf / 30.0, -1.0, 1.0) * (0.13 if drifting else 0.08)), 1.0 - exp(-6.0 * dt))
-	var lean := 0.07 if state == WRECK else 0.0
-	visual.global_transform = shown() * Transform3D(Basis.from_euler(Vector3(body_roll.x, 0, body_roll.y + (lean if lost_wheel % 2 == 0 else -lean))), Vector3.ZERO)
+	visual.global_transform = shown() * sway
 	skid_t -= dt
 	if drifting and skid_t <= 0.0:
 		skid_t = 0.04
 		game.skid(self)
-	dust.emitting = absf(vf) > 9.0 and (not sim or grounded > 1)
+	dust.emitting = absf(vf) > 6.5 and (not sim or grounded > 1)
 	var near: bool = vid != game.local_vid and state == ALIVE
 	_loop(motor, "motor%d" % MOTOR[kind], near, -7.0)
 	if near:
-		motor.pitch_scale = 0.75 + clampf(absf(vf) / 34.0, 0.0, 1.3)
+		motor.pitch_scale = 0.75 + clampf(absf(vf) / Data.FAST, 0.0, 1.3)
 
 
 func silence() -> void:
@@ -772,6 +885,16 @@ func arm_up() -> void:
 	special = 1
 
 
+## Waffenleiter: genau eine Waffe, unbegrenzt Munition, keine Spezialwaffe.
+func climb(n: int) -> void:
+	rung = n
+	var w: int = Data.LADDER[mini(n, Data.LADDER.size() - 1)]
+	slots = [[w, Data.WEAPONS[w].max]]
+	slot = 0
+	special = 0
+	latch = false
+
+
 func give(type: int) -> void:
 	if Data.TIMED.has(type):
 		set(Data.TIMED[type][0], Data.TIMED[type][1])
@@ -799,6 +922,8 @@ func give(type: int) -> void:
 
 
 func use_ammo(n: int) -> void:
+	if game.mode == "leiter":
+		return
 	slots[slot][1] -= n
 	if slots[slot][1] <= 0:
 		slots.remove_at(slot)

@@ -75,7 +75,11 @@ const ARENAS: Array[Dictionary] = [
 	{"id": "stadt", "name": "Versandete Stadt", "text": "Die Dünen haben die Häuser halb verschluckt, und der nächste Sturm kommt bald."},
 	{"id": "canyon", "name": "Roter Canyon", "text": "Tafelberge, Felsbögen und Staubpisten. Wer oben auf dem Plateau steht, hat das Sagen."},
 ]
-const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "wellen": "Überfall (gemeinsam)"}
+const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "wellen": "Überfall (gemeinsam)"}
+## Waffenleiter: Jeder Abschuss mit der aktuellen Waffe bringt die nächste, der Abschuss mit der letzten gewinnt.
+const LADDER := [DREH, ROHR, SCHROT, SPUER, BLITZ, FLAMME, HAFT, SCHIENE]
+## Nach dem Totalschaden: 0 heißt zuschauen, sonst Minuten, in denen man immer wieder einsteigt
+const COMEBACK := {0: "Zuschauen", 3: "Weiterfahren, 3 Minuten", 5: "Weiterfahren, 5 Minuten", 8: "Weiterfahren, 8 Minuten"}
 
 
 static func drop_name(t: int) -> String:
@@ -100,12 +104,17 @@ static func icon(name: String) -> Texture2D:
 	return _icons[name]
 
 
+## Tempo, bei dem Motorklang, Kamera und Lenkung „schnell“ meinen. Nur mit Turbo fährt man darüber.
+const FAST := 24.0
+
+
+## Meter je Sekunde ohne Turbo: 70 bis 92 km/h.
 static func top_speed(k: int) -> float:
-	return 17.0 + 1.9 * float(VEHICLES[k].speed)
+	return 15.5 + 1.0 * float(VEHICLES[k].speed)
 
 
 static func acceleration(k: int) -> float:
-	return 9.0 + 1.5 * float(VEHICLES[k].accel)
+	return 4.4 + 0.42 * float(VEHICLES[k].accel)
 
 
 static func max_armor(k: int) -> float:
@@ -113,4 +122,4 @@ static func max_armor(k: int) -> float:
 
 
 static func turn_rate(k: int) -> float:
-	return 1.5 + 0.13 * float(VEHICLES[k].handling)
+	return 1.2 + 0.085 * float(VEHICLES[k].handling)

@@ -112,6 +112,9 @@ func drive(v: Vehicle, dt: float) -> void:
 	if v.stun_t > 0.0:
 		return
 	var haste := 0.55 if v.rapid_t > 0.0 else 1.0
+	# Auf der Waffenleiter gibt es kein Bord-MG: Beide Feuerknöpfe bedienen die eine Waffe
+	if game.mode == "leiter":
+		v.bits = v.bits & ~18 | (4 if v.bits & 2 else 0)
 	if v.bits & 2 and v.cd_gun <= 0.0:
 		v.cd_gun = Data.WEAPONS[0].cd * haste
 		_bullet(v, Data.MG, 0.016)
@@ -415,7 +418,8 @@ func tick(dt: float) -> void:
 			f.node.queue_free()
 			fields.erase(id)
 	for id in turrets.keys():
-		_turret_tick(id, turrets[id], dt)
+		if turrets.has(id):
+			_turret_tick(id, turrets[id], dt)
 
 
 func _shot_tick(id: int, s: Dictionary, dt: float) -> void:
