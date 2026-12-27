@@ -118,6 +118,9 @@ func _gun(vid: int, weapon: int, from: Vector3, to: Vector3, hit: int) -> void:
 	if not active or not vehicles.has(vid):
 		return
 	var hot := weapon == Data.DREH
+	if weapon != Data.TURM:
+		var v: Vehicle = vehicles[vid]
+		from = v.gun_tip(signf(v.to_local(from).x))
 	Fx.line(fx, from.lerp(to, 0.08), to, Color(1, 0.8, 0.4, 0.85), 0.09 if hot else 0.06, 0.05)
 	Fx.muzzle(fx, from, (to - from).normalized(), 1.25 if hot else 0.95)
 	var shooter: Vehicle = vehicles[vid]
@@ -150,6 +153,8 @@ func start(c: Dictionary) -> void:
 	add_child(arena)
 	arena.build(c.seed)
 	Fx.set_dim(1.0 - 0.62 * arena.look.night)
+	Fx.earth = arena.look.dust.lerp(arena.look.light, 0.4)
+	Fx.lean = arena.mobile
 	arms = Arsenal.new()
 	arms.game = self
 	add_child(arms)
@@ -540,6 +545,8 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 		v.apply_central_impulse(impulse)
 	if a and a.boost_t > 0.0:
 		amount *= 2.0
+	if a and weapon < 90:
+		amount *= 1.0 + (0.09 * a.ups[Garage.DACH] if weapon in [Data.MG, Data.DREH, Data.TURM] else 0.06 * a.ups[Garage.ROHRE])
 	if a and a.peer == 0 and weapon != Arsenal.BURN:
 		amount *= [0.5, 0.75, 1.0][difficulty]
 	# Lange Runden spitzen sich zu: ab zwei Minuten wächst jeder Schaden
@@ -696,7 +703,8 @@ func _next_wave() -> void:
 	names.shuffle()
 	for i in n:
 		next_id += 1
-		infos.append({"vid": 1000 + next_id, "peer": 0, "kind": randi() % Data.VEHICLES.size(), "paint": randi() % Garage.PAINTS.size() if randf() < 0.5 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.4 else 0, "name": names[i], "team": 2})
+		infos.append({"vid": 1000 + next_id, "peer": 0, "kind": randi() % Data.VEHICLES.size(), "paint": randi() % Garage.PAINTS.size() if randf() < 0.5 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.4 else 0, "name": names[i], "team": 2,
+			"ups": Garage.random_ups(roundi(cfg.get("level", 0.0) * 0.6 + wave * 0.7))})
 	ev("wave", [wave + 1, infos])
 
 
@@ -983,7 +991,7 @@ func _process(dt: float) -> void:
 	var roof := arms.ray(here.origin, here.origin + Vector3.UP * 9.0, 1)
 	var under: float = 9.0 if roof.is_empty() else roof.position.y - here.origin.y
 	var top := here.origin + Vector3.UP * minf(2.6, under - 0.4)
-	var want := here.origin - f * (7.2 + 2.1 * big) + Vector3.UP * (2.5 + 1.3 * big)
+	var want := here.origin - f * (5.9 + 2.0 * big) + Vector3.UP * (1.85 + 1.1 * big)
 	# Verdeckt etwas die Sicht, erst höher schauen, sonst näher heran
 	for lift in [0.0, 2.0, 4.5, 7.5]:
 		if under < 8.9 and want.y + lift > here.origin.y + under - 0.4:
@@ -997,16 +1005,16 @@ func _process(dt: float) -> void:
 			want.y += lift
 			break
 		if lift == 7.5:
-			want = hit.position + (top - want).normalized() * 0.5
+			want = hit.position + (top - want).normalized() * 0.9
 	# Steht etwas im Weg, weicht die Kamera nach oben aus statt ins Heck zu kriechen
 	if under > 8.9:
-		want.y += maxf(0.0, 7.5 - want.distance_to(here.origin)) * 0.6
+		want.y += maxf(0.0, 6.6 - want.distance_to(here.origin)) * 0.6
 	var pace := 3.2 if countdown > 0.0 else 7.5
 	want.y = maxf(want.y, arena.height(want.x, want.z) + 1.4)
 	var at := cam.global_position.lerp(want, 1.0 - exp(-pace * dt))
 	# Nie in den eigenen Wagen hinein
 	var gap := at - here.origin
-	var least := 4.6 + big
+	var least := 4.1 + big
 	if gap.length() < least and under > 8.9:
 		at = here.origin + (gap.normalized() * 0.4 + Vector3.UP * 0.6 - f * 0.4).normalized() * least
 	# Bleibt die Sicht länger als einen Wimpernschlag verdeckt (Rampe, Brücke), springt die Kamera davor

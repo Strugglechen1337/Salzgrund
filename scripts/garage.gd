@@ -1,5 +1,6 @@
 class_name Garage
-## Werkstatt: Lackierungen und Anbauteile, die man sich mit Schrott aus gefahrenen Runden freischaltet. Rein optisch.
+## Werkstatt: Mit Schrott aus gefahrenen Runden baut man jeden Wagen einzeln aus. Lackierungen und Anbauteile schaltet der
+## insgesamt gesammelte Schrott frei, sie kosten nichts und sind rein optisch.
 
 ## need: gesammelter Schrott, ab dem es freigeschaltet ist. pattern siehe shaders/surface.gdshader
 const PAINTS: Array[Dictionary] = [
@@ -31,14 +32,105 @@ const MOUNTS: Array[Dictionary] = [
 	{"front": Vector3(0, 0.25, -2.95), "roof": Vector3(0, 1.70, -1.15), "rear": Vector3(0.95, 0.7, 2.6), "side": Vector3(0, 0.6, -0.1)},
 	{"front": Vector3(0, -0.22, -2.2), "roof": Vector3(0, 0.32, 0.25), "rear": Vector3(0.75, 0.45, 1.9), "side": Vector3(0, -0.3, 1.2)},
 	{"front": Vector3(0, 0.05, -1.9), "roof": Vector3(0, 0.92, -0.05), "rear": Vector3(0.6, 0.5, 1.55), "side": Vector3(0, -0.1, 1.15)},
+	{"front": Vector3(0, -0.28, -2.5), "roof": Vector3(0, 0.40, 0.3), "rear": Vector3(0.72, 0.05, 2.1), "side": Vector3(0, -0.2, 1.2)},
 ]
+## Ausbau: je Wagen fünf Stufen. gain beschreibt eine Stufe, die Wirkung steht in vehicle.gd und game.gd.
+enum { MOTOR, PANZER, FAHRWERK, DACH, ROHRE, RAMME, TURBO }
+const UPGRADES: Array[Dictionary] = [
+	{"name": "Motor", "icon": "motor", "gain": "+3 % Tempo, +6 % Antritt"},
+	{"name": "Panzerung", "icon": "schild", "gain": "+7 % Panzerung"},
+	{"name": "Fahrwerk", "icon": "reifen", "gain": "+4 % Lenkung, +5 % Halt, zähere Räder"},
+	{"name": "Dachgeschütz", "icon": "mg", "gain": "+9 % Schaden mit MG und Drehkanone"},
+	{"name": "Raketenrohre", "icon": "hagel", "gain": "+6 % Schaden aller schweren Waffen, +1 Startrakete"},
+	{"name": "Ramme", "icon": "ramme", "gain": "+14 % Rammschaden, weniger eigene Beulen"},
+	{"name": "Turbo", "icon": "nitro", "gain": "+9 % Laufzeit, lädt 12 % schneller"},
+]
+const COST: Array[int] = [40, 80, 140, 220, 320]
 const AWARDS := [["Vollstrecker", 0, 1.0], ["Abrissbirne", 1, 60.0], ["Kettenreaktion", 4, 3.0], ["Kugelfang", 2, 80.0], ["Sammler", 3, 3.0], ["Kilometerfresser", 5, 400.0]]
 
-static var scrap := 0
+static var scrap := 0  # insgesamt gesammelt
+static var spent := 0  # davon in Ausbauten gesteckt
+static var ups: Array = Data.VEHICLES.map(func(_v: Dictionary) -> Array: return none())
 static var rounds := 0
 static var wins := 0
 static var kills := 0
 static var best_wave := 0
+
+
+static func none() -> Array:
+	var out := []
+	out.resize(UPGRADES.size())
+	out.fill(0)
+	return out
+
+
+## Fremde Angaben auf sieben gültige Stufen bringen.
+static func tidy_ups(from: Variant) -> Array:
+	var out := none()
+	if from is Array:
+		for i in mini(out.size(), from.size()):
+			out[i] = clampi(int(from[i]), 0, COST.size()) if typeof(from[i]) in [TYPE_INT, TYPE_FLOAT] else 0
+	return out
+
+
+static func total(list: Array) -> int:
+	var n := 0
+	for x in list:
+		n += int(x)
+	return n
+
+
+static func money() -> int:
+	return maxi(0, scrap - spent)
+
+
+## Preis der nächsten Stufe, -1 wenn voll ausgebaut.
+static func price(kind: int, what: int) -> int:
+	var at: int = ups[kind][what]
+	return COST[at] if at < COST.size() else -1
+
+
+static func buy(kind: int, what: int) -> bool:
+	var p := price(kind, what)
+	if p < 0 or p > money():
+		return false
+	spent += p
+	ups[kind][what] += 1
+	return true
+
+
+## Ausbau für die KI: so viele Stufen, zufällig verteilt.
+static func random_ups(points: int) -> Array:
+	var out := none()
+	for i in clampi(points, 0, out.size() * COST.size()):
+		var free := range(out.size()).filter(func(k: int) -> bool: return out[k] < COST.size())
+		out[free.pick_random()] += 1
+	return out
+
+
+const RANKS := [[0, "Serienwagen"], [1, "Plünderer"], [9, "Sturmwagen"], [18, "Panzerjäger"], [28, "Kriegsmaschine"]]
+
+
+static func rank(list: Array) -> String:
+	var n := total(list)
+	var out := ""
+	for r in RANKS:
+		if n >= r[0]:
+			out = r[1]
+	return out
+
+
+## Werte für die Balken der Werkstatt, 0 bis 1.
+static func stats(kind: int, u: Array) -> Array:
+	return [
+		["Tempo", Data.top_speed(kind) * (1.0 + 0.03 * u[MOTOR]) / 41.5],
+		["Antritt", Data.acceleration(kind) * (1.0 + 0.06 * u[MOTOR]) / 29.5],
+		["Panzerung", Data.max_armor(kind) * (1.0 + 0.07 * u[PANZER]) / 513.0],
+		["Lenkung", Data.turn_rate(kind) * (1.0 + 0.04 * u[FAHRWERK]) / 3.2],
+		["Feuerkraft", 0.5 * (1.0 + 0.09 * u[DACH] + 0.06 * u[ROHRE]) / 0.875],
+		["Rammkraft", pow(Data.VEHICLES[kind].mass / 3000.0, 0.45) * (1.0 + 0.14 * u[RAMME]) / 1.7],
+		["Turbo", 0.6 * (1.0 + 0.105 * u[TURBO]) / 0.915],
+	]
 
 
 static func open(list: Array[Dictionary], i: int) -> bool:

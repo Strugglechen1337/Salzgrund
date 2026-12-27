@@ -3,11 +3,11 @@ class_name Models
 
 # Reihenfolge wie IDS in tools/blender/models.py: Farbe, Metall, Rauheit, Abrieb, Rost, Staub, Relief, Maßstab, Leuchten
 const LOOK := {
-	"lack": ["7a8488", 0.0, 0.36, 0.8, 0.5, 0.3, 0.07, 0.55, 0.0],
-	"lack2": ["8a3a28", 0.0, 0.38, 0.8, 0.5, 0.3, 0.07, 0.55, 0.0],
-	"weiss": ["b9b3a4", 0.0, 0.55, 0.9, 0.3, 0.3, 0.07, 0.55, 0.0],
-	"stahl": ["5a5e60", 0.8, 0.4, 0.0, 0.35, 0.3, 0.06, 0.8, 0.0],
-	"dunkel": ["1d2022", 0.5, 0.45, 0.0, 0.2, 0.3, 0.1, 0.9, 0.0],
+	"lack": ["7a8488", 0.0, 0.36, 0.8, 0.5, 0.3, 0.022, 0.55, 0.0],
+	"lack2": ["8a3a28", 0.0, 0.38, 0.8, 0.5, 0.3, 0.022, 0.55, 0.0],
+	"weiss": ["b9b3a4", 0.0, 0.55, 0.9, 0.3, 0.3, 0.025, 0.55, 0.0],
+	"stahl": ["5a5e60", 0.8, 0.4, 0.0, 0.35, 0.3, 0.028, 0.8, 0.0],
+	"dunkel": ["1d2022", 0.5, 0.45, 0.0, 0.2, 0.3, 0.04, 0.9, 0.0],
 	"messing": ["b08a48", 0.95, 0.28, 0.0, 0.05, 0.22, 0.05, 0.7, 0.0],
 	"gummi": ["1b1b1c", 0.0, 0.88, 0.0, 0.0, 0.45, 0.14, 0.9, 0.0],
 	"felge": ["6d685c", 0.5, 0.45, 0.8, 0.6, 0.3, 0.08, 0.8, 0.0],
@@ -33,6 +33,7 @@ const PAINT := [
 	{"lack": "4a5654", "lack2": "a5661f"},
 	{"lack": "33383f", "lack2": "a3301c"},
 	{"lack": "b5532a", "lack2": "b7ab8e"},
+	{"lack": "9a3d1b", "lack2": "232326"},
 ]
 
 static var _parts := {}
@@ -51,36 +52,10 @@ static func grain() -> Texture2D:
 	return _grain
 
 
-## Rechnet die Struktur aus; tools/vorbereiten.gd legt sie als Bild ab, damit der Start schnell geht.
-static func bake_grain() -> Image:
-	var n := 256
-	var im: Array[Image] = []
-	for i in 3:
-		var f := FastNoiseLite.new()
-		f.seed = 3 + i
-		f.frequency = [0.02, 0.07, 0.045][i]
-		f.fractal_octaves = [5, 4, 1][i]
-		if i == 2:
-			f.noise_type = FastNoiseLite.TYPE_CELLULAR
-			f.fractal_type = FastNoiseLite.FRACTAL_NONE
-			f.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
-		im.append(f.get_seamless_image(n, n))
-	var data := PackedByteArray()
-	data.resize(n * n * 3)
-	var r := im[0].get_data()
-	var g := im[1].get_data()
-	var b := im[2].get_data()
-	for i in n * n:
-		data[i * 3] = r[i]
-		data[i * 3 + 1] = g[i]
-		data[i * 3 + 2] = b[i]
-	var out := Image.create_from_data(n, n, false, Image.FORMAT_RGB8, data)
-	return out
-
-
-static func material(paint := {}, half := Vector3.ZERO) -> ShaderMaterial:
+## keep: aufheben und teilen; im Lack-Editor entsteht bei jedem Schieben ein neues.
+static func material(paint := {}, half := Vector3.ZERO, keep := true) -> ShaderMaterial:
 	var key := str(paint) + str(half)
-	if _mats.has(key):
+	if keep and _mats.has(key):
 		return _mats[key]
 	if _surface == null:
 		_surface = load("res://shaders/surface.gdshader")
@@ -95,6 +70,12 @@ static func material(paint := {}, half := Vector3.ZERO) -> ShaderMaterial:
 		base.append(Color(paint.get(id, l[0])))
 		a.append(Vector4(l[1], l[2], l[3], l[4]))
 		b.append(Vector4(l[5], l[6], l[7], l[8]))
+	if paint.has("finish"):
+		var f: Array = Livery.FINISH[paint.finish]
+		var w: Array = Livery.WEAR[paint.wear]
+		for i in 2:
+			a[i] = Vector4(f[2], f[1], w[1], w[2])
+			b[i].x = w[3]
 	var m := ShaderMaterial.new()
 	m.shader = _surface if half != Vector3.ZERO else _still
 	m.set_shader_parameter("grain", grain())
@@ -104,7 +85,9 @@ static func material(paint := {}, half := Vector3.ZERO) -> ShaderMaterial:
 	m.set_shader_parameter("half_size", half)
 	m.set_shader_parameter("accent", Color(paint.get("accent", "1a1a1a")))
 	m.set_shader_parameter("pattern", paint.get("pattern", 0))
-	_mats[key] = m
+	m.set_shader_parameter("raw", paint.get("raw", 0.0))
+	if keep:
+		_mats[key] = m
 	return m
 
 

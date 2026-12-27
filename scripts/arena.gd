@@ -15,7 +15,8 @@ const MOOD := {
 	"sun": Color("ffcf9e"), "power": 2.2, "angle": Vector3(-26, 138, 0),
 	"low": Vector3(0.82, 0.54, 0.31), "mid": Vector3(0.47, 0.42, 0.39), "high": Vector3(0.12, 0.17, 0.22), "halo": Vector3(1.0, 0.50, 0.18), "cloud": 1.0, "night": 0.0,
 	"storm_fog": Color("7d5434"), "storm_power": 0.55, "storm_ambient": 0.7, "storm_every": 64.0,
-	"light": Color("bfa27c"), "dark": Color("957a58"), "used": Color("67533f"), "slope": Color("86654c"), "salty": 1.0, "bedrock": 1.0, "grass": 1.0,
+	"light": Color("bfa27c"), "dark": Color("957a58"), "used": Color("67533f"), "slope": Color("86654c"), "salty": 1.0, "bedrock": 1.0, "grass": 1.0, "piste": 0.0, "crust": Color("9c9180"),
+	"rock_light": Color("ad8563"), "rock_dark": Color("855942"), "rock_pale": Color("a38f78"), "dust": Color("a88766"),
 }
 
 var noise := FastNoiseLite.new()
@@ -38,6 +39,7 @@ var rotor: Node3D
 var flare: OmniLight3D
 var wind: CPUParticles3D
 var storm := 0.0
+var calm := -1.0  # Nebeldichte bei klarem Wetter
 var wind_dir := Vector3(1, 0, 0)
 var mobile := false
 ## Grafikstufe aus den Einstellungen: 0 schnell, 1 ausgewogen, 2 schön
@@ -185,7 +187,7 @@ static func environment(m := MOOD) -> WorldEnvironment:
 	e.tonemap_white = 5.0
 	e.fog_enabled = true
 	e.fog_light_color = m.fog
-	e.fog_density = m.density
+	e.fog_density = m.density * (0.8 if quality > 1 and RenderingServer.get_current_rendering_method() == "forward_plus" else 1.0)
 	e.fog_aerial_perspective = 0.35
 	e.fog_sky_affect = 0.0
 	e.fog_sun_scatter = 0.3 * (1.0 - m.night)
@@ -200,6 +202,14 @@ static func environment(m := MOOD) -> WorldEnvironment:
 		e.ssao_enabled = quality > 0
 		e.ssao_radius = 1.6
 		e.ssao_intensity = 2.2
+		# Staub in der Luft fängt das Licht: Strahlen durch Felsbögen und Hallen
+		e.volumetric_fog_enabled = quality > 1
+		e.volumetric_fog_density = m.density * (0.75 if m.night < 0.5 else 1.1)
+		e.volumetric_fog_albedo = Color(m.fog).lightened(0.25)
+		e.volumetric_fog_anisotropy = 0.55
+		e.volumetric_fog_length = 110.0
+		e.volumetric_fog_ambient_inject = 0.25
+		e.volumetric_fog_sky_affect = 0.0
 	we.environment = e
 	return we
 
@@ -219,20 +229,34 @@ static func sunlight(m := MOOD) -> DirectionalLight3D:
 	return s
 
 
-static func sand(tint := Color.WHITE, salty := 1.0, bedrock := 1.0) -> ShaderMaterial:
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/sand.gdshader")
-	m.set_shader_parameter("grain", Models.grain())
+static func sand(tint := Color.WHITE, l := MOOD) -> ShaderMaterial:
+	var m := _stone("sand", l)
 	m.set_shader_parameter("tint", tint)
-	m.set_shader_parameter("salty", salty)
-	m.set_shader_parameter("bedrock", bedrock)
+	for k in ["salty", "bedrock", "piste", "crust"]:
+		m.set_shader_parameter(k, l[k])
+	return m
+
+
+## Boden- oder Felsmaterial mit allen Oberflächen, die sein Shader kennt.
+static func _stone(shader: String, l := MOOD) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/%s.gdshader" % shader)
+	m.set_shader_parameter("grain", Models.grain())
+	for u in m.shader.get_shader_uniform_list():
+		var n: String = u.name
+		if n.ends_with("_f") or n.ends_with("_n"):
+			m.set_shader_parameter(n, load("res://assets/flaechen/%s.png" % n))
+	for k in ["rock_light", "rock_dark", "rock_pale"]:
+		m.set_shader_parameter(k, l[k])
 	return m
 
 
 ## Sandsturm: 0 = klar, 1 = mittendrin.
 func set_storm(v: float) -> void:
+	if calm < 0.0:
+		calm = env.fog_density
 	storm = v
-	env.fog_density = lerpf(look.density, 0.026, v)
+	env.fog_density = lerpf(calm, 0.026, v)
 	env.fog_light_color = look.fog.lerp(look.storm_fog, v)
 	env.fog_sky_affect = v * 0.55
 	env.ambient_light_energy = lerpf(look.ambient, look.storm_ambient, v)
@@ -278,7 +302,7 @@ func _terrain() -> void:
 	for j in w:
 		for i in w:
 			hs[j * w + i] = height(-HALF + (i - 1) * CELL, -HALF + (j - 1) * CELL)
-	var mat := sand(Color.WHITE, look.salty, look.bedrock)
+	var mat := sand(Color.WHITE, look)
 	var faces := PackedVector3Array()
 	var per := n / TILES
 	for tz in TILES:
@@ -363,7 +387,7 @@ func far_height(x: float, z: float) -> float:
 func _apron(reach := 130.0) -> void:
 	var step := FAR
 	var n := int((HALF + reach) / step) * 2
-	var mat := sand(Color.WHITE, look.salty, look.bedrock)
+	var mat := sand(Color.WHITE, look)
 	var v := PackedVector3Array()
 	var nm := PackedVector3Array()
 	var c := PackedColorArray()
@@ -390,9 +414,8 @@ func _apron(reach := 130.0) -> void:
 
 ## Klippenring mit Bänken, Klüften und Absätzen, dahinter eine ferne Kette von Tafelbergen.
 func _cliffs() -> void:
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://shaders/cliff.gdshader")
-	mat.set_shader_parameter("grain", Models.grain())
+	var mat := _stone("cliff", look)
+	mat.set_shader_parameter("dust", look.dust)
 	_ring(mat, WALL + 3.5, 1.8, 1.15, 15.0, 1.0)
 	_ring(mat, WALL + 95.0, 9.0, 5.0, 34.0, 3.4)
 	# Grobe Kollision mit derselben Form

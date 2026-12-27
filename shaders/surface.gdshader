@@ -8,6 +8,12 @@ uniform vec4 look_b[22]; // Staub, Relief, Maßstab, Leuchten
 uniform vec3 half_size = vec3(0.0); // halbe Fahrzeugmaße, 0 = keine Schadenszonen
 uniform vec3 accent : source_color = vec3(0.1);
 uniform int pattern = 0; // 1 Rennstreifen, 2 Tarnung, 3 Warnbalken, 4 zweifarbig, 5 Flammen, 6 Tiger, 7 Gold
+uniform float raw = 0.0; // 1: Lack großteils ab, roher Stahl
+// Eigenes Bild auf dem Lack (scripts/livery.gd): Draufsicht, linke und rechte Seite, Bug und Heck untereinander
+uniform sampler2D art : source_color, repeat_disable, filter_linear_mipmap_anisotropic, hint_default_transparent;
+uniform bool has_art = false;
+uniform vec3 art_low = vec3(-1.0);
+uniform vec3 art_high = vec3(1.0);
 instance uniform vec4 zones = vec4(0.0); // vorn, hinten, links, rechts
 instance uniform float burnt = 0.0;
 varying flat int id;
@@ -47,12 +53,13 @@ void fragment() {
 	float ao = COLOR.r >= 0.0 ? COLOR.r : 1.0;
 	float edge = COLOR.g;
 	float field = a.r * 0.6 + b.g * 0.4;
+	float raw_ = id < 3 ? raw : 0.0;
 	float worn = la.z * (1.0 + hurt * 0.55) + (la.z > 0.0 ? burnt * 0.8 : 0.0);
-	float lim = 0.93 - 0.22 * worn;
+	float lim = 0.93 - 0.22 * worn - 0.36 * raw_;
 	float chip = la.z > 0.0 ? smoothstep(0.0, 0.05, edge * 0.34 * la.z + field - lim) : 0.0;
 	float near_chip = la.z > 0.0 ? smoothstep(-0.12, 0.05, edge * 0.34 * la.z + field - lim - 0.02) : 0.0;
 	float run = texture(grain, vec2((op.x + op.z) * lb.z * 2.2, op.y * lb.z * 0.16)).r;
-	float rs = clamp(la.w * (near_chip * 0.8 + smoothstep(0.56, 0.78, run * 0.6 + a.r * 0.45) * 0.8 + (1.0 - ao) * 0.5) + burnt * smoothstep(0.35, 0.7, a.g) * 0.7, 0.0, 1.0);
+	float rs = clamp(la.w * (near_chip * 0.8 + smoothstep(0.56, 0.78, run * 0.6 + a.r * 0.45) * 0.8 + (1.0 - ao) * 0.5) + burnt * smoothstep(0.35, 0.7, a.g) * 0.7 + raw_ * 0.55 * smoothstep(0.50, 0.66, a.r * 0.6 + b.g * 0.4), 0.0, 1.0);
 	vec3 col = base[id] * (0.82 + 0.36 * (a.g * 0.65 + b.r * 0.35));
 	if (id == 12) {
 		float bank = sin(op.y * 2.6 + a.r * 7.0) * 0.5 + 0.5;
@@ -93,6 +100,21 @@ void fragment() {
 		}
 		col = mix(col, paint * (0.82 + 0.36 * (a.g * 0.65 + b.r * 0.35)), k);
 	}
+	if (has_art && id < 3) {
+		vec3 q = clamp((op - art_low) / (art_high - art_low), 0.002, 0.998);
+		vec3 an = abs(on);
+		vec2 at;
+		if (on.y > 0.0 && an.y > max(an.x * 0.95, an.z * 0.8)) {
+			at = vec2(q.z, q.x * 104.0 / 320.0);
+		} else if (an.x > an.z) {
+			at = vec2(q.z, (104.0 + (on.x > 0.0 ? 72.0 : 0.0) + (1.0 - q.y) * 72.0) / 320.0);
+		} else {
+			at = vec2((on.z > 0.0 ? 0.5 : 0.0) + q.x * 0.5, (248.0 + (1.0 - q.y) * 72.0) / 320.0);
+		}
+		// Grundstufe: An den Kanten der Felder springt die Koordinate, eine Ableitung gäbe dort Säume
+		vec4 t = textureLod(art, at, clamp(log2(length(fwidth(op)) * 150.0), 0.0, 4.0));
+		col = mix(col, t.rgb / max(t.a, 0.01) * (0.85 + 0.3 * (a.g * 0.65 + b.r * 0.35)), smoothstep(0.3, 0.7, t.a));
+	}
 	float brick_h = 0.0;
 	vec3 brick = vec3(0.0);
 	if (id >= 20) {
@@ -115,9 +137,10 @@ void fragment() {
 	}
 	vec3 steel = id == 20 ? brick : vec3(0.30, 0.29, 0.28) * (id == 20 ? 1.0 : 0.7 + 0.6 * b.r);
 	vec3 oxide = mix(vec3(0.13, 0.045, 0.02), vec3(0.36, 0.15, 0.055), b.g);
+	steel = mix(steel, vec3(0.115, 0.11, 0.105) * (0.6 + 0.8 * b.r), raw_);
 	col = mix(col, steel, chip);
 	col = mix(col, oxide, rs);
-	float m = mix(mix(id == 0 && pattern == 7 ? 0.92 : la.x, id == 20 ? 0.0 : 0.85, chip), 0.05, rs);
+	float m = mix(mix(id == 0 && pattern == 7 ? 0.92 : la.x, id == 20 ? 0.0 : 0.85 - 0.35 * raw_, chip), 0.05, rs);
 	float r = mix(mix(la.y, id == 20 ? 0.9 : 0.42, chip), 0.92, rs) + (b.g - 0.5) * 0.25;
 	float d = lb.x * smoothstep(0.35, 0.95, normalize(wup).y) * smoothstep(0.30, 0.62, a.r * 0.7 + (1.0 - ao) * 0.5) + lb.x * 0.45 * (1.0 - ao);
 	d = clamp(d, 0.0, 0.9);

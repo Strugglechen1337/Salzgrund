@@ -29,8 +29,8 @@ void sky() {
 		col += vec3(0.75, 0.82, 1.0) * on * smoothstep(0.007, 0.0, dot(q, q)) * night * smoothstep(0.06, 0.4, h) * (0.35 + 0.65 * spark(id + 11.0));
 		// Ferne Brände färben den Dunst
 		float a = atan(d.x, d.z);
-		float fires = 0.5 + 0.22 * sin(a * 3.0 + 1.0) + 0.16 * sin(a * 7.0 + 4.0) + 0.08 * sin(a * 13.0);
-		col += vec3(0.42, 0.15, 0.035) * night * smoothstep(0.35, 0.85, fires) * exp(-h * 11.0);
+		float fires = 0.5 + 0.30 * sin(a * 2.0 + 1.0) + 0.18 * sin(a * 3.0 + 4.0) + 0.05 * sin(a * 7.0);
+		col += vec3(0.42, 0.15, 0.035) * night * smoothstep(-0.05, 1.05, fires) * exp(-h * 9.0);
 	}
 	col += halo * pow(s, 6.0) * 0.55 * (1.0 - h * 0.6);
 	if (d.y > 0.01) {

@@ -279,6 +279,8 @@ def wheel():
     bevel(bm, 0.012, 1)
     add(bm, "gummi", 30)
     lathe("felge", [(0.60, -0.34), (0.625, -0.36), (0.625, -0.32), (0.55, -0.28), (0.52, -0.1), (0.52, 0.1), (0.55, 0.28), (0.625, 0.32), (0.625, 0.36), (0.60, 0.34)], (0, 0, 0), side, 32)
+    lathe("stahl", [(0.62, -0.34), (0.62, 0.34), (0.585, 0.34), (0.57, 0.1), (0.57, -0.1), (0.585, -0.34), (0.62, -0.34)], (0, 0, 0), side, 32)
+    cyl("dunkel", 0.55, 0.16, (0, 0, 0), side, 24, 0.02)
     for s in (-1, 1):
         lathe("felge", [(0.53, 0), (0.46, 0.05), (0.40, 0.02), (0.24, 0.09), (0.2, 0.14), (0.12, 0.16), (0, 0.17)], (s * 0.16, 0, 0), (0, 0, -90 * s), 28)
         for i in range(8):
@@ -288,6 +290,39 @@ def wheel():
             cyl("stahl", 0.026, 0.07, (s * 0.27, math.sin(b) * 0.27, math.cos(b) * 0.27), (0, 0, 90), 6)
 
 
+def wheel_wide():
+    """Breiter Straßenreifen auf einer Fünfspeichenfelge mit tiefem Bett."""
+    side = (0, 0, 90)
+    lathe("gummi", [(0.64, -0.36), (0.70, -0.405), (0.80, -0.42), (0.90, -0.405), (0.96, -0.35), (0.992, -0.26), (1.0, -0.1), (1.0, 0.1), (0.992, 0.26), (0.96, 0.35), (0.90, 0.405), (0.80, 0.42), (0.70, 0.405), (0.64, 0.36)], (0, 0, 0), side, 48, 50)
+    bm = bmesh.new()
+    n = 36
+    for i in range(n):
+        for s in (-1, 1):
+            for px, wx, lz, tilt, off in ((0.10, 0.13, 0.115, 28, 0.0), (0.27, 0.13, 0.12, 14, 0.5)):
+                g = bmesh.ops.create_cube(bm, size=1)["verts"]
+                for v in g:
+                    v.co = Vector((v.co.x * wx, v.co.y * lz, v.co.z * 0.03))
+                M = Matrix.Rotation(math.tau * (i + off) / n, 4, "X") @ Matrix.Translation((s * px, 0, 1.004 - 0.05 * abs(px))) @ Matrix.Rotation(s * math.radians(tilt), 4, "Z")
+                bmesh.ops.transform(bm, matrix=M, verts=g)
+    add(bm, "gummi", 30)
+    for s in (-1, 1):
+        ring("gummi", 0.80, 0.012, (s * 0.42, 0, 0), side, 40)
+    lathe("stahl", [(0.655, -0.39), (0.655, 0.39), (0.63, 0.38), (0.58, 0.30), (0.56, 0.1), (0.56, -0.1), (0.58, -0.30), (0.63, -0.38), (0.655, -0.39)], (0, 0, 0), side, 40)
+    cyl("dunkel", 0.54, 0.1, (0, 0, 0), side, 24, 0.02)
+    for s in (-1, 1):
+        lathe("stahl", [(0.42, -0.02), (0.40, 0.0), (0.0, 0.0)], (s * 0.07, 0, 0), (0, 0, -90 * s), 28)
+        for i in range(5):
+            a = math.tau * i / 5
+            rows = []
+            for rad, w, x in ((0.13, 0.085, 0.25), (0.26, 0.075, 0.235), (0.42, 0.095, 0.20), (0.565, 0.155, 0.22)):
+                c, d = math.cos(a), math.sin(a)
+                rows.append([(s * (x - 0.05), d * rad - c * w, c * rad + d * w), (s * x, d * rad - c * w * 0.62, c * rad + d * w * 0.62), (s * (x + 0.012), d * rad, c * rad), (s * x, d * rad + c * w * 0.62, c * rad - d * w * 0.62), (s * (x - 0.05), d * rad + c * w, c * rad - d * w)])
+            loft("felge", rows, 0.03, 40)
+            b = a + math.tau / 10
+            cyl("stahl", 0.024, 0.05, (s * 0.27, math.sin(b) * 0.11, math.cos(b) * 0.11), side, 6)
+        lathe("felge", [(0.16, -0.02), (0.15, 0.02), (0.07, 0.045), (0.06, 0.07), (0, 0.075)], (s * 0.235, 0, 0), (0, 0, -90 * s), 24)
+
+
 # ------------------------------------------------------------ Modelle
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -295,10 +330,13 @@ import cars  # noqa: E402
 import wasteland  # noqa: E402
 import ruins  # noqa: E402
 import extras  # noqa: E402
+import ausbau  # noqa: E402
+import werkstatt  # noqa: E402
+import felsen  # noqa: E402
 KIT = sys.modules[__name__]
 WALLS = ("container", "tank", "kolonne", "tanklaster")
 SMALL = ("mast", "windpumpe", "bruecke", "kran", "flutlicht", "foerderband", "schornstein")  # viele dünne Stäbe, Teilen brächte nichts
-MODELS = {"rad": lambda k: k.wheel(), **cars.ALL, **wasteland.ALL, **ruins.ALL, **extras.ALL}
+MODELS = {"rad": lambda k: k.wheel(), "rad2": lambda k: k.wheel_wide(), **cars.ALL, **wasteland.ALL, **ruins.ALL, **extras.ALL, **ausbau.ALL, **werkstatt.ALL, **felsen.ALL}
 
 
 def finish(name):
@@ -337,12 +375,15 @@ def finish(name):
         bm.to_mesh(ob.data)
         bm.free()
         done.append(ob)
-    verts, faces = [], []
-    for ob in done:
-        base = len(verts)
-        verts += [v.co.copy() for v in ob.data.vertices]
-        faces += [[base + i for i in p.vertices] for p in ob.data.polygons]
-    tree = BVHTree.FromPolygons(verts, faces)
+    # Teile des Ausbaus (Name beginnt mit a) sind nicht immer dran und werfen deshalb keinen Schatten auf den Wagen
+    verts, faces, trees = [], [], []
+    for later in (False, True):
+        for ob in done:
+            if (name.startswith("fahrzeug") and ob.name[0] == "a") == later:
+                base = len(verts)
+                verts += [v.co.copy() for v in ob.data.vertices]
+                faces += [[base + i for i in p.vertices] for p in ob.data.polygons]
+        trees.append(BVHTree.FromPolygons(verts, faces))
     lo = [min(v[i] for v in verts) for i in range(3)]
     size = max(max(v[i] for v in verts) - lo[i] for i in range(3))
     rnd = random.Random(1)
@@ -355,6 +396,7 @@ def finish(name):
     total = 0
     for ob in done:
         me = ob.data
+        tree = trees[ob.name[0] == "a"]
         bm = bmesh.new()
         bm.from_mesh(me)
         bm.normal_update()

@@ -233,21 +233,69 @@ func _pages() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	await _wait(0.8)
 	await _snap("menue_start")
-	for i in [0, 2, 3, 4, 5]:
+	for i in [0, 2, 3, 4, 5] if _arg("nur", "") == "" else []:
 		Net.me.kind = i
 		main.fresh_card.call()
 		main._show_model()
 		await _wait(0.2)
 		await _snap("menue_wagen%d" % i)
 	Net.me.kind = 1
-	for i in 2:
-		Garage.scrap = [430, 2300][i]
-		Net.me.paint = [3, 7][i]
-		Net.me.extra = [1, 5][i]
+	Garage.scrap = 2600
+	Net.me.kind = 6
+	main._workshop()
+	await _wait(1.2)
+	await _snap("werkstatt_serie")
+	for i in 3:
+		Garage.spent = [120, 800, 1500][i]
+		Garage.ups[6] = [[1, 1, 1, 1, 1, 1, 1], [3, 3, 2, 3, 3, 3, 2], [5, 5, 5, 5, 5, 5, 5]][i]
 		main._show_model()
-		main._workshop()
-		await _wait(0.4)
-		await _snap("menue_werkstatt%d" % i)
+		main.workshop._fill()
+		await _wait(0.6)
+		await _snap("werkstatt_ausbau%d" % i)
+	main.workshop.tab = 1
+	main.workshop._fill()
+	await _wait(0.3)
+	await _snap("werkstatt_lack")
+	Garage.ups[6] = [1, 1, 0, 1, 0, 1, 0]
+	var w: Workshop = main.workshop
+	w._own().merge({"c": ["1f3f8f", "f2efe6", "f4d93a", "c8281c"], "p": 1, "f": 3, "w": 0}, true)
+	w._start_painting()
+	w._remember()
+	w.im.fill(Color(0, 0, 0, 0))
+	w.mirror = false
+	# Rechte Seite, linke Seite, Dach: Zahl muss überall richtig herum stehen
+	for q in [[1.2, Vector3(0.95, -0.12, 0.35), "rechts"], [-1.4, Vector3(-0.95, -0.12, 0.35), "links"], [0.0, Vector3(0.45, 0.2, -1.7), "oben"], [PI, Vector3(0.45, 0.2, -1.7), "hinten"]]:
+		main.turn = q[0]
+		w.pitch = 0.85 if q[2] in ["oben", "hinten"] else 0.15
+		await _wait(1.0)
+		var mid: Vector2 = main.stage_cam.unproject_position(main.model.to_global(q[1]))
+		w.tool = 0
+		w.brush = 0.06
+		w.ink = Color("f4d93a")
+		if q[2] != "hinten":
+			w._begin_stroke(mid + Vector2(-90, 34))
+			w._stroke_to(mid + Vector2(90, 34))
+			w.stroke = false
+			w.tool = 2
+			w.stick = 15
+			w.brush = 0.26
+			w.ink = Color("f2efe6")
+			w._begin_stroke(mid)
+			w.stroke = false
+		await _wait(0.2)
+		await _snap("werkstatt_malen_" + q[2])
+	w._done()
+	print("Bild: %d Bytes" % Livery.arts[6].size())
+	main.turn = 2.4
+	await _wait(0.5)
+	await _snap("werkstatt_bemalt")
+	w.tab = 2
+	w._fill()
+	await _wait(0.3)
+	await _snap("werkstatt_teile")
+	if _arg("nur", "") == "werkstatt":
+		get_tree().quit()
+		return
 	main._solo()
 	await _wait(0.3)
 	await _snap("menue_solo")

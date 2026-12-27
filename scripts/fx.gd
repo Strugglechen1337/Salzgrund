@@ -91,6 +91,15 @@ static func set_dim(value: float) -> void:
 		m.set_shader_parameter("dim", value)
 
 
+## Farbe des aufgewirbelten Bodens; jede Arena setzt ihre eigene.
+static var earth := Color("b8804f")
+static var lean := false  # Mobilgerät: weniger und kleinere Wolken
+
+
+static func soil(light: float, alpha: float) -> Color:
+	return Color(earth.r * light, earth.g * light, earth.b * light, alpha)
+
+
 static func mat(key: String, side := 1.0, loops := 1.0) -> ShaderMaterial:
 	var id := "%s%d%.2f" % [key, side, loops]
 	if not _mats.has(id):
@@ -107,6 +116,7 @@ static func mat(key: String, side := 1.0, loops := 1.0) -> ShaderMaterial:
 		m.set_shader_parameter("glow", b[7])
 		m.set_shader_parameter("side", side)
 		m.set_shader_parameter("dim", _dim)
+		m.set_shader_parameter("pull", 0.45 if key in ["knall0", "knall1", "krater"] else (0.35 if key in ["rauch", "glut"] else 0.0))
 		m.set_shader_parameter("loops", loops)
 		_mats[id] = m
 	return _mats[id]
@@ -181,12 +191,14 @@ static func ramp_of(ramp: Array) -> Gradient:
 
 
 static func dust() -> CPUParticles3D:
-	var p := parts(34, 1.5, 2.4, [Color(0.72, 0.5, 0.31, 0.0), Color(0.72, 0.5, 0.31, 0.5), Color(0.68, 0.48, 0.31, 0.22), Color(0.64, 0.46, 0.31, 0.0)], false)
+	var p := parts(30 if lean else 44, 1.5 if lean else 2.1, 2.4 if lean else 3.1, [soil(1.0, 0.0), soil(1.0, 0.55), soil(0.96, 0.24), soil(0.92, 0.0)], false)
 	p.direction = Vector3(0, 1, 0.6)
 	p.spread = 40
 	p.initial_velocity_min = 1.0
-	p.initial_velocity_max = 3.5
-	p.gravity = Vector3(0, 0.6, 0)
+	p.initial_velocity_max = 4.2
+	p.damping_min = 0.8
+	p.damping_max = 1.6
+	p.gravity = Vector3(0, 0.7, 0)
 	p.scale_amount_min = 0.6
 	p.scale_amount_max = 1.6
 	p.scale_amount_curve = grow()
@@ -304,7 +316,7 @@ void fragment(){
 	float rim = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.5);
 	float hex = smoothstep(0.12, 0.02, texture(grain, vec2(atan(op.x, op.z) * 0.5, op.y * 0.45) + vec2(TIME * 0.03, 0.0)).b);
 	ALBEDO = mix(vec3(0.25, 0.55, 1.0), vec3(0.8, 0.92, 1.0), hex);
-	ALPHA = clamp(rim * 0.75 + hex * 0.35 * (0.3 + rim), 0.0, 1.0);
+	ALPHA = clamp(rim * 0.5 + hex * 0.16 * (0.3 + rim), 0.0, 1.0);
 }"""
 		_shield = ShaderMaterial.new()
 		_shield.shader = sh
@@ -381,7 +393,7 @@ static func boom(parent: Node, pos: Vector3, size: float, dirt := false) -> void
 			later(b, 0.07 + i * 0.09, func() -> void: b.emitting = true)
 		n.add_child(b)
 	# Rauch, der stehen bleibt und abzieht
-	var s := _burst(puffs(int(4 + size * 0.9), 1.9 + size * 0.16, size * 0.95, [Color(0.05, 0.045, 0.04, 0.0), Color(0.07, 0.06, 0.055, 0.0), Color(0.09, 0.08, 0.075, 0.62), Color(0.2, 0.18, 0.165, 0.3), Color(0.3, 0.27, 0.25, 0)] if not dirt else [Color(0.4, 0.28, 0.18, 0.0), Color(0.4, 0.28, 0.18, 0.5), Color(0.45, 0.33, 0.22, 0.25), Color(0.5, 0.37, 0.25, 0)]), 0.9)
+	var s := _burst(puffs(int(4 + size * 0.9), 1.9 + size * 0.16, size * 0.95, [Color(0.05, 0.045, 0.04, 0.0), Color(0.07, 0.06, 0.055, 0.0), Color(0.09, 0.08, 0.075, 0.62), Color(0.2, 0.18, 0.165, 0.3), Color(0.3, 0.27, 0.25, 0)] if not dirt else [soil(0.6, 0.0), soil(0.6, 0.55), soil(0.68, 0.28), soil(0.76, 0.0)]), 0.9)
 	s.direction = Vector3.UP
 	s.spread = 75
 	s.initial_velocity_min = size * 0.25
@@ -392,7 +404,7 @@ static func boom(parent: Node, pos: Vector3, size: float, dirt := false) -> void
 	s.position.y = size * 0.25
 	n.add_child(s)
 	# Staubring am Boden
-	var d := _burst(puffs(int(9 + size * 1.5), 1.0 + size * 0.05, size * 0.62, [Color(0.58, 0.41, 0.26, 0.6), Color(0.56, 0.41, 0.27, 0.32), Color(0.52, 0.39, 0.28, 0)]))
+	var d := _burst(puffs(int(9 + size * 1.5), 1.0 + size * 0.05, size * 0.62, [soil(0.85, 0.62), soil(0.83, 0.34), soil(0.8, 0.0)]))
 	d.direction = Vector3(1, 0.05, 0)
 	d.spread = 180
 	d.flatness = 0.94
@@ -415,9 +427,34 @@ static func boom(parent: Node, pos: Vector3, size: float, dirt := false) -> void
 	tw.tween_property(l, "light_energy", 0.0, 0.5)
 	tw.tween_callback(l.queue_free)
 	debris(parent, pos, int(clampf(size * (4.0 if dirt else 1.5), 4, 26)), Color("5a4530") if dirt else Color("3a3029"), size * (3.0 if dirt else 2.2), dirt)
+	if size >= 4.0:
+		_comets(n, size, dirt)
 	if size >= 3.0:
 		wave(parent, pos + Vector3.UP * 0.35, size * 2.3, Color(1.0, 0.86, 0.66, 0.5), 0.32)
 		_scorch(parent, pos, size)
+
+
+## Brocken, die im hohen Bogen davonfliegen und einen Rauchschweif hinter sich herziehen.
+static func _comets(n: Node3D, size: float, dirt: bool) -> void:
+	for i in (3 if lean else 6) if size >= 7.0 else (2 if lean else 3):
+		var c := MeshInstance3D.new()
+		c.mesh = chunk(dirt, i % 4)
+		c.material_override = _chunk_mat(Color("5a4530") if dirt else Color("2a2420"), dirt)
+		c.scale = Vector3.ONE * randf_range(1.0, 1.9)
+		n.add_child(c)
+		var t := puffs(22 if lean else 40, 0.95, 0.6 + size * 0.07, [Color(1.0, 0.55, 0.2, 0.0), Color(0.16, 0.12, 0.1, 0.6), Color(0.16, 0.15, 0.14, 0.36), Color(0.3, 0.28, 0.26, 0)] if not dirt else [soil(0.6, 0.0), soil(0.6, 0.55), soil(0.7, 0.3), soil(0.8, 0.0)])
+		t.gravity = Vector3(0.3, 0.5, 0)
+		c.add_child(t)
+		var a := TAU * (i + randf()) / 6.0
+		var v := Vector3(cos(a), 0, sin(a)) * size * randf_range(0.7, 1.5) + Vector3.UP * (6.0 + size * randf_range(0.6, 1.2))
+		var spin := Vector3(randf(), randf(), randf()).normalized()
+		var tw := c.create_tween()
+		tw.tween_method(func(q: float) -> void:
+			c.position = v * q + Vector3.DOWN * 7.5 * q * q
+			c.basis = Basis(spin, q * 11.0) * Basis.from_scale(Vector3.ONE * 1.4), 0.0, 1.55, 1.55)
+		tw.tween_callback(func() -> void:
+			t.emitting = false
+			c.mesh = null)
 
 
 static func later(n: Node, wait: float, f: Callable) -> void:

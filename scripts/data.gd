@@ -14,6 +14,8 @@ const VEHICLES: Array[Dictionary] = [
 		"size": Vector3(1.95, 0.76, 4.3), "special": "Rammstoß", "icon": "ramme", "text": "Flach, laut, schnell. Der Rammstoß macht aus dem Wagen ein Geschoss."},
 	{"name": "Kojote", "crew": "Kesselwacht", "speed": 8, "accel": 8, "armor": 5, "handling": 8, "mass": 1100.0, "engine": 1,
 		"size": Vector3(1.9, 1.0, 3.7), "special": "Enterhaken", "icon": "haken", "text": "Offener Buggy aus Rohren und Trotz. Der Enterhaken trifft hart und reißt das Ziel heran."},
+	{"name": "Keiler", "crew": "Staubreiter", "speed": 9, "accel": 7, "armor": 6, "handling": 5, "mass": 1700.0, "engine": 0,
+		"size": Vector3(1.9, 1.04, 4.75), "special": "Breitseite", "icon": "salve", "text": "Coupé aus der guten alten Zeit, breit und bissig. Die Breitseite jagt fünf Kanonenschüsse hintereinander geradeaus."},
 ]
 
 enum { MG, ROHR, SPUER, MOERSER, MINE, SCHROT, SPEZIAL, FLAMME, SAEGE, BLITZ, DREH, HARPUNE, HAGEL, SCHIENE, TURM, KRAEHE, HAFT }
@@ -71,6 +73,7 @@ const ARENAS: Array[Dictionary] = [
 	{"id": "raffinerie", "name": "Raffinerie bei Nacht", "text": "Verlassen, aber noch unter Druck: Aus den Leitungen schießen Flammen."},
 	{"id": "schrottplatz", "name": "Schrottplatz", "text": "Enge Gassen aus Altblech. Die Presse fragt nicht, wer noch drinsitzt."},
 	{"id": "stadt", "name": "Versandete Stadt", "text": "Die Dünen haben die Häuser halb verschluckt, und der nächste Sturm kommt bald."},
+	{"id": "canyon", "name": "Roter Canyon", "text": "Tafelberge, Felsbögen und Staubpisten. Wer oben auf dem Plateau steht, hat das Sagen."},
 ]
 const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "wellen": "Überfall (gemeinsam)"}
 

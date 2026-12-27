@@ -84,7 +84,7 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 		v.throttle = 0.35
 	# Ziel liegt im eigenen Wendekreis: vom Gas, sonst kreist man ewig darum
 	var pace := v.speed_fwd()
-	var circle := pace / (Data.turn_rate(v.kind) * lerpf(1.0, 0.72, clampf(pace / 34.0, 0.0, 1.0)))
+	var circle := pace / (v.turn_v * lerpf(1.0, 0.72, clampf(pace / 34.0, 0.0, 1.0)))
 	if pace > 6.0 and absf(ang) > 0.3 and minf(dist, to.length()) < 2.4 * circle * sin(minf(absf(ang), PI * 0.5)):
 		v.throttle = -0.4
 	# Festgefahren: zurücksetzen und andersherum einschlagen
@@ -272,7 +272,7 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 		if fmod(a.wob, 2.2) < 0.9 + 1.3 * skill:
 			v.bits |= 2
 		if v.special > 0 and v.cd_wpn <= 0.0 and randf() < 0.02 + 0.05 * skill:
-			var reach_of: float = [60.0, 35.0, 21.0, 17.0, 24.0, 40.0][v.kind]
+			var reach_of: float = [60.0, 35.0, 21.0, 17.0, 24.0, 40.0, 42.0][v.kind]
 			if dist < reach_of:
 				v.bits |= 16
 	if v.slots.is_empty() or v.cd_wpn > 0.0 or _mate_ahead(v, dist, game):

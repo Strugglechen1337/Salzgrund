@@ -10,7 +10,7 @@ const CLOCKS := ["stun_t", "snare_t", "shield_t", "boost_t", "fog_t", "nitro_t",
 ## Zustände, die als Bit zu den Mitspielern gehen, mit Dauer für deren Anzeige
 const FLAGS := [["shield_t", 8.0], ["boost_t", 10.0], ["fog_t", 10.0], ["burn_t", 1.0], ["beam_t", 1.0], ["stun_t", 1.0], ["snare_t", 1.0], ["flat_t", 1.0],
 	["nitro_t", 6.0], ["spike_t", 12.0], ["magnet_t", 14.0], ["rapid_t", 10.0], ["leech_t", 12.0], ["drone_t", 12.0], ["flame_t", 0.3]]
-const MOTOR := [0, 1, 1, 2, 3, 0]  # Klangfarbe des Motors je Fahrzeug
+const MOTOR := [0, 1, 1, 2, 3, 0, 3]  # Klangfarbe des Motors je Fahrzeug
 const DROP_AT := [0.3, 0.55, 0.8]  # Zonenschaden, ab dem Teile der Stufe 1 bis 3 abfallen
 
 var game: Node3D
@@ -101,6 +101,14 @@ var look_burnt := -1.0
 var lost_wheel := -1  # welches Rad in der Anzeige fehlt
 var paint := 0
 var extra := 0
+# Ausbau und was er bewirkt
+var ups: Array = []
+var kit: MeshInstance3D
+var skin := {}
+var top_v := 30.0
+var pull_v := 15.0
+var turn_v := 2.0
+var hold_v := 1.0
 var fire_fx: Node3D
 var shield_fx: MeshInstance3D
 var flame_fx: Node3D
@@ -128,9 +136,15 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	paint = clampi(info.get("paint", 0), 0, Garage.PAINTS.size() - 1)
 	extra = clampi(info.get("extra", 0), 0, Garage.EXTRAS.size() - 1)
 	sim = simulate
+	skin = info.get("skin", {})
+	ups = Garage.tidy_ups(info.get("ups"))
+	top_v = Data.top_speed(kind) * (1.0 + 0.03 * ups[Garage.MOTOR])
+	pull_v = Data.acceleration(kind) * (1.0 + 0.06 * ups[Garage.MOTOR])
+	turn_v = Data.turn_rate(kind) * (1.0 + 0.04 * ups[Garage.FAHRWERK])
+	hold_v = 1.0 + 0.05 * ups[Garage.FAHRWERK]
 	var d: Dictionary = Data.VEHICLES[kind]
 	var s: Vector3 = d.size
-	armor_max = Data.max_armor(kind)
+	armor_max = Data.max_armor(kind) * (1.0 + 0.07 * ups[Garage.PANZER])
 	armor = armor_max
 	arm_up()
 	mass = d.mass
@@ -154,10 +168,11 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	cs.shape = b
 	add_child(cs)
 	anchors = [Vector3(-s.x * 0.45, 0, -s.z * 0.38), Vector3(s.x * 0.45, 0, -s.z * 0.38), Vector3(-s.x * 0.45, 0, s.z * 0.38), Vector3(s.x * 0.45, 0, s.z * 0.38)]
-	var built := VehicleBuilder.build(kind, paint, extra)
+	var built := VehicleBuilder.build(kind, paint, extra, ups, skin, info.get("art", PackedByteArray()))
 	visual = built.root
 	body = built.body
 	parts = built.parts
+	kit = built.kit
 	wheels = built.wheels
 	steer_count = built.steer
 	wheel_r = built.radius
@@ -283,7 +298,7 @@ func hurt_zone(amount: float, from: Vector3) -> void:
 			w = Vector4(0.45 if z < 0 else 0.15, 0.45 if z > 0 else 0.15, 1.2 if x < 0 else 0.15, 1.2 if x > 0 else 0.15)
 		# Immer dieselbe Ecke getroffen: Irgendwann reißt ein kräftiger Schlag dort das Rad ab
 		var corner := (0 if l.x < 0.0 else 1) + (0 if l.z < 0.0 else 2)
-		hubs[corner] = minf(1.0, hubs[corner] + amount / armor_max * 1.5)
+		hubs[corner] = minf(1.0, hubs[corner] + amount / armor_max * 1.5 * (1.0 - 0.09 * ups[Garage.FAHRWERK]))
 		if bare < 0 and state == ALIVE and hubs[corner] > 0.5 and amount > 6.0:
 			bare = corner
 			hubs[corner] = 1.0
@@ -375,14 +390,14 @@ func _suspension(dt: float) -> void:
 		var vs := linear_velocity.dot(side)
 		# Ein zerschossener Motor zieht schlechter, platte Reifen kosten Tempo und Halt
 		var ill := smoothstep(0.55, 1.0, engine_hurt())
-		var top := Data.top_speed(kind) * (0.25 if snare_t > 0.0 else 1.0) * (0.62 if flat_t > 0.0 else 1.0) * (1.0 - 0.12 * ill) * (0.8 if bare >= 0 else 1.0)
+		var top := top_v * (0.25 if snare_t > 0.0 else 1.0) * (0.62 if flat_t > 0.0 else 1.0) * (1.0 - 0.12 * ill) * (0.8 if bare >= 0 else 1.0)
 		if th < 0.0:
 			top *= 0.5
-		var acc := Data.acceleration(kind) * (1.0 - 0.28 * ill)
+		var acc := pull_v * (1.0 - 0.28 * ill)
 		turbo_on = can_drive and (((bits & 32) != 0 and turbo > 0.02) or nitro_t > 0.0) and th >= 0.0 and snare_t <= 0.0
 		if turbo_on:
 			if nitro_t <= 0.0:
-				turbo = maxf(0.0, turbo - 0.42 * dt)
+				turbo = maxf(0.0, turbo - 0.42 * dt / (1.0 + 0.09 * ups[Garage.TURBO]))
 			top *= 1.5
 			acc *= 2.4
 			th = 1.0
@@ -391,9 +406,9 @@ func _suspension(dt: float) -> void:
 		# Handbremse mit Gas ist Driften, ohne Gas ist sie eine Bremse
 		drifting = brake and absf(vs) > 3.0 and absf(vf) > 6.0
 		if drifting:
-			turbo = minf(1.0, turbo + (0.16 + 0.02 * absf(vs)) * dt)
+			turbo = minf(1.0, turbo + (0.16 + 0.02 * absf(vs)) * dt * (1.0 + 0.12 * ups[Garage.TURBO]))
 		elif not turbo_on:
-			turbo = minf(1.0, turbo + 0.03 * dt)
+			turbo = minf(1.0, turbo + 0.03 * dt * (1.0 + 0.12 * ups[Garage.TURBO]))
 		if dash_t <= 0.0:
 			var limit := acc
 			if absf(th) < 0.05:
@@ -406,7 +421,7 @@ func _suspension(dt: float) -> void:
 			apply_central_force(fwd * clampf((want - vf) * 4.0, -limit, limit) * mass * grip_k)
 			# Abtrieb hält den Wagen bei Tempo am Boden
 			apply_central_force(-up * mass * absf(vf) * 0.12)
-		var grip := 1.9 if brake else (5.0 if turbo_on else 7.5)
+		var grip := 1.9 if brake else (5.0 if turbo_on else 7.5) * hold_v
 		if flat_t > 0.0:
 			grip *= 0.45
 		if bare >= 0:
@@ -419,7 +434,7 @@ func _suspension(dt: float) -> void:
 		if bare >= 0:
 			# Die schleifende Achse zieht den Wagen deutlich auf ihre Seite
 			st = clampf(st + (-0.24 if bare % 2 == 0 else 0.24) * clampf(absf(vf) / 12.0, 0.0, 1.0), -1.0, 1.0)
-		var rate := -st * Data.turn_rate(kind) * clampf(vf / 7.0, -1.0, 1.0) * (1.5 if brake else 1.0)
+		var rate := -st * turn_v * clampf(vf / 7.0, -1.0, 1.0) * (1.5 if brake else 1.0)
 		rate *= lerpf(1.0, 0.72, clampf(absf(vf) / 34.0, 0.0, 1.0))
 		var yaw := angular_velocity.dot(up)
 		angular_velocity += up * (rate - yaw) * minf(1.0, 9.0 * dt) * grip_k
@@ -489,8 +504,9 @@ func _on_body(other: Node) -> void:
 		if loss > 11.0:
 			ram_cd = 0.4
 			var ahead := global_position + prev_vel.normalized() * 4.0
-			hurt_zone(loss * 0.9, ahead)
-			game.damage(self, (loss - 9.0) * 0.35, -1, 93)
+			var tough: float = 1.0 - 0.12 * ups[Garage.RAMME]
+			hurt_zone(loss * 0.9 * tough, ahead)
+			game.damage(self, (loss - 9.0) * 0.35 * tough, -1, 93)
 			game.ev("crash", [vid, ahead, loss])
 		return
 	var o: Vehicle = other
@@ -500,7 +516,7 @@ func _on_body(other: Node) -> void:
 	if rel < 7.0 or mine < 3.0:
 		return
 	ram_cd = 0.5
-	var dmg := (rel - 5.0) * 0.8 * clampf(mass / o.mass, 0.5, 2.0)
+	var dmg: float = (rel - 5.0) * 0.8 * clampf(mass / o.mass, 0.5, 2.0) * (1.0 + 0.14 * ups[Garage.RAMME])
 	game.ev("crash", [vid, (global_position + o.global_position) * 0.5, rel])
 	if o.spike_t > 0.0 and o.team != team:
 		game.damage(self, dmg * 1.4, o.vid, 90, -dir * mass * 3.0, o.global_position)
@@ -509,7 +525,7 @@ func _on_body(other: Node) -> void:
 		game.damage(o, 55.0, vid, Data.SPEZIAL, (dir + Vector3.UP * 0.5) * o.mass * 14.0, global_position)
 	else:
 		game.damage(o, dmg * (2.6 if spike_t > 0.0 else 1.0), vid, 90, dir * o.mass * 2.0, global_position)
-		hurt_zone(dmg * 0.4, o.global_position)
+		hurt_zone(dmg * 0.4 * (1.0 - 0.16 * ups[Garage.RAMME]), o.global_position)
 
 
 # --- Anzeige -----------------------------------------------------------------
@@ -540,7 +556,7 @@ func _show_damage() -> void:
 		elif not p.on and hit < at - 0.08 and burnt == 0.0:
 			p.on = true
 			p.node.visible = true
-	for n: MeshInstance3D in [body] + parts.map(func(p: Dictionary) -> MeshInstance3D: return p.node):
+	for n: MeshInstance3D in [body] + ([kit] if kit else []) + parts.map(func(p: Dictionary) -> MeshInstance3D: return p.node):
 		n.set_instance_shader_parameter("zones", z)
 		n.set_instance_shader_parameter("burnt", burnt)
 
@@ -575,7 +591,7 @@ func _shed(more: Vector4, before: Vector4) -> void:
 		if more[i] < 0.02:
 			continue
 		var at := to_global([Vector3(0, 0, -s.z), Vector3(0, 0, s.z), Vector3(-s.x, 0, 0), Vector3(s.x, 0, 0)][i] + Vector3(randf_range(-0.4, 0.4), randf_range(-0.2, 0.3), randf_range(-0.6, 0.6)))
-		Fx.chips(game.fx, at, vel, Color(Garage.look(kind, paint).lack), clampi(int(more[i] * 60.0), 2, 12))
+		Fx.chips(game.fx, at, vel, Color(Livery.look(kind, paint, skin).lack), clampi(int(more[i] * 60.0), 2, 12))
 		for limit: float in [0.32, 0.62]:
 			if before[i] < limit and zones[i] >= limit:
 				Fx.chips(game.fx, at + global_basis.y * s.y * 0.8, vel, Color.WHITE, 18, true)
@@ -722,6 +738,14 @@ func _extras(dt: float) -> void:
 		drone_fx.position = Vector3(cos(a) * 1.5, s.y * 0.5 + 2.2 + sin(a * 2.3) * 0.15, sin(a) * 1.5)
 
 
+## Woher das Mündungsfeuer der Gewehre kommt: mit Dachgeschütz vom Dach.
+func gun_tip(side: float) -> Vector3:
+	if ups.is_empty() or ups[Garage.DACH] == 0:
+		return muzzle(side)
+	var at: Vector3 = VehicleBuilder.FITTINGS[kind][1]
+	return to_global(at + Vector3(side * 0.3, 0.32, -1.2))
+
+
 func muzzle(side: float) -> Vector3:
 	var s: Vector3 = Data.VEHICLES[kind].size
 	return to_global(Vector3(side * s.x * 0.36, s.y * 0.5 + 0.15, -s.z * 0.5 - 0.5))
@@ -743,7 +767,7 @@ func aim_dir(t: Variant, max_angle := 0.38, lead_speed := 0.0) -> Vector3:
 ## Waffen und einfache Aufwertungen. Was auf andere wirkt, macht game.gd.
 ## Grundausstattung: ein paar Raketen und eine Spezialladung, der Rest liegt draußen.
 func arm_up() -> void:
-	slots = [[Data.ROHR, 3]]
+	slots = [[Data.ROHR, 3 + (ups[Garage.ROHRE] if not ups.is_empty() else 0)]]
 	slot = 0
 	special = 1
 

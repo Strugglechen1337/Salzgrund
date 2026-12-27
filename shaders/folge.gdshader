@@ -14,6 +14,7 @@ uniform float side = 1.0;  // -1 spiegelt
 // Flach: Eine ganze Seitenzahl springt sonst beim Mischen über die Fläche zwischen zwei Bildern
 varying flat float page;
 uniform float dim = 1.0; // nachts leuchtet Staub nicht, Feuer schon
+uniform float pull = 0.0; // rückt das Bild zur Kamera, damit der Boden es nicht gerade abschneidet
 varying vec2 at;
 
 void vertex() {
@@ -50,8 +51,10 @@ void vertex() {
 	if (lying) {
 		at = vec2(1.0 - at.y, at.x);
 	}
+	// Zur Kamera hin gerückt und dabei verkleinert: auf dem Schirm bleibt alles, wo es war
+	float near = clamp(1.0 - pull * abs(VERTEX.x) * 2.0 * size.x / max(length(look), 0.1), 0.3, 1.0);
 	MODELVIEW_MATRIX = VIEW_MATRIX;
-	VERTEX = wp;
+	VERTEX = CAMERA_POSITION_WORLD + (wp - CAMERA_POSITION_WORLD) * near;
 }
 
 vec4 sheet(float n) {
@@ -75,6 +78,8 @@ void fragment() {
 	vec3 light = pow(max(c.rgb / whole, vec3(0.0)), vec3(2.2)) * whole;
 	// Was heller ist als seine Deckung erlaubt, ist Feuer
 	float hot = clamp((max(light.r, max(light.g, light.b)) - c.a * 0.35) * 1.6, 0.0, 1.0);
-	ALBEDO = light * COLOR.rgb * COLOR.a * mix(dim, 1.0, hot) * (1.0 + glow * hot);
+	// Feuer satter: sonst brennt die Mitte bei Tageslicht zu einer weißen Fläche aus
+	light = mix(light, light * light / max(max(light.r, max(light.g, light.b)), 0.02), hot * 0.85);
+	ALBEDO = light * COLOR.rgb * COLOR.a * mix(dim, 1.0, hot) * (1.0 + glow * hot * 0.55);
 	ALPHA = c.a * COLOR.a;
 }

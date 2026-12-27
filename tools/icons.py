@@ -34,7 +34,19 @@ FLAME = path("M34 3c3 11 17 17 17 35 0 13-9 22-19 22S13 52 13 40c0-9 5-14 8-21 3
 BOLT = poly([(37, 2), (12, 36), (29, 36), (24, 62), (52, 25), (34, 25)])
 GEAR = [(32 + (27 if (i // 2) % 2 == 0 else 21) * math.cos(math.pi * i / 16 + 0.05), 32 + (27 if (i // 2) % 2 == 0 else 21) * math.sin(math.pi * i / 16 + 0.05)) for i in range(32)]
 
+SEG = {"a": ((16, 8), (48, 8)), "b": ((50, 11), (50, 29)), "c": ((50, 35), (50, 53)), "d": ((16, 56), (48, 56)), "e": ((14, 35), (14, 53)), "f": ((14, 11), (14, 29)), "g": ((17, 32), (47, 32))}
+DIGITS = ("abcdef", "bc", "abged", "abgcd", "fgbc", "afgcd", "afgedc", "abc", "abcdefg", "abcdfg")
+
+
 ICONS = {
+    **{"z%d" % i: "".join(line([*SEG[c]], 11).replace('stroke-linecap="round"', 'stroke-linecap="square"') for c in d) for i, d in enumerate(DIGITS)},
+    "stern": poly(star(5, 30, 12, 32, 34)),
+    "herz": path("M32 58C12 42 5 32 5 21 5 11 12 5 20 5c5 0 9 3 12 8 3-5 7-8 12-8 8 0 15 6 15 16 0 11-7 21-27 37z"),
+    "pinsel": path("M58 5c3 3 1 7-2 11L36 40l-8-8L52 8c2-2 4-5 6-3zM25 35l8 8c1 12-9 17-27 16 6-4 6-8 7-13 1-6 6-11 12-11z"),
+    "salve": "".join(move(rot(BULLET, 90), x, y, 0.8) for x, y in ((-2, -8), (14, 8), (-2, 24))),
+    "motor": path("M16 22h6v-7h-7v-6h22v6h-7v7h12l7 8h5v-6h6v26h-6v-7h-5v9H23l-8-8h-6v7H3V25h6v9h7z"),
+    "reifen": path("M32 3a29 29 0 1 1 0 58 29 29 0 0 1 0-58zM32 14a18 18 0 1 0 0 36 18 18 0 0 0 0-36z") + "".join(rot(poly([(29, 17), (35, 17), (34.5, 28), (29.5, 28)]), a) for a in range(0, 360, 72)) + circ(32, 32, 6),
+    "schrott": poly(GEAR[:1] + GEAR[1:], 'opacity="0"') + path("M32 6l7 2 1 6 6 3 5-3 5 6-3 5 3 6 6 1v8l-6 1-3 6 3 5-5 5-6-3-5 3-1 6h-9l-1-6-6-3-5 3-5-5 3-6-3-5-6-1v-8l6-2 3-5-3-6 5-5 6 3 6-3 1-6zM32 22a10 10 0 1 0 0 20 10 10 0 0 0 0-20z"),
     "mg": move(BULLET, -14, 2, 0.95) + move(BULLET, 7, 2, 0.95) + move(BULLET, 28, 2, 0.95),
     "rakete": rot(ROCKET, 45),
     "lenkrakete": move(rot(ROCKET, 45), -4, 12, 0.8) + circ(47, 17, 11, 4) + line([(47, 2), (47, 9)], 4) + line([(62, 17), (55, 17)], 4),

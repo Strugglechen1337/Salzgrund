@@ -10,6 +10,10 @@ var controls: Controls
 var stage: Node3D
 var model: Node3D
 var stage_cam: Camera3D
+var stage_place := ""
+var workshop: Workshop  # nur solange die Werkstatt offen ist
+var built := {}
+var return_camera := false
 var cam_shift := 0.0
 var sharp := 1.0
 var slow_t := 0.0
@@ -95,6 +99,9 @@ func _load() -> void:
 		Net.me.name = str(c.get_value("me", "name", "Spieler"))
 		Net.me.kind = clampi(int(c.get_value("me", "kind", 1)), 0, Data.VEHICLES.size() - 1)
 		Garage.scrap = maxi(0, int(c.get_value("werkstatt", "schrott", 0)))
+		Garage.spent = clampi(int(c.get_value("werkstatt", "verbaut", 0)), 0, Garage.scrap)
+		for i in Data.VEHICLES.size():
+			Garage.ups[i] = Garage.tidy_ups(c.get_value("ausbau", Data.VEHICLES[i].name, []))
 		Garage.rounds = maxi(0, int(c.get_value("werkstatt", "runden", 0)))
 		Garage.wins = maxi(0, int(c.get_value("werkstatt", "siege", 0)))
 		Garage.kills = maxi(0, int(c.get_value("werkstatt", "abschuesse", 0)))
@@ -107,6 +114,7 @@ func _load() -> void:
 		Arena.quality = clampi(int(c.get_value("me", "grafik", Arena.quality)), 0, 2)
 		if c.get_value("me", "vollbild", false) and not OS.has_feature("mobile"):
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	Livery.load_all("user://lack.cfg")
 	_graphics()
 
 
@@ -136,8 +144,10 @@ func _save() -> void:
 	c.set_value("me", "kind", Net.me.kind)
 	c.set_value("me", "paint", Net.me.paint)
 	c.set_value("me", "extra", Net.me.extra)
-	for k in [["schrott", Garage.scrap], ["runden", Garage.rounds], ["siege", Garage.wins], ["abschuesse", Garage.kills], ["welle", Garage.best_wave]]:
+	for k in [["schrott", Garage.scrap], ["verbaut", Garage.spent], ["runden", Garage.rounds], ["siege", Garage.wins], ["abschuesse", Garage.kills], ["welle", Garage.best_wave]]:
 		c.set_value("werkstatt", k[0], k[1])
+	for i in Data.VEHICLES.size():
+		c.set_value("ausbau", Data.VEHICLES[i].name, Garage.ups[i])
 	c.set_value("me", "volume", Sfx.volume)
 	c.set_value("me", "music", Sfx.music)
 	c.set_value("me", "grafik", Arena.quality)
@@ -153,6 +163,8 @@ func _notification(what: int) -> void:
 			_talk_close()
 		elif game.active:
 			_pause()
+		elif is_instance_valid(workshop):
+			workshop.back()
 		elif Net.online:
 			Net.leave()
 		else:
@@ -168,14 +180,22 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 func _process(dt: float) -> void:
 	if is_instance_valid(model):
-		turn += dt * 0.35
+		if not (is_instance_valid(workshop) and workshop.holding()):
+			turn += dt * 0.35
 		model.rotation.y = turn
 	if is_instance_valid(stage_cam):
 		var t := Time.get_ticks_msec() * 0.0002
 		# In der Lobby stehen links und rechts Tafeln: der Wagen rückt nach hinten in die Mitte
-		cam_shift = lerpf(cam_shift, 1.0 if is_instance_valid(lobby_list) else 0.0, 1.0 - exp(-4.0 * dt))
-		stage_cam.h_offset = lerpf(-1.75, 0.15, cam_shift)
-		stage_cam.look_at_from_position(Vector3(0.6 + sin(t) * 0.35, 1.1 + sin(t * 1.7) * 0.08 + cam_shift * 0.6, -10.4 - cam_shift * 8.0), Vector3(0.6 * (1.0 - cam_shift), -0.75 + cam_shift * 0.6, 0))
+		cam_shift = lerpf(cam_shift, 1.0 if is_instance_valid(lobby_list) and not is_instance_valid(workshop) else 0.0, 1.0 - exp(-4.0 * dt))
+		if is_instance_valid(workshop):
+			workshop.frame(stage_cam, dt)
+			return_camera = true
+		elif return_camera:
+			stage_cam.fov = 42
+			return_camera = false
+		if not is_instance_valid(workshop):
+			stage_cam.h_offset = lerpf(-1.75, 0.15, cam_shift)
+			stage_cam.look_at_from_position(Vector3(0.6 + sin(t) * 0.35, 1.1 + sin(t * 1.7) * 0.08 + cam_shift * 0.6, -10.4 - cam_shift * 8.0), Vector3(0.6 * (1.0 - cam_shift), -0.75 + cam_shift * 0.6, 0))
 	_lift_for_keyboard()
 	_drop_hosts()
 	if OS.has_feature("mobile") and game.active:
@@ -215,7 +235,7 @@ func _lift_for_keyboard() -> void:
 # --- Bausteine ---------------------------------------------------------------
 
 ## Neue Seite: links eine Blechtafel, rechts bleibt Platz für Wagen, Chat und Wagenkarte.
-func _page(width := 440, card := true) -> VBoxContainer:
+func _page(width := 440, card := true, place := "hof") -> VBoxContainer:
 	if is_instance_valid(screen):
 		screen.queue_free()
 	if is_instance_valid(popup):
@@ -228,6 +248,9 @@ func _page(width := 440, card := true) -> VBoxContainer:
 	info = null
 	invite = null
 	fresh_card = Callable()
+	if is_instance_valid(workshop):
+		workshop.free()
+	workshop = null
 	Net.stop_search()
 	Sfx.play_music("menue")
 	screen = Control.new()
@@ -247,7 +270,7 @@ func _page(width := 440, card := true) -> VBoxContainer:
 	box.alignment = BoxContainer.ALIGNMENT_CENTER
 	box.add_theme_constant_override("separation", 9)
 	panel.add_child(box)
-	_stage()
+	_stage(place)
 	if card:
 		_car_card(inset.y)
 	return box
@@ -281,11 +304,18 @@ func _option(box: Container, title: String, names: Array, index: int, changed: C
 
 
 ## Bühne hinter dem Menü: der gewählte Wagen am Rand des Schrottplatzes.
-func _stage() -> void:
+func _stage(place := "hof") -> void:
 	if is_instance_valid(stage):
-		return
+		if stage_place == place:
+			return
+		stage.free()
+	stage_place = place
 	stage = Node3D.new()
 	add_child(stage)
+	if place == "halle":
+		Workshop.furnish(stage)
+		_stage_camera()
+		return
 	stage.add_child(Arena.environment())
 	Fx.set_dim(1.0)
 	var sun := Arena.sunlight()
@@ -317,6 +347,10 @@ func _stage() -> void:
 	l.omni_range = 9.0
 	l.position = Vector3(4.4, 0.6, 2.4)
 	stage.add_child(l)
+	_stage_camera()
+
+
+func _stage_camera() -> void:
 	stage_cam = Camera3D.new()
 	stage_cam.fov = 42
 	# Der Wagen steht rechts neben der Tafel
@@ -331,10 +365,14 @@ func _show_model() -> void:
 		model.queue_free()
 	if not is_instance_valid(stage):
 		return
-	model = VehicleBuilder.build(Net.me.kind, Net.me.paint, Net.me.extra).root
+	var k: int = Net.me.kind
+	built = VehicleBuilder.build(k, Net.me.paint, Net.me.extra, Garage.ups[k], Livery.skins[k], Livery.arts[k])
+	model = built.root
 	model.rotation.y = turn
 	stage.add_child(model)
-	model.position.y = Data.VEHICLES[Net.me.kind].size.y * 0.5 + 0.1 + VehicleBuilder.WHEELS[Net.me.kind][0] - 1.27
+	model.position.y = Data.VEHICLES[Net.me.kind].size.y * 0.5 + 0.1 + VehicleBuilder.WHEELS[Net.me.kind][0] - (1.24 if stage_place == "halle" else 1.27)
+	if is_instance_valid(workshop):
+		workshop.new_model()
 
 
 ## Wagenkarte unten rechts: blättern, Werte, Spezialwaffe.
@@ -431,6 +469,14 @@ func _gap(h: float) -> Control:
 	return c
 
 
+func _workshop() -> void:
+	var box := _page(474, false, "halle")
+	workshop = Workshop.new()
+	workshop.main = self
+	screen.add_child(workshop)
+	workshop.open(box)
+
+
 func _match_options(box: Container, bots_text: String) -> void:
 	var modes := Data.MODES.keys()
 	_option(box, "Modus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
@@ -456,81 +502,10 @@ func _match_options(box: Container, bots_text: String) -> void:
 		Net.push_settings())
 	strength.get_parent().get_child(0).hide()
 	strength.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-
-## Lackierung und Anbauteil wählen. Was noch verschlossen ist, zeigt, wie viel Schrott fehlt.
-func _workshop() -> void:
-	var box := _page(470)
-	_head(box, "WERKSTATT")
-	var goal := Garage.goal()
-	var saved := Ui.label("%d Schrott gesammelt" % Garage.scrap, 19, Ui.AMBER)
-	box.add_child(saved)
-	if not goal.is_empty():
-		var bar := ProgressBar.new()
-		bar.max_value = goal.need
-		bar.value = Garage.scrap
-		bar.show_percentage = false
-		bar.custom_minimum_size.y = 12
-		box.add_child(bar)
-		box.add_child(Ui.label("Noch %d bis %s" % [goal.need - Garage.scrap, goal.name], 15, Ui.MUTED))
-	var note := Ui.label("", 16, Ui.SAND)
-	var first: Button
-	for part in [["Lackierung", "paint", Garage.PAINTS, 5], ["Anbauteil", "extra", Garage.EXTRAS, 4]]:
-		box.add_child(Ui.label(part[0], 18, Ui.AMBER))
-		var grid := GridContainer.new()
-		grid.columns = part[3]
-		grid.add_theme_constant_override("h_separation", 6)
-		grid.add_theme_constant_override("v_separation", 6)
-		box.add_child(grid)
-		for i in part[2].size():
-			var list: Array[Dictionary] = part[2]
-			var e := list[i]
-			var free := Garage.open(list, i)
-			var b := Ui.button("" if part[1] == "paint" else e.name, func() -> void:
-				if not free:
-					Sfx.ui("aus", -14.0)
-					return
-				Net.me[part[1]] = i
-				for c in grid.get_children():
-					c.queue_redraw()
-				_show_model()
-				_save()
-				Net.changed_me())
-			b.custom_minimum_size = Vector2(0, 50 if part[1] == "paint" else 44)
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			b.add_theme_font_size_override("font_size", 15)
-			b.draw.connect(_mark.bind(b, part[1], i, free))
-			var tell := func() -> void: note.text = "%s%s" % [e.name, "" if free else ", ab %d Schrott" % e.need]
-			b.mouse_entered.connect(tell)
-			b.focus_entered.connect(tell)
-			if not free:
-				b.add_theme_color_override("font_color", Color("6e6557"))
-			grid.add_child(b)
-			if i == Net.me[part[1]] and part[1] == "paint":
-				first = b
-	box.add_child(note)
-	var sum := "%d Runden, %d Siege, %d Abschüsse" % [Garage.rounds, Garage.wins, Garage.kills]
-	box.add_child(Ui.label(sum + (", beste Welle %d" % Garage.best_wave if Garage.best_wave > 0 else ""), 15, Ui.MUTED))
-	box.add_child(Ui.button("Zurück", _home))
-	_focus(first)
-
-
-## Farbmuster, Auswahlrahmen und Schloss auf den Knöpfen der Werkstatt.
-func _mark(b: Button, what: String, i: int, free: bool) -> void:
-	var r := Rect2(Vector2.ZERO, b.size).grow(-9)
-	if what == "paint":
-		var c := Garage.swatch(Net.me.kind, i)
-		var dim := 1.0 if free else 0.3
-		b.draw_rect(r, Color(c[0] * dim, 1.0))
-		b.draw_colored_polygon(PackedVector2Array([Vector2(r.end.x - r.size.y, r.position.y), Vector2(r.end.x, r.position.y), r.end, Vector2(r.end.x - r.size.y * 1.7, r.end.y)]), Color(c[1] * dim, 1.0))
-	if not free:
-		# Kleines Vorhängeschloss
-		var m := b.size * 0.5 if what == "paint" else Vector2(b.size.x - 11, 9)
-		var s := 1.0 if what == "paint" else 0.55
-		b.draw_arc(m - Vector2(0, 3) * s, 5.0 * s, PI, TAU, 10, Ui.SAND, 2.2 * s, true)
-		b.draw_rect(Rect2(m + Vector2(-7, -3) * s, Vector2(14, 11) * s), Ui.SAND)
-	if Net.me[what] == i:
-		b.draw_rect(Rect2(Vector2.ZERO, b.size).grow(-3), Ui.AMBER, false, 3.0)
+	if box.has_meta("lobby"):
+		_option(box, "Ausbau", ["Zählt", "Alle Wagen gleich"], 0 if Net.settings.get("tuning", true) else 1, func(i: int) -> void:
+			Net.settings.tuning = i == 0
+			Net.push_settings())
 
 
 func _solo() -> void:
@@ -653,6 +628,7 @@ func _lobby() -> void:
 	box.add_child(roll)
 	var b: Button
 	if Net.is_host():
+		box.set_meta("lobby", true)
 		_match_options(box, "KI dazu")
 		b = Ui.button("Spiel starten", Net.start_match, 0, "flamme")
 	else:
@@ -664,7 +640,13 @@ func _lobby() -> void:
 			Net.changed_me(), 0, "ok")
 		ready_button = b
 	box.add_child(b)
-	box.add_child(Ui.button("Lobby verlassen", func() -> void: Net.leave()))
+	var low := HBoxContainer.new()
+	low.add_theme_constant_override("separation", 10)
+	for q in [["Werkstatt", _workshop, "reparatur"], ["Verlassen", func() -> void: Net.leave(), ""]]:
+		var x := Ui.button(q[0], q[1], 0, q[2])
+		x.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		low.add_child(x)
+	box.add_child(low)
 	_chat_panel()
 	_focus(b)
 	_fill_lobby()
@@ -801,11 +783,15 @@ func _fill_lobby() -> void:
 		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(n)
 		row.add_child(Ui.label(Data.VEHICLES[p.kind].name, 16, Ui.MUTED))
+		var built_up := Garage.total(p.get("ups", []))
+		if built_up > 0:
+			row.add_child(Ui.icon("reparatur", 16, Ui.AMBER))
+			row.add_child(Ui.label(str(built_up), 16, Ui.AMBER if Net.settings.get("tuning", true) else Ui.MUTED))
 		row.add_child(Ui.icon("krone" if id == 1 else "ok", 22, Ui.AMBER if id == 1 else (Ui.GREEN if p.ready else Color(1, 1, 1, 0.12))))
 		lobby_list.add_child(plate)
 	if is_instance_valid(info):
 		var place: int = Net.settings.get("arena", -1)
-		info.text = "%s, %s, %d KI-Fahrer. Der Gastgeber startet." % [Data.MODES[Net.settings.mode], "Arena per Zufall" if place < 0 else Data.ARENAS[place].name, Net.settings.bots]
+		info.text = "%s, %s, %d KI-Fahrer%s. Der Gastgeber startet." % [Data.MODES[Net.settings.mode], "Arena per Zufall" if place < 0 else Data.ARENAS[place].name, Net.settings.bots, "" if Net.settings.get("tuning", true) else ", Ausbau zählt nicht"]
 	if is_instance_valid(ready_button):
 		ready_button.text = "Doch nicht bereit" if Net.me.ready else "Bereit"
 
@@ -1019,7 +1005,7 @@ func _ended(title: String, won: bool) -> void:
 			grid.add_child(n)
 		grid.add_child(Ui.label(prizes.get(v.vid, ""), 16, Ui.RUST.lightened(0.25)))
 	if not reward.is_empty():
-		var r := Ui.label("+%d Schrott für die Werkstatt" % reward[0], 19, Ui.GREEN)
+		var r := Ui.label("+%d Schrott, du hast jetzt %d zum Ausbauen" % [reward[0], Garage.money()], 19, Ui.GREEN)
 		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(r)
 		if not reward[1].is_empty():
@@ -1027,10 +1013,12 @@ func _ended(title: String, won: bool) -> void:
 			f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_child(f)
 			Sfx.ui("fund", -2.0)
-	var b: Button
+	var b := Ui.button("Wagen ausbauen", func() -> void:
+		_leave_game()
+		_workshop(), 0, "reparatur")
+	box.add_child(b)
 	if Net.is_host():
-		b = Ui.button("Nochmal", Net.start_match, 0, "flamme")
-		box.add_child(b)
+		box.add_child(Ui.button("Gleich weiter", Net.start_match, 0, "flamme"))
 	else:
 		box.add_child(Ui.label("Der Gastgeber kann gleich die nächste Runde starten.", 15, Ui.MUTED))
 	var back := Ui.button("Zur Lobby" if Net.online else "Ins Menü", func() -> void:
@@ -1040,4 +1028,4 @@ func _ended(title: String, won: bool) -> void:
 		else:
 			_home())
 	box.add_child(back)
-	_focus(b if b else back)
+	_focus(b)

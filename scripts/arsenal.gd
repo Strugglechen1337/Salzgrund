@@ -336,6 +336,15 @@ func _special(v: Vehicle) -> void:
 			v.linear_velocity = v.aim_dir(t, 0.5) * 48.0 + Vector3.UP * 3.0
 		5:
 			_shot(Data.SPEZIAL, v, v.muzzle(0.0), v.aim_dir(t, 0.4, 56.0) * 56.0, -1)
+		6:
+			var vid := v.vid
+			var aim := v.target
+			for i in 5:
+				after(i * 0.13, func() -> void:
+					var me := _living(vid)
+					if me:
+						_shot(Data.SPEZIAL, me, me.muzzle(-1.0 if i % 2 == 0 else 1.0), me.aim_dir(game.vehicles.get(aim), 0.4, 86.0) * 86.0, -1)
+						me.apply_central_impulse(-me.forward() * me.mass * 0.9))
 
 
 func _shot(w: int, v: Vehicle, pos: Vector3, vel: Vector3, target: int) -> void:
@@ -492,7 +501,7 @@ func _shot_tick(id: int, s: Dictionary, dt: float) -> void:
 func _explode(id: int, s: Dictionary, direct: Object) -> void:
 	var d: Dictionary = Data.WEAPONS[s.w]
 	var v: Vehicle = direct as Vehicle
-	if s.w == Data.HARPUNE or s.w == Data.SPEZIAL and s.kind != 0:
+	if s.w == Data.HARPUNE or s.w == Data.SPEZIAL and not s.kind in [0, 6]:
 		game.ev("thud", [id, s.pos])
 		var hook: bool = s.w == Data.HARPUNE or s.kind == 5
 		var dmg: float = d.dmg if s.w == Data.HARPUNE else (40.0 if hook else 22.0)
@@ -507,13 +516,13 @@ func _explode(id: int, s: Dictionary, direct: Object) -> void:
 		else:
 			hit_thing(direct, dmg, s.by, s.w)
 		return
-	var radius: float = 2.4 if s.w == Data.SPEZIAL else d.radius
+	var radius: float = (3.2 if s.kind == 6 else 2.4) if s.w == Data.SPEZIAL else d.radius
 	if s.w == Data.FLAMME:
 		radius = 3.5
 		game.next_id += 1
 		game.ev("field", [game.next_id, floor_at(s.pos), 5.0, 6.5, s.by, s.team])
 	game.ev("boom", [id, s.pos, radius])
-	blast(s.pos, radius, 13.0 if s.w == Data.SPEZIAL else (14.0 if s.w == Data.FLAMME else d.dmg), s.by, s.w, direct)
+	blast(s.pos, radius, (15.0 if s.kind == 6 else 13.0) if s.w == Data.SPEZIAL else (14.0 if s.w == Data.FLAMME else d.dmg), s.by, s.w, direct)
 
 
 func blast(pos: Vector3, radius: float, dmg: float, by: int, w: int, direct: Object = null) -> void:
@@ -585,6 +594,8 @@ func e_shot(id: int, w: int, by: int, pos: Vector3, vel: Vector3, target: int) -
 	var sound: String = {Data.MINE: "ablegen", Data.KRAEHE: "ablegen", Data.MOERSER: "moerser", Data.FLAMME: "moerser", Data.HAFT: "moerser", Data.SAEGE: "saege", Data.HARPUNE: "harpune", Data.HAGEL: "rakete"}.get(w, "rakete")
 	if w == Data.SPEZIAL and kind in [1, 5]:
 		sound = "harpune"
+	elif w == Data.SPEZIAL and kind == 6:
+		sound = "schrot"
 	Sfx.at(sound, pos, 0.0, 1.25 if w == Data.SPEZIAL and kind == 0 else 1.0)
 	if vel.length() > 5.0 and w != Data.SAEGE:
 		Fx.muzzle(game.fx, pos, vel.normalized(), 1.5)
@@ -809,7 +820,7 @@ func _shot_node(w: int, kind: int) -> Node3D:
 	mi.mesh = _meshes[key]
 	n.add_child(mi)
 	var col: Color = Data.WEAPONS[w].color
-	if w in [Data.ROHR, Data.SPUER, Data.HAGEL] or w == Data.SPEZIAL and kind == 0:
+	if w in [Data.ROHR, Data.SPUER, Data.HAGEL] or w == Data.SPEZIAL and kind in [0, 6]:
 		var smoke := Fx.parts(24, 0.8, 0.9, [Color(0.5, 0.45, 0.4, 0.0), Color(0.42, 0.38, 0.35, 0.5), Color(0.5, 0.46, 0.43, 0)], false)
 		smoke.amount = 30
 		smoke.lifetime = 1.3
