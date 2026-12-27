@@ -61,6 +61,7 @@ func _ready() -> void:
 		p.max_distance = 170.0
 		p.attenuation_filter_cutoff_hz = 7000
 		p.attenuation_filter_db = -18.0
+		p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 		add_child(p)
 		_pool.append(p)
 

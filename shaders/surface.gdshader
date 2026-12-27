@@ -25,6 +25,7 @@ uniform sampler2D eigen_f : source_color, repeat_enable, filter_linear_mipmap_an
 uniform sampler2D eigen_n : repeat_enable, filter_linear_mipmap_anisotropic, hint_default_white;
 instance uniform vec4 zones = vec4(0.0); // vorn, hinten, links, rechts
 instance uniform float burnt = 0.0;
+instance uniform float brake = 0.0; // >0 Bremslichter hell, <0 Rückfahrlicht
 varying flat int id;
 varying vec3 op;
 varying vec3 on;
@@ -264,7 +265,14 @@ void fragment() {
 	}
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.45;
-	EMISSION = base[id] * lb.w * (1.0 - burnt) * (1.0 - step(0.6, hurt) * step(0.5, a.r));
+	float glow_pow = lb.w;
+	vec3 glow_col = base[id];
+	if (id == 17) {
+		// Bremslichter leuchten beim Bremsen/Driften stark auf, Rückwärtsgang mischt helles Licht bei
+		glow_pow = lb.w * (1.0 + max(brake, 0.0) * 3.4 + max(-brake, 0.0) * 1.8);
+		glow_col = mix(glow_col, vec3(1.0, 0.92, 0.78), max(-brake, 0.0) * 0.65);
+	}
+	EMISSION = glow_col * glow_pow * (1.0 - burnt) * (1.0 - step(0.6, hurt) * step(0.5, a.r));
 	if (half_size.x > 0.0 && burnt < 1.0) {
 		// Dezenter Boden-/Himmels-Reflex statt flacher Aufhellung: Wagen wirken plastischer und schwerer
 		float rim_ = pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 4.0);

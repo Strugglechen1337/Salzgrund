@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND10"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND11"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
@@ -18,10 +18,13 @@ var players := {}  # Peer -> {name, kind, ready, sys, team, shop, tune}
 var me := {"name": "Spieler", "kind": 1, "paint": 0, "extra": 0, "ready": false, "sys": "pc", "team": 0, "shop": false}
 var chat_log: Array[Dictionary] = []
 var _spoke := {}  # Peer -> Zeitpunkte der letzten Nachrichten
-var settings := {"mode": "gefecht", "bots": 3, "diff": 1, "arena": -1, "tuning": true, "back": 5}  # Arena -1: Zufall, tuning: Ausbauten zählen, back: Data.COMEBACK
+var settings := {"mode": "gefecht", "bots": 3, "diff": 1, "arena": -1, "tuning": true, "back": 5, "tod": 0}  # Arena -1: Zufall, tod: Tageszeit 0..3
 var _last_arena := -1
 var online := false
 var in_match := false
+var cup_active := false
+var cup_round := 0  # 1..3
+var cup_points := {}  # Name -> Pokalpunkte
 var ping_ms := 0  # eigener Ping zum Gastgeber
 var pings := {}  # Peer -> ms (Gastgeber)
 var _ping_t := 0.0
@@ -177,6 +180,9 @@ func leave(reason := "") -> void:
 		return
 	online = false
 	in_match = false
+	cup_active = false
+	cup_round = 0
+	cup_points.clear()
 	players = {}
 	pings.clear()
 	ping_ms = 0
@@ -397,11 +403,45 @@ func start_match() -> void:
 	var back_min: int = {"wellen": 0, "leiter": 10}.get(mode, int(settings.get("back", 0)))
 	if mode in ["zone", "kanister"] and back_min <= 0:
 		back_min = 5
-	_begin.rpc({"arena": where, "mode": mode, "diff": settings.diff, "back": back_min, "seed": randi() % 100000, "level": level, "roster": roster})
+	var cup_info := {"active": cup_active, "round": cup_round, "points": cup_points.duplicate()} if cup_active else {}
+	_begin.rpc({"arena": where, "mode": mode, "diff": settings.diff, "back": back_min, "tod": int(settings.get("tod", 0)), "cup": cup_info, "seed": randi() % 100000, "level": level, "roster": roster})
+
+
+## 3-Runden-Pokal: drei wechselnde Spielarten und Arenen mit Gesamtwertung.
+func start_cup() -> void:
+	cup_active = true
+	cup_round = 1
+	cup_points.clear()
+	settings.mode = Data.CUP_MODES[0]
+	settings.arena = -1
+	if int(settings.get("back", 0)) <= 0:
+		settings.back = 3
+	start_match()
+
+
+func next_cup_round() -> void:
+	if not cup_active or cup_round >= Data.CUP_MODES.size():
+		cup_active = false
+		cup_round = 0
+		return
+	cup_round += 1
+	settings.mode = Data.CUP_MODES[cup_round - 1]
+	settings.arena = -1
+	start_match()
+
+
+func record_cup(ranked: Array) -> void:
+	if not cup_active:
+		return
+	var pts := [10, 6, 4, 3, 2, 1, 0, 0]
+	for i in mini(ranked.size(), pts.size()):
+		var pname: String = ranked[i].pname
+		cup_points[pname] = int(cup_points.get(pname, 0)) + pts[i]
 
 
 ## Solo-Probefahrt direkt aus der Werkstatt: eigenes Auto samt aktuellem Ausbau gegen Ziel-Attrappen.
 func start_probe() -> void:
+	cup_active = false
 	var info := _clean(mine())
 	var roster: Array[Dictionary] = [
 		{"vid": 0, "peer": my_id(), "kind": info.kind, "paint": info.paint, "extra": info.extra, "name": info.name, "skin": info.skin,
@@ -410,7 +450,7 @@ func start_probe() -> void:
 		{"vid": 2, "peer": 0, "kind": 3, "paint": 1, "extra": 0, "name": "Zielwagen 2", "ups": Garage.none(), "tune": 0, "team": 2},
 	]
 	var where: int = settings.arena if settings.arena >= 0 else 0
-	_begin({"arena": where, "mode": "probe", "diff": 0, "back": 99, "seed": 42, "level": 0.0, "roster": roster})
+	_begin({"arena": where, "mode": "probe", "diff": 0, "back": 99, "tod": int(settings.get("tod", 0)), "seed": 42, "level": 0.0, "roster": roster})
 
 
 @rpc("authority", "call_local", "reliable")

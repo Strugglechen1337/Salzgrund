@@ -3,6 +3,7 @@ class_name Fx
 
 static var _puff: Texture2D
 static var _smoke: Texture2D
+static var _crater_n: Texture2D
 static var _shield: ShaderMaterial
 static var _grow: Curve
 static var _jet_grow: Curve
@@ -491,15 +492,38 @@ static func wave(parent: Node, pos: Vector3, radius: float, col: Color, life := 
 	tw.tween_method(func(a: float) -> void: mi.set_instance_shader_parameter("tint", Color(col.r, col.g, col.b, col.a * a)), 1.0, 0.0, life)
 
 
-## Brandfleck am Boden, höchstens 14 gleichzeitig.
+## Krater-Normalmap für Explosions-Brandflecken am Boden.
+static func crater_normal() -> Texture2D:
+	if _crater_n == null:
+		var n := 64
+		var im := Image.create(n, n, false, Image.FORMAT_RGBA8)
+		for y in n:
+			for x in n:
+				var p := Vector2(x - n * 0.5, y - n * 0.5) / (n * 0.5)
+				var r := p.length()
+				# Mulde in der Mitte, leichter aufgeworfener Rand bei r ~ 0.65
+				var slope := (-smoothstep(0.0, 0.55, r) + 1.4 * smoothstep(0.45, 0.72, r)) * (1.0 - smoothstep(0.72, 1.0, r))
+				var d := p.normalized() * slope * 0.55 if r > 0.01 else Vector2.ZERO
+				im.set_pixel(x, y, Color(d.x * 0.5 + 0.5, d.y * 0.5 + 0.5, 1.0, 1.0))
+		_crater_n = ImageTexture.create_from_image(im)
+	return _crater_n
+
+
+## Brandfleck am Boden, höchstens 16 gleichzeitig; alte verblassen sanft statt abrupt zu verschwinden.
 static func _scorch(parent: Node, pos: Vector3, size: float) -> void:
 	scorch = scorch.filter(func(x: Variant) -> bool: return is_instance_valid(x))
-	if scorch.size() >= 14:
-		scorch.pop_front().queue_free()
+	if scorch.size() >= 16:
+		var old: Decal = scorch.pop_front()
+		if is_instance_valid(old):
+			var tw := old.create_tween()
+			tw.tween_property(old, "modulate:a", 0.0, 1.2)
+			tw.tween_callback(old.queue_free)
 	var d := Decal.new()
 	d.texture_albedo = cloud()
-	d.modulate = Color(0.03, 0.025, 0.02, 1.0)
-	d.size = Vector3(size * 1.5, 3.5, size * 1.5)
+	d.texture_normal = crater_normal()
+	d.normal_fade = 0.45
+	d.modulate = Color(0.03, 0.025, 0.02, 0.96)
+	d.size = Vector3(size * 1.55, 3.5, size * 1.55)
 	d.rotation.y = randf() * TAU
 	d.cull_mask = 1
 	parent.add_child(d)

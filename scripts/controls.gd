@@ -47,8 +47,16 @@ var cam_yaw := 0.0
 var _mouse_yaw := 0.0
 
 
-static func rumble(ms: int) -> void:
-	if vibration:
+## Dual-Motor-Rumble für Controller/Handhelds (z. B. AYN Thor) und Handy-Vibration als Fallback.
+static func rumble(ms: int, weak := 0.45, strong := 0.75) -> void:
+	if not vibration:
+		return
+	var pads := Input.get_connected_joypads()
+	if not pads.is_empty():
+		var sec := clampf(ms / 1000.0, 0.03, 0.8)
+		for id in pads:
+			Input.start_joy_vibration(id, clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), sec)
+	else:
 		Input.vibrate_handheld(ms)
 
 
@@ -210,7 +218,7 @@ func _touch(id: int, p: Vector2, down: bool) -> void:
 			if n == "swap":
 				tapped_swap = true
 			if n == "special" or n == "weapon":
-				rumble(18)
+				rumble(24, 0.5, 0.35)
 			return
 
 

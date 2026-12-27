@@ -122,6 +122,13 @@ var dmg_mult := 1.0
 var ram_mult := 1.0
 var turbo_mult := 1.0
 var kit: MeshInstance3D
+var turret: MeshInstance3D
+var turret_base := Transform3D.IDENTITY
+var turret_yaw := 0.0
+var turret_kick := 0.0
+var brake_on := false
+var brake_vis := 0.0
+var was_turbo := false
 var skin := {}
 var top_v := 30.0
 var pull_v := 15.0
@@ -136,6 +143,7 @@ var drone_fx: Node3D
 var team_fx: Node3D
 var carry_fx: Node3D
 var dust: CPUParticles3D
+var tire_smoke: CPUParticles3D
 var under: MeshInstance3D
 var jet: CPUParticles3D
 var smoke: CPUParticles3D
@@ -199,6 +207,9 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	body = built.body
 	parts = built.parts
 	kit = built.kit
+	turret = built.get("turret")
+	if turret:
+		turret_base = turret.transform
 	wheels = built.wheels
 	steer_count = built.steer
 	wheel_r = built.radius * (1.28 if boss else 1.0)
@@ -247,6 +258,17 @@ func _make_fx(s: Vector3) -> void:
 	dust = Fx.dust()
 	dust.position = Vector3(0, -s.y * 0.5 - 0.4, s.z * 0.4)
 	add_child(dust)
+	tire_smoke = Fx.puffs(12 if (game.arena and game.arena.mobile) else 22, 0.9, 1.4, [Color(0.82, 0.78, 0.74, 0.0), Color(0.84, 0.80, 0.76, 0.36), Color(0.75, 0.72, 0.68, 0.0)])
+	tire_smoke.direction = Vector3(0, 0.35, 0.6)
+	tire_smoke.spread = 32
+	tire_smoke.initial_velocity_min = 1.2
+	tire_smoke.initial_velocity_max = 3.2
+	tire_smoke.gravity = Vector3(0, 1.1, 0)
+	tire_smoke.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	tire_smoke.emission_box_extents = Vector3(s.x * 0.42, 0.08, 0.2)
+	tire_smoke.position = Vector3(0, -s.y * 0.5 - 0.35, s.z * 0.36)
+	tire_smoke.emitting = false
+	add_child(tire_smoke)
 	jet = Fx.parts(30, 0.2, 0.42, [Color(0.55, 0.75, 1, 0.55), Color(0.3, 0.5, 1.0, 0.4), Color(1.0, 0.45, 0.1, 0.4), Color(0.9, 0.3, 0.05, 0)], true)
 	jet.direction = Vector3(0, 0.1, 1)
 	jet.spread = 6
@@ -286,10 +308,12 @@ func _make_fx(s: Vector3) -> void:
 	flames = AudioStreamPlayer3D.new()
 	flames.unit_size = 12.0
 	flames.max_distance = 90.0
+	flames.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 	add_child(flames)
 	motor = AudioStreamPlayer3D.new()
 	motor.unit_size = 7.0
 	motor.max_distance = 80.0
+	motor.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 	add_child(motor)
 	if game.mode == "banden" or boss:
 		_make_marker(s)
@@ -336,6 +360,8 @@ func flags() -> int:
 			f |= 4 << i
 	if carrier:
 		f |= 4 << FLAGS.size()
+	if brake_on:
+		f |= 4 << (FLAGS.size() + 1)
 	return f
 
 
@@ -349,6 +375,7 @@ func apply_flags(f: int) -> void:
 		elif get(n) <= 0.0:
 			set(n, FLAGS[i][1])
 	carrier = (f & (4 << FLAGS.size())) != 0
+	brake_on = (f & (4 << (FLAGS.size() + 1))) != 0
 
 
 func pack_zones() -> int:
@@ -497,6 +524,7 @@ func _suspension(dt: float) -> void:
 			gas = 1.0
 		var want := th * top
 		var brake: bool = (bits & 1) != 0 and can_drive
+		brake_on = can_drive and (brake or (th < -0.15 and vf > 1.5))
 		# Handbremse mit Gas ist Driften, ohne Gas ist sie eine Bremse
 		drifting = brake and absf(vs) > 2.0 and absf(vf) > 5.0
 		if drifting:
@@ -730,7 +758,7 @@ func _show_damage() -> void:
 		elif not p.on and hit < at - 0.08 and burnt == 0.0:
 			p.on = true
 			p.node.visible = true
-	for n: MeshInstance3D in [body] + ([kit] if kit else []) + parts.map(func(p: Dictionary) -> MeshInstance3D: return p.node):
+	for n: MeshInstance3D in [body] + ([kit] if kit else []) + ([turret] if turret else []) + parts.map(func(p: Dictionary) -> MeshInstance3D: return p.node):
 		n.set_instance_shader_parameter("zones", z)
 		n.set_instance_shader_parameter("burnt", burnt)
 
@@ -840,9 +868,36 @@ func _process(dt: float) -> void:
 	visual.visible = not fog or game.is_friend(self) or int(Time.get_ticks_msec() / 90.0) % 6 == 0
 	shield_fx.visible = shield_t > 0.0
 	fire_fx.visible = burn_t > 0.0 or state == WRECK or armor < armor_max * 0.18
+	if was_turbo and not turbo_on and state == ALIVE and absf(vf) > 12.0:
+		# Auspuff-Knallen beim abrupten Ende des Turbos
+		Fx.muzzle(game.fx, jet.global_position, global_basis.z, 1.35)
+		Sfx.at("schrot", jet.global_position, -11.0, 1.55)
+	was_turbo = turbo_on
 	jet.emitting = turbo_on
 	if jet_light:
 		jet_light.visible = turbo_on and state == ALIVE and not fog
+	# Brems- und Rückfahrlicht im Shader steuern (null zusätzliche Draw Calls)
+	var want_brake := 1.0 if brake_on else (-0.8 if vf < -1.2 and state == ALIVE else 0.0)
+	if stun_t > 0.0:
+		want_brake = 1.0 if int(Time.get_ticks_msec() / 70.0) % 2 == 0 else 0.0
+	if absf(want_brake - brake_vis) > 0.01:
+		brake_vis = lerpf(brake_vis, want_brake, 1.0 - exp(-18.0 * dt))
+		body.set_instance_shader_parameter("brake", brake_vis)
+		for p in parts:
+			if p.on and p.zone == 1:
+				p.node.set_instance_shader_parameter("brake", brake_vis)
+	# Dachgeschütz schwenkt sichtbar auf das erfasste Ziel und federt beim Schießen zurück
+	if turret:
+		var want_yaw := 0.0
+		var t_veh: Vehicle = game.vehicles.get(target)
+		if t_veh and t_veh.state != DEAD and state == ALIVE:
+			var loc := to_local(t_veh.global_position)
+			if loc.z < -0.5:
+				want_yaw = clampf(atan2(-loc.x, -loc.z), -0.78, 0.78)
+		turret_yaw = lerpf(turret_yaw, want_yaw, 1.0 - exp(-11.0 * dt))
+		turret_kick = maxf(0.0, turret_kick - dt * 5.5)
+		var rot := Basis(Vector3.UP, turret_yaw)
+		turret.transform = Transform3D(rot * turret_base.basis, turret_base.origin + rot * Vector3(0, 0, turret_kick * 0.22))
 	var spit := flame_t > 0.0 or beam_t > 0.0
 	if spit != flame_on:
 		flame_on = spit
@@ -866,6 +921,8 @@ func _process(dt: float) -> void:
 		skid_t = 0.04
 		game.skid(self)
 	dust.emitting = absf(vf) > 6.5 and (not sim or grounded > 1)
+	if tire_smoke:
+		tire_smoke.emitting = drifting and state == ALIVE and (not sim or grounded > 1) and not fog
 	var near: bool = vid != game.local_vid and state == ALIVE
 	_loop(motor, "motor%d" % MOTOR[kind], near, -7.0)
 	if near:
@@ -946,8 +1003,11 @@ func _extras(dt: float) -> void:
 		carry_fx.rotation.y = t
 
 
-## Woher das Mündungsfeuer der Gewehre kommt: mit Dachgeschütz vom Dach.
+## Woher das Mündungsfeuer der Gewehre kommt: mit Dachgeschütz vom schwenkbaren Dachlauf.
 func gun_tip(side: float) -> Vector3:
+	if turret:
+		turret_kick = 1.0
+		return turret.to_global(Vector3(side * 0.3, 0.32, -1.2))
 	if ups.is_empty() or ups[Garage.DACH] == 0:
 		return muzzle(side)
 	var at: Vector3 = VehicleBuilder.FITTINGS[kind][1]

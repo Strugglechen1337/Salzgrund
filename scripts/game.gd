@@ -76,6 +76,10 @@ var told_at := 0
 var count_shown := 0
 var spec_vid := -1  # wem man nach dem Ausscheiden zuschaut
 var boss_killed := false
+var kill_by := -1  # Abschuss-Rückblick: wer hat uns erledigt
+var kill_weapon := -1
+var kill_cam_t := 0.0
+var supply_wait := 52.0  # Sekunden bis zur nächsten Versorgungskapsel
 # Zielmodi: König der Düne (zone) und Sprit-Raub (kanister)
 var obj_scores := {}  # team -> Punkte bis OBJ_GOAL
 var zone_pos := Vector3.ZERO
@@ -185,7 +189,7 @@ func start(c: Dictionary) -> void:
 	_make_skids()
 	arena = Arena.make(c.get("arena", 0))
 	add_child(arena)
-	arena.build(c.seed)
+	arena.build(c.seed, int(c.get("tod", 0)))
 	Fx.set_dim(1.0 - 0.62 * arena.look.night)
 	Fx.earth = arena.look.dust.lerp(arena.look.light, 0.4)
 	Fx.lean = arena.mobile
@@ -384,6 +388,10 @@ func clear() -> void:
 	local_swaps = 0
 	spec_vid = -1
 	boss_killed = false
+	kill_by = -1
+	kill_weapon = -1
+	kill_cam_t = 0.0
+	supply_wait = 52.0
 	obj_scores = {}
 	zone_pos = Vector3.ZERO
 	zone_owner = -1
@@ -824,6 +832,11 @@ func _rules(dt: float) -> void:
 	if storm_wait <= 0.0:
 		storm_wait = arena.look.storm_every
 		ev("storm", [])
+	if mode in ["gefecht", "banden", "zone", "kanister"]:
+		supply_wait -= dt
+		if supply_wait <= 0.0:
+			supply_wait = 58.0
+			_drop_supply()
 	if arena.storm > 0.7:
 		bolt_wait -= dt
 		if bolt_wait <= 0.0:
@@ -1060,6 +1073,46 @@ func e_wave(n: int, infos: Array) -> void:
 	Sfx.ui("sirene", -2.0 if has_boss else -4.0)
 
 
+func _drop_supply() -> void:
+	var p := nav.random_spot() if nav else Vector3(randf_range(-50, 50), 0, randf_range(-50, 50))
+	p = arms.floor_at(p)
+	ev("supply", [p])
+	arms.after(2.2, func() -> void:
+		if not active or over:
+			return
+		var drops := [Data.P_VOLL, Data.P_SPEZIAL, [Data.P_WUT, Data.P_LUFT, Data.P_SCHILD].pick_random()]
+		for i in 3:
+			var a := TAU * i / 3.0
+			_spawn_pickup(drops[i], arms.floor_at(p + Vector3(cos(a), 0, sin(a)) * 2.8) + Vector3.UP * 1.2, -1, false))
+
+
+func e_supply(pos: Vector3) -> void:
+	banner.emit("VERSORGUNGSKAPSEL!", Ui.AMBER)
+	feed.emit("Versorgungskapsel geht in der Arena nieder!", Ui.AMBER)
+	Sfx.ui("pfeifen", -1.0)
+	Fx.marker(fx, pos, 5.0, 2.2, Ui.AMBER)
+	var pod := Node3D.new()
+	var box := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.5, 1.5, 1.5)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color("d9981c")
+	mat.metallic = 0.45
+	mat.roughness = 0.4
+	bm.material = mat
+	box.mesh = bm
+	pod.add_child(box)
+	var tail := Fx.burning_tail(1.4)
+	pod.add_child(tail)
+	fx.add_child(pod)
+	pod.global_position = pos + Vector3(0, 62, 0)
+	var tw := pod.create_tween()
+	tw.tween_property(pod, "global_position", pos + Vector3(0, 0.8, 0), 2.2).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		boom(pos, 4.5, true)
+		pod.queue_free())
+
+
 func e_zone(pos: Vector3) -> void:
 	zone_pos = pos
 	zone_owner = -1
@@ -1167,6 +1220,9 @@ func boom(pos: Vector3, size: float, dirt := false) -> void:
 	if v:
 		var d := v.global_position.distance_to(pos)
 		shake = maxf(shake, clampf(size * 3.0 / (d + 4.0), 0.0, 1.2))
+		if d < 28.0:
+			var pwr := clampf(1.0 - d / 28.0, 0.15, 1.0) * clampf(size / 7.0, 0.4, 1.0)
+			Controls.rumble(int(70 + 130 * pwr), pwr * 0.5, pwr)
 		if d < 45.0:
 			heat = minf(1.0, heat + 0.25)
 
@@ -1177,8 +1233,9 @@ func e_crash(vid: int, pos: Vector3, strength: float) -> void:
 	Sfx.at("crash", pos, clampf(strength * 0.4 - 6.0, -6.0, 5.0))
 	var v := me()
 	if v and (vid == local_vid or v.global_position.distance_to(pos) < 5.0):
-		shake = maxf(shake, clampf(strength / 32.0, 0.15, 0.9))
-		Controls.rumble(35)
+		var s := clampf(strength / 28.0, 0.2, 1.0)
+		shake = maxf(shake, s * 0.9)
+		Controls.rumble(int(55 + 95 * s), s * 0.55, s * 0.95)
 
 
 func e_combo(by: int, vid: int, mult: float, dmg: float) -> void:
@@ -1187,10 +1244,12 @@ func e_combo(by: int, vid: int, mult: float, dmg: float) -> void:
 		combo_shown.emit(mult, dmg, vid)
 		if dmg > 25.0:
 			punch(clampf(dmg / 70.0, 0.3, 1.0))
+			Controls.rumble(45, 0.45, 0.25)
 		if mult >= 2.0:
 			Sfx.ui("combo", -9.0)
 	elif vid == local_vid:
 		heat = minf(1.0, heat + 0.3)
+		Controls.rumble(55, 0.5, clampf(dmg / 40.0, 0.2, 0.85))
 
 
 func e_prop(i: int) -> void:
@@ -1277,6 +1336,10 @@ func e_state(vid: int, st: int, by: int, weapon: int) -> void:
 		if by == local_vid and vid != local_vid:
 			punch(1.0)
 			Sfx.ui("abschuss", -3.0)
+		if vid == local_vid and killer and killer != v:
+			kill_by = by
+			kill_weapon = weapon
+			kill_cam_t = 2.6
 		killed.emit(killer, v, weapon)
 	elif st == Vehicle.DEAD:
 		if by >= 0:
@@ -1380,8 +1443,11 @@ func _process(dt: float) -> void:
 		p.icon.position.y = 1.0 + sin(Time.get_ticks_msec() * 0.003 + p.pos.x) * 0.14
 	flash = maxf(0.0, flash - dt * 4.0)
 	heat = maxf(0.0, heat - dt * 0.07)
+	kill_cam_t = maxf(0.0, kill_cam_t - dt)
 	Sfx.tension = heat
 	var v := watching()
+	if kill_cam_t > 0.0 and vehicles.has(kill_by) and vehicles[kill_by].state != Vehicle.DEAD:
+		v = vehicles[kill_by]
 	if v == null or v.state == Vehicle.DEAD:
 		return
 	if is_instance_valid(zone_fx) and mode == "zone":

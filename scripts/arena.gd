@@ -53,7 +53,7 @@ static func make(kind: int) -> Arena:
 	return load("res://scripts/arenas/%s.gd" % Data.ARENAS[clampi(kind, 0, Data.ARENAS.size() - 1)].id).new()
 
 
-func build(seed_value: int) -> void:
+func build(seed_value: int, tod := 0) -> void:
 	mobile = RenderingServer.get_current_rendering_method() != "forward_plus"
 	rng.seed = seed_value
 	noise.seed = seed_value
@@ -62,6 +62,7 @@ func build(seed_value: int) -> void:
 	wind_dir = Vector3(cos(seed_value * 1.7), 0, sin(seed_value * 1.7))
 	look = MOOD.duplicate()
 	look.merge(mood(), true)
+	_apply_time(tod)
 	plan()
 	solid = StaticBody3D.new()
 	add_child(solid)
@@ -84,6 +85,53 @@ func build(seed_value: int) -> void:
 	_litter()
 	_footprint()
 	_wind()
+
+
+## Tageszeit-Wahl: 0 Standard, 1 Mittag, 2 Abendrot, 3 Nacht (aktiviert automatisch Scheinwerfer).
+func _apply_time(tod: int) -> void:
+	match tod:
+		1:  # Mittag: harte hohe Sonne, klare Luft
+			look.night = 0.0
+			look.angle = Vector3(-56, 120, 0)
+			look.sun = Color("fff4de")
+			look.power = 2.55
+			look.ambient = 1.05
+			look.exposure = 1.0
+			look.fog = Color("c8b296")
+			look.density = 0.0022
+			look.low = Vector3(0.84, 0.72, 0.56)
+			look.mid = Vector3(0.46, 0.56, 0.68)
+			look.high = Vector3(0.14, 0.28, 0.48)
+			look.halo = Vector3(1.0, 0.85, 0.55)
+			look.photo = "schleier"
+		2:  # Abendrot: tief stehende Sonne, lange Schatten, glühender Horizont
+			look.night = 0.0
+			look.angle = Vector3(-11, 218, 0)
+			look.sun = Color("ff8c42")
+			look.power = 2.45
+			look.ambient = 0.72
+			look.exposure = 1.08
+			look.fog = Color("a65c3a")
+			look.density = 0.0038
+			look.low = Vector3(0.95, 0.42, 0.18)
+			look.mid = Vector3(0.42, 0.26, 0.30)
+			look.high = Vector3(0.08, 0.10, 0.20)
+			look.halo = Vector3(1.0, 0.38, 0.12)
+			look.photo = "dunst"
+		3:  # Nacht: Sternenhimmel, kühles Mondlicht, Scheinwerfer an allen Wagen
+			look.night = 1.0
+			look.angle = Vector3(-34, 48, 0)
+			look.sun = Color("8ca4d8")
+			look.power = 0.72
+			look.ambient = 0.62
+			look.exposure = 1.12
+			look.fog = Color("161c2a")
+			look.density = 0.0044
+			look.low = Vector3(0.10, 0.11, 0.16)
+			look.mid = Vector3(0.05, 0.07, 0.12)
+			look.high = Vector3(0.02, 0.03, 0.06)
+			look.halo = Vector3(0.28, 0.34, 0.52)
+			look.photo = "nacht"
 
 
 # --- Das füllt jede Arena selbst ---------------------------------------------

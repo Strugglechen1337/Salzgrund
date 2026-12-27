@@ -138,6 +138,8 @@ func _load() -> void:
 		Net.settings.diff = clampi(int(c.get_value("regeln", "diff", 1)), 0, 2)
 		Net.settings.tuning = bool(c.get_value("regeln", "tuning", true))
 		Net.settings.back = int(c.get_value("regeln", "back", 5)) if int(c.get_value("regeln", "back", 5)) in Data.COMEBACK else 5
+		Net.settings.tod = clampi(int(c.get_value("regeln", "tod", 0)), 0, Data.TIMES.size() - 1)
+		Hud.hud_scale = clampf(float(c.get_value("me", "hud_scale", 1.0)), 0.85, 1.25)
 		Sfx.volume = float(c.get_value("me", "volume", 0.8))
 		Sfx.music = float(c.get_value("me", "music", 0.6))
 		Voice.volume = clampf(float(c.get_value("me", "stimmen", 1.0)), 0.0, 1.0)
@@ -194,8 +196,9 @@ func _save() -> void:
 		c.set_value("ausbau", Data.VEHICLES[i].name, Garage.ups[i])
 		c.set_value("abstimmung", Data.VEHICLES[i].name, Garage.tunes[i])
 	if not Net.online or Net.is_host():
-		for k in ["mode", "arena", "bots", "diff", "tuning", "back"]:
+		for k in ["mode", "arena", "bots", "diff", "tuning", "back", "tod"]:
 			c.set_value("regeln", k, Net.settings.get(k))
+	c.set_value("me", "hud_scale", Hud.hud_scale)
 	c.set_value("me", "volume", Sfx.volume)
 	c.set_value("me", "music", Sfx.music)
 	c.set_value("me", "stimmen", Voice.volume)
@@ -630,8 +633,15 @@ func _match_options(box: Container, bots_text: String) -> void:
 		slim.call(back)
 		back.get_parent().size_flags_stretch_ratio = 1.15
 		later.append(back)
+		var tod_opt := _option(box, "Tageszeit", Data.TIMES, clampi(int(Net.settings.get("tod", 0)), 0, Data.TIMES.size() - 1), func(i: int) -> void:
+			Net.settings.tod = i
+			_keep_rules())
+		tod_opt.custom_minimum_size.y = 40
 	else:
 		later.append(_option(box, "Totalschaden", Data.COMEBACK.values(), maxi(0, waits.find(Net.settings.back)), again))
+		_option(box, "Tageszeit", Data.TIMES, clampi(int(Net.settings.get("tod", 0)), 0, Data.TIMES.size() - 1), func(i: int) -> void:
+			Net.settings.tod = i
+			_keep_rules())
 	fits.call()
 
 
@@ -646,8 +656,11 @@ func _solo() -> void:
 	_head(box, "GEGEN DIE KI")
 	_match_options(box, "KI-Fahrer")
 	box.add_child(_gap(6))
-	var b := Ui.button("Motor an!", Net.start_match, 0, "flamme")
+	var b := Ui.button("Motor an!", func() -> void:
+		Net.cup_active = false
+		Net.start_match(), 0, "flamme")
 	box.add_child(b)
+	box.add_child(Ui.button("3-Runden-Pokal", Net.start_cup, 0, "krone"))
 	box.add_child(Ui.button("Zurück", _home))
 	_focus(b)
 
@@ -763,7 +776,19 @@ func _lobby() -> void:
 	if Net.is_host():
 		box.set_meta("lobby", true)
 		_match_options(box, "KI dazu")
-		b = Ui.button("Spiel starten", Net.start_match, 0, "flamme")
+		var go_row := HBoxContainer.new()
+		go_row.add_theme_constant_override("separation", 8)
+		b = Ui.button("Spiel starten", func() -> void:
+			Net.cup_active = false
+			Net.start_match(), 0, "flamme")
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cup_b := Ui.button("3er-Pokal", Net.start_cup, 0, "krone")
+		cup_b.custom_minimum_size.x = 148
+		cup_b.add_theme_font_size_override("font_size", 17)
+		go_row.add_child(b)
+		go_row.add_child(cup_b)
+		box.add_child(go_row)
+		MenuPad.pair(b, cup_b)
 	else:
 		info = Ui.label("", 16, Ui.MUTED)
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -772,7 +797,7 @@ func _lobby() -> void:
 			Net.me.ready = not Net.me.ready
 			Net.changed_me(), 0, "ok")
 		ready_button = b
-	box.add_child(b)
+		box.add_child(b)
 	var low := HBoxContainer.new()
 	low.add_theme_constant_override("separation", 10)
 	for q in [["Werkstatt", _workshop, "reparatur"], ["Verlassen", func() -> void: Net.leave(), ""]]:
@@ -1051,6 +1076,22 @@ func _options() -> void:
 		Arena.quality = i
 		_graphics()
 		_save())
+	var hs_row := HBoxContainer.new()
+	var hsl := Ui.label("HUD-Größe", 18, Ui.MUTED)
+	hsl.custom_minimum_size.x = 120
+	hs_row.add_child(hsl)
+	var hss := HSlider.new()
+	hss.min_value = 0.85
+	hss.max_value = 1.25
+	hss.step = 0.05
+	hss.value = Hud.hud_scale
+	hss.custom_minimum_size.y = 32
+	hss.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hss.value_changed.connect(func(v: float) -> void:
+		Hud.hud_scale = v
+		_save())
+	hs_row.add_child(hss)
+	box.add_child(hs_row)
 	_option(box, "Mikrofon", ["Offen im Netzwerkspiel", "Push-to-Talk (%s)" % Controls.key_label("ptt"), "Stumm"], 2 if Voice.muted else (1 if Voice.ptt else 0), func(i: int) -> void:
 		Voice.ptt = i == 1
 		var want_mute := i == 2
@@ -1506,6 +1547,22 @@ func _pause_options() -> void:
 		Arena.quality = i
 		_graphics()
 		_save())
+	var hs_row := HBoxContainer.new()
+	var hsl := Ui.label("HUD-Größe", 17, Ui.MUTED)
+	hsl.custom_minimum_size.x = 120
+	hs_row.add_child(hsl)
+	var hss := HSlider.new()
+	hss.min_value = 0.85
+	hss.max_value = 1.25
+	hss.step = 0.05
+	hss.value = Hud.hud_scale
+	hss.custom_minimum_size.y = 30
+	hss.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hss.value_changed.connect(func(v: float) -> void:
+		Hud.hud_scale = v
+		_save())
+	hs_row.add_child(hss)
+	box.add_child(hs_row)
 	var vib := CheckButton.new()
 	vib.text = "Vibration"
 	vib.button_pressed = Controls.vibration
@@ -1578,7 +1635,9 @@ func _ended(title: String, won: bool) -> void:
 	box.add_child(t)
 	var list: Array = game.vehicles.values()
 	list = list.filter(func(v: Vehicle) -> bool: return game.tally.has(v.vid))
-	list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return a.rung > b.rung or a.rung == b.rung and a.kills > b.kills or (a.rung == b.rung and a.kills == b.kills and game.tally[a.vid][1] > game.tally[b.vid][1]))
+	list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return game.score(a.team) > game.score(b.team) if game.mode in ["zone", "kanister"] else (a.rung > b.rung or a.rung == b.rung and a.kills > b.kills or (a.rung == b.rung and a.kills == b.kills and game.tally[a.vid][1] > game.tally[b.vid][1])))
+	if Net.cup_active and Net.is_host():
+		Net.record_cup(list)
 	var prizes := Garage.awards(game.tally)
 	var grid := GridContainer.new()
 	grid.columns = 8
@@ -1607,12 +1666,29 @@ func _ended(title: String, won: bool) -> void:
 			f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_child(f)
 			Sfx.ui("fund", -2.0)
+	if Net.cup_active:
+		var stand := Net.cup_points.keys()
+		stand.sort_custom(func(a: String, b: String) -> bool: return int(Net.cup_points[a]) > int(Net.cup_points[b]))
+		var top_str := ", ".join(stand.slice(0, 4).map(func(n: String) -> String: return "%s %d" % [n, int(Net.cup_points[n])]))
+		var final := Net.cup_round >= Data.CUP_MODES.size()
+		var cl := Ui.label(("POKAL-ENDSTAND: " if final else "Pokal nach Runde %d/%d: " % [Net.cup_round, Data.CUP_MODES.size()]) + top_str, 17, Ui.AMBER)
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(cl)
 	var b := Ui.button("Wagen ausbauen", func() -> void:
 		_leave_game()
 		_workshop(), 0, "reparatur")
 	box.add_child(b)
 	if Net.is_host():
-		box.add_child(Ui.button("Gleich weiter", Net.start_match, 0, "flamme"))
+		if Net.cup_active and Net.cup_round < Data.CUP_MODES.size():
+			var nb := Ui.button("Pokal-Runde %d starten" % (Net.cup_round + 1), Net.next_cup_round, 0, "krone")
+			box.add_child(nb)
+			b = nb
+		else:
+			if Net.cup_active:
+				Net.cup_active = false
+				Net.cup_round = 0
+			box.add_child(Ui.button("Gleich weiter", Net.start_match, 0, "flamme"))
 	else:
 		box.add_child(Ui.label("Der Gastgeber kann gleich die nächste Runde starten.", 15, Ui.MUTED))
 	var back := Ui.button("Zur Lobby" if Net.online else "Ins Menü", func() -> void:

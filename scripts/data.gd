@@ -76,6 +76,8 @@ const ARENAS: Array[Dictionary] = [
 	{"id": "canyon", "name": "Roter Canyon", "text": "Tafelberge, Felsbögen und Staubpisten. Wer oben auf dem Plateau steht, hat das Sagen."},
 ]
 const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "zone": "König der Düne", "kanister": "Sprit-Raub", "wellen": "Überfall (gemeinsam)"}
+const TIMES: Array[String] = ["Standard", "Mittag", "Abendrot", "Nacht"]
+const CUP_MODES: Array[String] = ["gefecht", "zone", "kanister"]
 ## Waffenleiter: Jeder Abschuss mit der aktuellen Waffe bringt die nächste, der Abschuss mit der letzten gewinnt.
 const LADDER := [DREH, SPUER, SCHROT, SCHIENE, BLITZ, HAFT, FLAMME, SAEGE]
 ## Fahrzeug-Abstimmungen in der Werkstatt: spürbare Stärken mit echtem Gegengewicht

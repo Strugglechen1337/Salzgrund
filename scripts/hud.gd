@@ -4,6 +4,9 @@ extends Control
 
 const STATES := [["burn_t", "flamme", "e2582a"], ["stun_t", "stoer", "9a8aff"], ["snare_t", "netz", "c9c2ae"], ["flat_t", "kraehe", "e2582a"]]
 const CAUSES := {Arsenal.RAM: "ramme", Arsenal.BURN: "flamme", Arsenal.AROUND: "explosion", Arsenal.WALL: "schaedel", Arsenal.BOLT: "blitz", Arsenal.AIR: "luft"}
+const CAUSE_NAMES := {Arsenal.RAM: "Rammstoß", Arsenal.BURN: "Feuer", Arsenal.AROUND: "Explosion", Arsenal.WALL: "Aufprall", Arsenal.BOLT: "Blitz", Arsenal.AIR: "Luftschlag"}
+
+static var hud_scale := 1.0  # 0.85..1.25 für Handhelds (z. B. AYN Thor) und große Bildschirme
 
 var game: Node3D
 var controls: Controls
@@ -15,6 +18,7 @@ var hits: Array[Dictionary] = []  # Schadensrichtungs-Bögen: {p, life, power}
 var big := {"t": "", "c": Color.WHITE, "life": 0.0}
 var mult := 1.0
 var mult_t := 0.0
+var combo_t := 0.0  # Restzeit (max 2.2 s), um mit einer anderen Waffe eine Kombo zu landen
 var hit_t := 0.0
 var hurt := 0.0
 var last_armor := 0.0
@@ -61,6 +65,7 @@ func reset() -> void:
 	talk.clear()
 	big.life = 0.0
 	mult_t = 0.0
+	combo_t = 0.0
 	hurt = 0.0
 	last_armor = 0.0
 	shown_armor = 1.0
@@ -84,6 +89,7 @@ func _team_color(v: Vehicle) -> Color:
 
 func _combo(m: float, dmg: float, vid: int) -> void:
 	hit_t = 0.22
+	combo_t = 2.2
 	if m >= 2.0:
 		mult = m
 		mult_t = 1.5
@@ -112,6 +118,7 @@ func _process(dt: float) -> void:
 			hits.erase(h)
 	big.life = maxf(0.0, big.life - dt)
 	mult_t = maxf(0.0, mult_t - dt)
+	combo_t = maxf(0.0, combo_t - dt)
 	hit_t = maxf(0.0, hit_t - dt)
 	hurt = maxf(0.0, hurt - dt * 1.6)
 	sweep = fposmod(sweep + dt * 2.2, TAU)
@@ -155,25 +162,36 @@ func _draw() -> void:
 		_speed_lines()
 	_numbers()
 	_names(v)
-	_radar(v)
-	_top()
-	_boss_bar()
-	_kill_list()
+	var sc := clampf(hud_scale, 0.85, 1.25)
+	_scaled(Vector2(size.x - inset.y, 0), sc, func() -> void: _radar(v))
+	_scaled(Vector2(size.x * 0.5, 0), sc, func() -> void: _top(); _boss_bar())
+	_scaled(Vector2(size.x - inset.y, 0), sc, func() -> void: _kill_list())
 	if Net.online and not Net.is_host() and Net.ping_ms > 0:
 		var pc := Ui.GREEN if Net.ping_ms < 55 else (Ui.AMBER if Net.ping_ms < 110 else Ui.RUST)
-		_text(Vector2(size.x - 184 - inset.y, 204), "%d ms" % Net.ping_ms, 13, Color(pc, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 160)
+		_text(Vector2(size.x - 184 - inset.y, 204 * sc), "%d ms" % Net.ping_ms, 13, Color(pc, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 160)
 	if v and v.state == Vehicle.ALIVE:
-		_car(v)
-		_slots(v)
+		_scaled(Vector2(inset.x, 0), sc, func() -> void: _car(v))
+		_scaled(Vector2(size.x * 0.5, 0.0 if touch else size.y), sc, func() -> void: _slots(v))
 		_reticle(v)
 		_damage_arcs(v)
 		_warnings(v)
 		if not touch:
-			_speedo(v)
+			_scaled(Vector2(size.x - inset.y, size.y), sc, func() -> void: _speedo(v))
 	elif v and game.running and not game.over:
 		var t := "Ausgeschieden, du schaust zu"
 		var w: Vehicle = game.watching()
-		if v.state == Vehicle.WRECK:
+		if game.kill_cam_t > 0.0 and game.vehicles.has(game.kill_by):
+			var kv: Vehicle = game.vehicles[game.kill_by]
+			var kw: int = game.kill_weapon
+			var wn: String = CAUSE_NAMES.get(kw, Data.WEAPONS[kw].name if kw >= 0 and kw < Data.WEAPONS.size() else "Treffer")
+			var bw := minf(560.0, size.x * 0.72)
+			var br := Rect2((size.x - bw) * 0.5, size.y * 0.74, bw, 58)
+			draw_rect(br, Color(0.08, 0.04, 0.03, 0.84))
+			draw_rect(Rect2(br.position, Vector2(6, br.size.y)), Ui.RUST)
+			_text(Vector2(br.position.x, br.position.y + 24), "ABSCHUSS-RÜCKBLICK", 13, Ui.MUTED, HORIZONTAL_ALIGNMENT_CENTER, bw)
+			_text(Vector2(br.position.x, br.position.y + 47), "Erledigt von %s  ·  %s" % [kv.pname, wn], 21, Ui.AMBER, HORIZONTAL_ALIGNMENT_CENTER, bw)
+			t = ""
+		elif v.state == Vehicle.WRECK:
 			t = "Dein Wagen brennt aus"
 		elif game.limit > 0.0:
 			t = "Weiter in %d" % maxi(1, ceili(v.back_at - game.time))
@@ -182,7 +200,8 @@ func _draw() -> void:
 		elif w and w != v:
 			var hint := "LB/RB" if controls.device == "pad" else "%s/%s" % [Controls.key_label("left"), Controls.key_label("right")]
 			t = "Zuschauen: %s  ·  Wechseln: %s" % [w.pname, hint]
-		_text(Vector2(0, size.y * 0.8), t, 24, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		if t != "":
+			_text(Vector2(0, size.y * 0.8), t, 24, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var y := 214.0
 	for l in lines:
 		_text(Vector2(26 + inset.x, y), l.t, 19, Color(l.c, clampf(l.life, 0, 1)))
@@ -199,6 +218,15 @@ func _draw() -> void:
 	if Net.online:
 		_voices()
 	_center()
+
+
+func _scaled(anchor: Vector2, sc: float, fn: Callable) -> void:
+	if is_equal_approx(sc, 1.0):
+		fn.call()
+		return
+	draw_set_transform(anchor * (1.0 - sc), 0.0, Vector2.ONE * sc)
+	fn.call()
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 ## Dunkler oder roter Schleier vom Rand her, aus vier Verläufen.
@@ -474,6 +502,12 @@ func _reticle(v: Vehicle) -> void:
 	if hit_t > 0.0:
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw_line(p + d * 9, p + d * 20, Color(1, 1, 1, hit_t * 4.5), 4, true)
+	# Ablaufender Kombo-Timer: zeigt, wie viel Zeit für einen Waffenwechsel-Treffer bleibt
+	if combo_t > 0.0:
+		var cf := clampf(combo_t / 2.2, 0.0, 1.0)
+		var bar_y := p.y + (56.0 if locked else 28.0)
+		draw_rect(Rect2(p.x - 28, bar_y, 56, 4), Color(0.06, 0.05, 0.04, 0.72))
+		draw_rect(Rect2(p.x - 28, bar_y, 56 * cf, 4), Ui.AMBER.lerp(Ui.RUST, 1.0 - cf))
 
 
 func _warnings(v: Vehicle) -> void:
@@ -615,6 +649,9 @@ func _top() -> void:
 		t = "%s %d  :  %d %s" % [Net.GANGS[0].to_upper(), game.alive(0), game.alive(1), Net.GANGS[1].to_upper()]
 	else:
 		t = "NOCH %d FAHREN" % game.alive()
+	var cup: Dictionary = game.cfg.get("cup", {})
+	if cup.get("active", false):
+		t = "POKAL %d/%d  ·  %s" % [int(cup.get("round", 1)), Data.CUP_MODES.size(), t]
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 44.0
 	if touch:
 		_text(Vector2(0, 158), t, 17, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, size.x)

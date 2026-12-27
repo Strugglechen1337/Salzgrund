@@ -37,8 +37,6 @@ static func _kit(kind: int, ups: Array) -> Mesh:
 	var spots: Array = FITTINGS[kind]
 	if step.call(Garage.MOTOR) > 0:
 		add.call("ausbau_motor%d" % mini(2, step.call(Garage.MOTOR)), spots[0], PI if Data.VEHICLES[kind].engine == 1 else 0.0)
-	if step.call(Garage.DACH) > 0:
-		add.call("ausbau_dach%d" % step.call(Garage.DACH), spots[1])
 	if step.call(Garage.ROHRE) > 0:
 		add.call("ausbau_rohre%d" % step.call(Garage.ROHRE), spots[2])
 	if step.call(Garage.TURBO) > 0:
@@ -91,6 +89,7 @@ static func build(kind: int, paint := 0, extra := 0, ups: Array = [], skin := {}
 		else:
 			parts.append({"node": mi, "zone": zone, "level": int(p[0][1]), "on": true, "slack": 0.0, "rest": Transform3D.IDENTITY})
 	var kit: MeshInstance3D
+	var turret: MeshInstance3D
 	if not ups.is_empty():
 		var mesh := _kit(kind, ups)
 		if mesh:
@@ -98,6 +97,14 @@ static func build(kind: int, paint := 0, extra := 0, ups: Array = [], skin := {}
 			kit.mesh = mesh
 			kit.material_override = mat
 			root.add_child(kit)
+		if ups[Garage.DACH] > 0:
+			# Eigenständiger Knoten: das Dachgeschütz schwenkt im Gefecht auf das erfasste Ziel
+			var sc := clampf(Data.VEHICLES[kind].size.x / 1.9, 0.9, 1.2)
+			turret = MeshInstance3D.new()
+			turret.mesh = Models.parts("ausbau_dach%d" % ((ups[Garage.DACH] + 1) / 2))[0][1]
+			turret.material_override = mat
+			turret.transform = Transform3D(Basis.from_scale(Vector3.ONE * sc), FITTINGS[kind][1])
+			root.add_child(turret)
 		if ups[Garage.RAMME] > 0:
 			var ram := MeshInstance3D.new()
 			ram.mesh = Models.parts("ausbau_ramme%d" % ((ups[Garage.RAMME] + 1) / 2))[0][1]
@@ -131,4 +138,4 @@ static func build(kind: int, paint := 0, extra := 0, ups: Array = [], skin := {}
 			hub.get_child(0).add_child(Models.node("ausbau_dorn", Transform3D(Basis(Vector3.UP, 0.0 if p.x > 0.0 or single else PI), Vector3.ZERO)))
 		root.add_child(hub)
 		nodes.append(hub)
-	return {"root": root, "wheels": nodes, "steer": 2, "radius": spec[0], "body": body, "parts": parts, "kit": kit, "mat": mat}
+	return {"root": root, "wheels": nodes, "steer": 2, "radius": spec[0], "body": body, "parts": parts, "kit": kit, "turret": turret, "mat": mat}

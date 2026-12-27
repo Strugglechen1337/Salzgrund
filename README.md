@@ -18,7 +18,8 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 
 - **Bis zu 8 Fahrer** gegen Menschen, gegen die KI oder gemischt
 - **Windows und Android in einer Lobby**, im Heimnetz oder übers Internet mit Einladungscode
-- **Fünf Arenen**, jede mit eigenen Gefahren
+- **Fünf Arenen**, jede mit eigenen Gefahren und wählbarer **Tageszeit** (*Standard*, *Mittag*, *Abendrot*, *Nacht* mit Scheinwerfern)
+- **3-Runden-Pokal** über wechselnde Spielarten und Arenen, plus abgeworfene **Versorgungskapseln** im Gefecht
 - **Lobby mit Chat**, auf dem Handy mit fertigen Kurznachrichten
 - **Sprachchat** in Lobby und Runde: immer offen, jederzeit stummzuschalten
 - **Sieben Autos** mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
@@ -31,8 +32,8 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 - **Rundenauswertung** mit Schaden, Abschüssen und Auszeichnungen
 - **Rock und Metal im Gefecht**, Geräusche aus echten Aufnahmen
 - **KI mit eigenem Fahrstil je Fahrzeugtyp**, findet Wege und arbeitet im Team zusammen
-- **Drift, Turbo, Sprünge**, zerstörbare Fässer und Sandstürme
-- Steuerung mit **Controller, Touch oder Tastatur und Maus** (inkl. frei belegbarer Tasten, Empfindlichkeit und Kamera-Schwenk)
+- **Drift, Turbo, Sprünge**, zerstörbare Fässer, Sandstürme, Bremslichter, schwenkende Dachgeschütze und Doppler-Raumklang
+- Steuerung mit **Controller (inkl. Dual-Motor-Rumble), Touch oder Tastatur und Maus** (inkl. frei belegbarer Tasten, Empfindlichkeit, HUD-Größe und Kamera-Schwenk)
 - **Updater im Spiel**: neue Versionen lädt das Spiel auf Wunsch selbst
 
 ## Arenen

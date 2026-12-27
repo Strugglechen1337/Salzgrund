@@ -1,5 +1,18 @@
 # Änderungen
 
+## 0.7.0
+
+- **Brems- & Rückfahrlichter:** Rücklichter aller Wagen leuchten beim Bremsen und Driften kräftig rot auf, mischen im Rückwärtsgang helles Licht bei und flackern bei gestörter Elektrik
+- **Schwenkendes Dachgeschütz:** Ausgebaute Dachgeschütze drehen sich im Gefecht sichtbar auf das erfasste Ziel und federn beim Feuern zurück
+- **Tageszeit-Wahl für alle Arenen:** *Standard*, *Mittag*, *Abendrot* und *Nacht* (mit automatischen Scheinwerfern in allen fünf Arenen)
+- **3-Runden-Pokal:** Turniermodus über drei wechselnde Spielarten (*Gefecht* → *König der Düne* → *Sprit-Raub*) und Arenen mit Gesamtpunkten und Pokal-Wertung
+- **Versorgungskapsel:** Alle rund 55 Sekunden stürzt eine rauchende Kapsel mit seltener Ausrüstung vom Himmel in die Arena
+- **Abschuss-Rückblick & Kombo-Timer:** Nach dem eigenen Ausfall schwenkt die Kamera kurz auf den Angreifer samt Waffen-Einblendung; ein Balken am Fadenkreuz zeigt das laufende 2,2-Sekunden-Kombofenster
+- **Dual-Motor-Rumble & HUD-Größe:** Differenzierte Gamepad-Vibration für Controller und Handhelds wie den AYN Thor sowie skalierbare HUD-Größe (85 %–125 %) in den Einstellungen
+- **Mehr Realismus & Sound:** Krater-Normalmap mit weichem Verblassen bei Explosions-Brandflecken, heller Reifenqualm im Drift, Auspuff-Knallen nach dem Turbo und echter Doppler-Effekt bei Motoren und Geschossen
+
+Alle Mitspieler brauchen 0.7.0. Dein Schrott, dein Ausbau und deine Lackierungen bleiben erhalten.
+
 ## 0.6.0
 
 - Zwei neue Zielmodi: **König der Düne** (wandernde Eroberungszone) und **Sprit-Raub** (Spritkanister schnappen und verteidigen)
