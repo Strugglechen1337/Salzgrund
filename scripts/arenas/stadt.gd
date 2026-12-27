@@ -188,7 +188,7 @@ func _clutter() -> void:
 		var p := free_spot(4.5)
 		if p != Vector3.INF:
 			var xf := _at(p - Vector3(0, rng.randf_range(0.0, 0.5), 0), Vector3(rng.randf_range(-6, 6), rng.randf() * 360.0, rng.randf_range(-6, 6)))
-			_model("wrack", xf, {"lack": ["8a7a52", "6f3a26", "4d5a58", "8c8576", "3e4650"][i % 5]}, [[Vector3(1.8, 1.8, 4.4), Vector3(0, 0.5, 0)]])
+			_wreck(i, xf)
 	for i in 13:
 		var p := free_spot(4.0)
 		if p != Vector3.INF:

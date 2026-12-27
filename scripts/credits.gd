@@ -16,6 +16,8 @@ Spring Spring: Kohle und Stahl, kemischer Kriegsproduktion"""],
 Schüsse: The Free Firearm Sound Library von Ben Jaszczak, Brian Nelson, Kevin Heras und Matthew Nanney
 Quelle: opengameart.org"""],
 	["Oberflächen, Himmel, Felsen und Kleinteile (CC0)", "Poly Haven, polyhaven.com"],
+	["Autowracks in den Arenen (CC0)", "Mint, mint.gg: „Low Poly Wrecked Car“ und „Low Poly Burnt Car Wreck“"],
 	["Explosionen (CC0)", "Unity Labs Paris, VFX Image Sequences"],
 	["Technik", "Godot Engine (MIT-Lizenz), godotengine.org/license"],
+	["Alle Links zu den Vorlagen", "github.com/Strugglechen1337/Salzgrund/blob/main/QUELLEN.md"],
 ]

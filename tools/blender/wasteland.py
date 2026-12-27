@@ -3,9 +3,11 @@ import bmesh
 import bpy
 import math
 import random
+import numpy as np
 from mathutils import Matrix, Vector, noise
 
 import cars
+import wagen
 
 TAU = math.tau
 
@@ -246,6 +248,56 @@ def wreck_stack(k):
 def wreck(k):
     move(k, sedan(k, "lack", 6, 0.8), (0, -0.12, 0), (2, 0, 5))
     k.box("rost", (1.1, 0.03, 0.8), (0.5, 0.95, -1.6), (-28, 12, 6), 0.01)
+
+
+def foreign_wreck(k, name, kind, scale, faces, lean=(0, 0, 0)):
+    """Form eines freien Wracks (CC0, siehe QUELLEN.md). Statt des Bildes bekommt jede Fläche einen Werkstoff des Spiels:
+    kind(r, g, b, x, y, z) wählt ihn nach der Bildfarbe (linear) und dem Ort."""
+    n0 = len(k.parts)
+    src = wagen.Vorlage(k, name, lambda p: (-p.x * scale[0], p.z * scale[1], p.y * scale[2]))
+    pic = next(i for i in bpy.data.images if "diffuse" in i.name)
+    w, h = pic.size
+    px = np.empty(w * h * 4, np.float32)
+    pic.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)[..., :3]
+    o = next(iter(src.obs.values()))
+    mod = o.modifiers.new("d", "DECIMATE")
+    mod.ratio = faces / sum(len(p.vertices) - 2 for p in o.data.polygons)
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    o.modifiers.clear()
+    o.data = me
+    low = min(v.co.z for v in me.vertices)
+    me.transform(Matrix.Translation((0, 0, -low)))
+    uv = me.uv_layers[0].data
+    mats = []
+    for p in me.polygons:
+        q = [uv[i].uv for i in p.loop_indices]
+        q.append(sum(q, Vector((0, 0))) / len(q))
+        c = sum(px[int(a.y % 1 * (h - 1)), int(a.x % 1 * (w - 1))] for a in q) / len(q)
+        c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+        mats.append(kind(*c, *src.pos(p.center)))
+    for m in dict.fromkeys(mats):
+        order = iter(range(len(o.data.polygons)))
+        part = src.split(o, lambda *_: mats[next(order)] == m)
+        mats = [q for q in mats if q != m]
+        src.take(part, m)
+    move(k, n0, (0, -0.05, 0), lean)
+
+
+def wreck_rusty(k):
+    def kind(r, g, b, x, y, z):
+        if r > 1.5 * b:
+            return "rost" if r < 0.27 else "lack"
+        if y > 0.82 and -1.0 < z < 1.75 and max(r, g, b) < 0.5:
+            return "glas"
+        if y < 0.68 and abs(x) > 0.6 and min(abs(z + 1.45), abs(z - 1.4)) < 0.42:
+            return "gummi"
+        return "dunkel" if max(r, g, b) < 0.09 else "lack"
+    foreign_wreck(k, "wrack1", kind, (2.42, 2.75, 2.42), 9000, (1, 0, 2))
+
+
+def wreck_burnt(k):
+    foreign_wreck(k, "wrack2", lambda r, g, b, x, y, z: "lack" if r > 1.8 * b else "dunkel", (2.3, 2.45, 2.42), 9000, (-1, 0, -2))
 
 
 def tanker(k):
@@ -604,7 +656,7 @@ def grass(k):
 ALL = {
     "fahrbahn": lambda k: deck(k, False), "fahrbahn_bruch": lambda k: deck(k, True), "pfeiler": pillar, "bruecke": truss,
     "tank": storage, "kolonne": column, "rohrbruecke": rack,
-    "schrottstapel": wreck_stack, "wrack": wreck, "tanklaster": tanker, "reifenstapel": tyres, "barrikade": barricade, "huette": hut, "wachturm": tower,
+    "schrottstapel": wreck_stack, "wrack": wreck, "wrack1": wreck_rusty, "wrack2": wreck_burnt, "tanklaster": tanker, "reifenstapel": tyres, "barrikade": barricade, "huette": hut, "wachturm": tower,
     "mast": pylon, "faesser": drums, "feuertonne": firebarrel, "kiste": crate, "container": container, "rampe": ramp,
     "windpumpe": windpump, "windrotor": windrotor, "laterne": lamp_post,
     "fels0": rock(2), "fels1": rock(6), "fels2": rock(11), "nadel0": spire(3), "nadel1": spire(7), "baum0": dead_tree(4), "baum1": dead_tree(9), "gras": grass,

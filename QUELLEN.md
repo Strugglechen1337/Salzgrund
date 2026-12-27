@@ -24,6 +24,10 @@ Salzgrund benutzt freie Werke anderer. Danke an alle, die sie teilen! Alles, was
 - **Himmel:** wasteland_clouds_puresky, kloofendal_48d_partly_cloudy_puresky, overcast_soil_puresky, quarry_04_puresky, rogland_clear_night
 - **Modelle:** boulder_01, namaqualand_boulder_03, namaqualand_boulder_04, old_tyre, Barrel_01, barrel_03, concrete_road_barrier_02, covered_car, metal_jerrycan, portable_generator, old_military_crate, wooden_crate_02, dead_tree_trunk_02
 
+## Autowracks in den Arenen: CC0
+
+[Low Poly Wrecked Car](https://mint.gg/free-3d-models/low-poly-wrecked-car) und [Low Poly Burnt Car Wreck](https://mint.gg/free-3d-models/low-poly-burnt-car-wreck) von [Mint](https://mint.gg), dort mit dem Mint Modeler (KI) erzeugt. Benutzt ist nur die Form, vereinfacht und mit den Oberflächen des Spiels belegt (`tools/blender/wasteland.py`).
+
 ## Explosionen: CC0
 
 VFX Image Sequences von Unity Labs Paris (Explosion00, Explosion01-light, Explosion02HD)

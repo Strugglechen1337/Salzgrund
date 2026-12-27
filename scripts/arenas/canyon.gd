@@ -188,7 +188,7 @@ func _scatter() -> void:
 	for i in 6:
 		var p := free_spot(5.0)
 		if p != Vector3.INF:
-			_model("wrack", _at(p, Vector3(0, rng.randf() * 360.0, 0)), {"lack": ["6f3a26", "4d5a58", "8a7a52"][i % 3]}, [[Vector3(1.8, 1.8, 4.4), Vector3(0, 0.5, 0)]])
+			_wreck(i, _at(p, Vector3(0, rng.randf() * 360.0, 0)))
 	for i in 7:
 		var p := free_spot(5.5)
 		if p != Vector3.INF:

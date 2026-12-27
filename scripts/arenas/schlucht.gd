@@ -72,7 +72,7 @@ func _highway() -> void:
 			add_child(Models.node("pfeiler", _at(Vector3(p.x, top - 5.85, p.z))))
 			_block(Vector3(1.9, 6, 1.3), _at(Vector3(p.x, 2.4, p.z)))
 		add_child(Models.node("laterne", _at(Vector3(ROAD_X - 5.6 * s, height(ROAD_X, s * 58.0), s * 56.0), Vector3(0, 90.0 * s + 90.0, 5))))
-	add_child(Models.node("wrack", _at(Vector3(ROAD_X + 2.8, ROAD_Y, 20.0), Vector3(0, 24, 0)), {"lack": "6f3a26"}))
+	add_child(Models.node("wrack2", _at(Vector3(ROAD_X + 2.8, ROAD_Y, 20.0), Vector3(0, 24, 0)), {"lack": "4a2e22"}))
 	_block(Vector3(1.8, 1.4, 4.4), _at(Vector3(ROAD_X + 2.8, ROAD_Y + 0.7, 20.0), Vector3(0, 24, 0)))
 	pickup_spots.append_array([Vector3(ROAD_X, ROAD_Y + 1.2, -20), Vector3(ROAD_X - 2.5, ROAD_Y + 1.2, 22), Vector3(ROAD_X, 1.4, 0), Vector3(ROAD_X, 1.4, -21), Vector3(ROAD_X, 1.4, 21)])
 
@@ -231,8 +231,7 @@ func _scatter() -> void:
 		var p := free_spot(5.0)
 		if p != Vector3.INF:
 			var xf := _at(p, Vector3(0, rng.randf() * 360.0, 0))
-			add_child(Models.node("wrack", xf, {"lack": ["6f3a26", "4d5a58", "8a7a52", "3e4650"][i % 4]}))
-			_block(Vector3(1.8, 1.8, 4.4), xf * Transform3D(Basis.IDENTITY, Vector3(0, 0.5, 0)))
+			_wreck(i, xf)
 	var paint: Array[String] = ["5e4636", "7c3a26", "8a6a30", "4d5654", "5a3a34"]
 	for i in 14:
 		var p := free_spot(5.5)
