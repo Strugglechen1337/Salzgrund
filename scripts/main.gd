@@ -765,7 +765,7 @@ func _solo() -> void:
 func _network() -> void:
 	var box := _page()
 	_head(box, "NETZWERK")
-	box.add_child(Ui.label("Windows und Android fahren zusammen, daheim oder übers Internet.", 15, Ui.MUTED))
+	box.add_child(Ui.label("Windows, Linux und Android fahren zusammen, daheim oder übers Internet.", 15, Ui.MUTED))
 	var row0 := HBoxContainer.new()
 	var nl := Ui.label("Dein Name", 18, Ui.MUTED)
 	nl.custom_minimum_size.x = 120

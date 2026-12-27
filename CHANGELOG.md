@@ -2,8 +2,9 @@
 
 ## 1.2.0
 
-Schrottautos und Gebäude sind komplett neu: mehr Lack, mehr Farbe, mehr Details.
+Schrottautos und Gebäude sind komplett neu: mehr Lack, mehr Farbe, mehr Details. Und Salzgrund gibt es jetzt auch für Linux.
 
+- **Linux-Fassung:** Läuft auf 64-Bit-PCs mit Vulkan, spielt mit Windows und Android in einer Lobby und aktualisiert sich selbst
 - **Neue Schrottautos:** Sechs verschiedene Wracks statt zwei, in neun Lackfarben: offene Hauben, eingedrückte Dächer, gesplitterte Scheiben, blätternder Lack, und eines ist völlig ausgebrannt. Auch die Autostapel und die Schrottberge am Rand sind neu
 - **Neue Häuser:** Echte Fenster, Türen, Rollläden mit Graffiti, gestreifte Markisen, Zierleisten, Feuertreppen, Balkone und Klimageräte. Sechs Farbkombinationen, abblätternder Putz, richtige Bruchkanten
 - **Backsteinfabriken** mit Schornstein und Wasserturm stehen jetzt hinter der Stadt und der Raffinerie

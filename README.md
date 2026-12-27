@@ -3,7 +3,7 @@
 <h1 align="center">Salzgrund</h1>
 
 <p align="center">
-Fahrzeugkampf in der Endzeit-Salzwüste. Windows und Android spielen zusammen in einer Lobby.<br>
+Fahrzeugkampf in der Endzeit-Salzwüste. Windows, Linux und Android spielen zusammen in einer Lobby.<br>
 <a href="https://github.com/Strugglechen1337/Salzgrund/releases/latest"><b>Neueste Version herunterladen</b></a> · <a href="CHANGELOG.md">Was ist neu?</a>
 </p>
 
@@ -17,7 +17,7 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 ## Was drinsteckt
 
 - **Bis zu 8 Fahrer** gegen Menschen, gegen die KI oder gemischt
-- **Windows und Android in einer Lobby**, im Heimnetz oder übers Internet mit Einladungscode
+- **Windows, Linux und Android in einer Lobby**, im Heimnetz oder übers Internet mit Einladungscode
 - **Sechs Arenen**, jede mit eigenen Gefahren, großen Kettenreaktions-Tanks und wählbarer **Tageszeit** (*Standard*, *Mittag*, *Abendrot*, *Nacht* mit Scheinwerfern)
 - **3-Runden-Pokal & Fun-Mutatoren:** Turnier über wechselnde Spielarten und Arenen sowie fünf wählbare Chaos-Mutatoren (*Niedrige Schwerkraft*, *Dauer-Sandsturm*, *Nur schwere Waffen*, *Turbo-Wahnsinn*, *Glaskanonen*), abgeworfene **Versorgungskapseln** und **Staubteufel** im Sandsturm
 - **Fotomodus im Solo-Pause-Menü:** Freie Kamera um das eingefrorene Gefecht zum Aufnehmen eigener Screenshots
@@ -64,6 +64,8 @@ Im **Lack-Editor** gibt es Vorlagen, freie Farben, Muster und Glanz, dazu Pinsel
 ## Installieren
 
 **Windows:** ZIP herunterladen, in einen eigenen Ordner entpacken, `Salzgrund.exe` starten. Das Programm ist nicht signiert, deshalb warnt Windows beim ersten Start: „Weitere Informationen“ und dann „Trotzdem ausführen“. Fragt die Firewall nach, für private Netze erlauben, sonst findet dich niemand.
+
+**Linux:** ZIP (`linux-x86_64`) herunterladen, in einen eigenen Ordner entpacken, `Salzgrund.x86_64` starten. Startet es nicht, fehlt meist das Recht zum Ausführen: `chmod +x Salzgrund.x86_64`. Nötig sind ein 64-Bit-PC und eine Grafikkarte mit Vulkan. Mit aktiver Firewall die UDP-Ports 47810 und 47811 freigeben.
 
 **Android:** APK herunterladen und öffnen, Installation aus dieser Quelle erlauben. Nötig ist ein 64-Bit-Gerät mit Vulkan. Auf Handhelds mit eingebauten Tasten reicht ein Druck auf eine Taste, dann verschwinden die Touch-Knöpfe.
 
@@ -137,7 +139,7 @@ Der rechte Zeigefinger bleibt am Gas, geschossen wird mit dem Daumen und der lin
 Gebaut mit Godot 4.7.2. Modelle, Texturen, Musik und Geräusche liegen fertig im Repository. Die Skripte in `tools/` haben sie erzeugt oder aus freien Vorlagen aufbereitet. Die Vorlagen selbst sind nicht dabei, stehen aber mit Links in [QUELLEN.md](QUELLEN.md).
 
 ```bash
-tools/build.sh 1.0.0          # ZIP für Windows und APK für Android nach build/
+tools/build.sh 1.0.0          # ZIPs für Windows und Linux und APK für Android nach build/
 tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```

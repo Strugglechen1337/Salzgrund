@@ -397,7 +397,7 @@ const EN := {
 	"Fundstücke": "Pickups",
 	"Meistere feste Szenarien für Bonus-Schrott.": "Complete curated solo scenarios for bonus scrap.",
 	"Der Sprit ist knapp, die Straße gehört dem Letzten, der noch fährt.": "Fuel is scarce, and the road belongs to the last rig still rolling.",
-	"Windows und Android fahren zusammen, daheim oder übers Internet.": "Windows and Android play together on LAN or over the internet.",
+	"Windows, Linux und Android fahren zusammen, daheim oder übers Internet.": "Windows, Linux and Android play together on LAN or over the internet.",
 	"Im Netzwerk läuft das Spiel weiter.": "The match keeps running in multiplayer.",
 	"Der Gastgeber kann gleich die nächste Runde starten.": "The host can start the next round anytime.",
 	"Maus/Stick: Drehen · Rad/Q/E: Zoom · WASD: Schwenken · H: UI aus": "Mouse/Stick: Orbit · Wheel/Q/E: Zoom · WASD: Pan · H: Toggle UI",

@@ -8,9 +8,9 @@ extends Node
 ## ones are complete, a failure in between puts them back.
 
 const NEW := "neu"
-const FILES := {"Windows": "windows-x86_64.zip", "Android": ".apk"}
+const FILES := {"Windows": "windows-x86_64.zip", "Linux": "linux-x86_64.zip", "Android": ".apk"}
 const PACKAGE := "org.salzgrund.game"
-const PROGRAM := {"Windows": "exe"}
+const PROGRAM := {"Windows": "exe", "Linux": "x86_64"}
 ## Seconds the old game gets to close.
 const PATIENCE := 30.0
 
