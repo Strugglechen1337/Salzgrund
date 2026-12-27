@@ -1,6 +1,6 @@
 # Änderungen
 
-## 0.6.0 (in Arbeit)
+## 0.6.0
 
 - Zwei neue Zielmodi: **König der Düne** (wandernde Eroberungszone) und **Sprit-Raub** (Spritkanister schnappen und verteidigen)
 - **Boss-Wellen im Überfall**: Jede vierte Welle bringt einen vergrößerten, schwer gepanzerten Boss-Laster mit eigenem Lebensbalken und Eskorte
@@ -13,6 +13,8 @@
 - **Steuerung & Kamera**: Frei belegbare Tastatur-Tasten, einstellbare Lenkstärke, Stick-Totzone, Vibration an/aus und optionales Kamera-Schwenken per Maus oder rechtem Stick
 - **Realistischere Grafik & Beleuchtung**: AgX-Tonemapping, 4-stufige Kaskadenschatten bis 135 m, indirektes Licht (SSIL) & Spiegelungen (SSR) auf Stufe „Schön“, physikalischer Klarlack auf Lack/Glas, feines Salzkrusten-Glitzern, geschichtete Fels-Normalen, ziehende Höhenschleier am Himmel und dynamisches Turbo-Auspufflicht
 - **Smartere Beute, Waffenleiter & KI**: Volle Waffenslots ersetzen gezielt den Slot mit dem niedrigsten Munitionsanteil; KI-Fahrer haben eigene Persönlichkeiten je Fahrzeugtyp und spielen aktiv die Zielmodi; Waffenleiter endet jetzt mit dem Sägewerfer und wertet auch Fass-/Ramm-Abschüsse
+
+Alle Mitspieler brauchen 0.6.0. Dein Schrott und dein Ausbau bleiben erhalten.
 
 ## 0.5.0
 
