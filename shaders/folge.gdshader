@@ -16,6 +16,8 @@ varying flat float page;
 uniform float dim = 1.0; // nachts leuchtet Staub nicht, Feuer schon
 uniform float pull = 0.0; // rückt das Bild zur Kamera, damit der Boden es nicht gerade abschneidet
 varying vec2 at;
+varying flat float close;
+uniform float lift = 0.0; // hellt tiefschwarzen Rauch auf
 
 void vertex() {
 	float age = clamp(INSTANCE_CUSTOM.y, 0.0, 1.0);
@@ -51,6 +53,8 @@ void vertex() {
 	if (lying) {
 		at = vec2(1.0 - at.y, at.x);
 	}
+	// Dicht vor der Kamera durchsichtig, sonst fährt man blind durch jede Wolke
+	close = smoothstep(0.12, 0.62, length(look) / max(max(size.x, size.y) * abs(VERTEX.x) * 2.0 + 3.0, 0.1));
 	// Zur Kamera hin gerückt und dabei verkleinert: auf dem Schirm bleibt alles, wo es war
 	float near = clamp(1.0 - pull * abs(VERTEX.x) * 2.0 * size.x / max(length(look), 0.1), 0.3, 1.0);
 	MODELVIEW_MATRIX = VIEW_MATRIX;
@@ -74,12 +78,16 @@ void fragment() {
 		}
 		c = mix(sheet(a), sheet(b), page - a);
 	}
+	if (lift > 0.0) {
+		c.rgb = min(c.rgb, vec3(c.a)); // Reste der Bildkompression rund um den Feuerball
+	}
 	float whole = max(max(c.a, 0.004), max(c.r, max(c.g, c.b)));
 	vec3 light = pow(max(c.rgb / whole, vec3(0.0)), vec3(2.2)) * whole;
 	// Was heller ist als seine Deckung erlaubt, ist Feuer
 	float hot = clamp((max(light.r, max(light.g, light.b)) - c.a * 0.35) * 1.6, 0.0, 1.0);
 	// Feuer satter: sonst brennt die Mitte bei Tageslicht zu einer weißen Fläche aus
 	light = mix(light, light * light / max(max(light.r, max(light.g, light.b)), 0.02), hot * 0.85);
-	ALBEDO = light * COLOR.rgb * COLOR.a * mix(dim, 1.0, hot) * (1.0 + glow * hot * 0.25);
-	ALPHA = c.a * COLOR.a;
+	light += vec3(0.050, 0.044, 0.040) * lift * c.a * (1.0 - hot);
+	ALBEDO = close * light * COLOR.rgb * COLOR.a * mix(dim, 1.0, hot) * (1.0 + glow * hot * 0.25);
+	ALPHA = c.a * COLOR.a * close;
 }

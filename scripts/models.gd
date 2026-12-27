@@ -26,6 +26,19 @@ const LOOK := {
 	"putz": ["b7a27f", 0.0, 0.94, 0.45, 0.0, 0.3, 0.12, 0.22, 0.0],
 	"ziegel": ["7d5241", 0.0, 0.92, 0.0, 0.0, 0.25, 0.1, 0.3, 0.0],
 }
+## Fotografierter Werkstoff dazu: Lage im Stapel (tools/fotos.py), Meter je Kachel, Kraft der Farbe, Kraft des Reliefs
+const PHOTO := {
+	"lack": [0, 1.6, 0.55, 0.25], "lack2": [0, 1.6, 0.55, 0.25], "weiss": [0, 1.6, 0.6, 0.3], "stahl": [2, 1.2, 0.8, 0.5],
+	"dunkel": [2, 1.0, 0.8, 0.5], "messing": [2, 0.9, 0.5, 0.3], "felge": [2, 0.8, 0.8, 0.4], "holz": [6, 1.6, 1.0, 1.0],
+	"rost": [1, 1.6, 1.0, 0.8], "stein": [8, 2.6, 1.0, 1.0], "beton": [3, 2.8, 1.0, 1.0], "asphalt": [3, 2.4, 0.8, 0.8],
+	"warn": [0, 1.4, 0.7, 0.3], "putz": [4, 3.2, 0.9, 1.0], "ziegel": [5, 2.0, 1.0, 1.0],
+}
+## Fotografierte Modelle bringen eigene Bilder mit (assets/fotos)
+const OWN := {
+	"fels0": "stein0", "fels1": "stein1", "fels2": "stein2", "brocken0": "stein0", "brocken1": "stein1", "brocken2": "stein2",
+	"reifenstapel": "reifen", "faesser": "fass", "faesser2": "fass2", "betonwand": "beton", "planenwagen": "plane", "kanister": "kanister",
+	"stromerzeuger": "strom", "munitionskiste": "munition", "holzkiste": "kiste", "stamm": "stamm",
+}
 const PAINT := [
 	{"lack": "c9952a", "lack2": "23262a"},
 	{"lack": "6b6a4a", "lack2": "8c3b22"},
@@ -65,11 +78,14 @@ static func material(paint := {}, half := Vector3.ZERO, keep := true) -> ShaderM
 	var base := PackedColorArray()
 	var a: Array[Vector4] = []
 	var b: Array[Vector4] = []
+	var c: Array[Vector4] = []
 	for id in LOOK:
 		var l: Array = LOOK[id]
 		base.append(Color(paint.get(id, l[0])))
 		a.append(Vector4(l[1], l[2], l[3], l[4]))
 		b.append(Vector4(l[5], l[6], l[7], l[8]))
+		var f: Array = PHOTO.get(id, [-1, 1.0, 0.0, 0.0])
+		c.append(Vector4(f[0], f[1], f[2], f[3]))
 	if paint.has("finish"):
 		var f: Array = Livery.FINISH[paint.finish]
 		var w: Array = Livery.WEAR[paint.wear]
@@ -82,12 +98,37 @@ static func material(paint := {}, half := Vector3.ZERO, keep := true) -> ShaderM
 	m.set_shader_parameter("base", base)
 	m.set_shader_parameter("look_a", a)
 	m.set_shader_parameter("look_b", b)
+	m.set_shader_parameter("look_c", c)
+	m.set_shader_parameter("stoff_f", load("res://assets/flaechen/stoff_f.webp"))
+	m.set_shader_parameter("stoff_n", load("res://assets/flaechen/stoff_n.png"))
 	m.set_shader_parameter("half_size", half)
 	m.set_shader_parameter("accent", Color(paint.get("accent", "1a1a1a")))
 	m.set_shader_parameter("pattern", paint.get("pattern", 0))
 	m.set_shader_parameter("raw", paint.get("raw", 0.0))
 	if keep:
 		_mats[key] = m
+	return m
+
+
+static func photo(pic: String, paint := {}) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = load("res://assets/fotos/%s_f.jpg" % pic)
+	if pic.begins_with("stein"):
+		# Die Fotos sind auf mittleres Grau gebracht, den Farbton gibt die Arena vor
+		var c := Color(paint.get("stein", "857061")).srgb_to_linear()
+		m.albedo_color = Color(minf(c.r / 0.42, 1.0), minf(c.g / 0.42, 1.0), minf(c.b / 0.42, 1.0)).linear_to_srgb()
+	m.normal_enabled = true
+	m.normal_texture = load("res://assets/fotos/%s_n.jpg" % pic)
+	var orm: Texture2D = load("res://assets/fotos/%s_r.jpg" % pic)
+	m.ao_enabled = true
+	m.ao_texture = orm
+	m.ao_light_affect = 0.3
+	m.roughness_texture = orm
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.metallic = 1.0
+	m.metallic_texture = orm
+	m.metallic_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_BLUE
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return m
 
 
@@ -107,7 +148,7 @@ static func mesh(name: String, paint := {}) -> Mesh:
 	var key := name + str(paint)
 	if not _meshes.has(key):
 		var m: Mesh = parts(name)[0][1].duplicate()
-		m.surface_set_material(0, material(paint))
+		m.surface_set_material(0, photo(OWN[name], paint) if OWN.has(name) else material(paint))
 		_meshes[key] = m
 	return _meshes[key]
 

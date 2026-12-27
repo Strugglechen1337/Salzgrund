@@ -11,9 +11,10 @@ const FAR := 8.0  # Raster außerhalb der Arena
 const TILES := 5  # Gelände in Kacheln: Mobilgeräte beleuchten jedes Stück nur mit acht Lampen
 ## Licht und Luft. Jede Arena ändert davon, was sie braucht.
 const MOOD := {
-	"fog": Color("ad8562"), "density": 0.0042, "ambient": 0.95, "exposure": 1.05, "saturation": 1.06,
+	"fog": Color("ad8562"), "density": 0.0042, "ambient": 0.95, "exposure": 1.05, "saturation": 0.90,
 	"sun": Color("ffcf9e"), "power": 2.2, "angle": Vector3(-26, 138, 0),
-	"low": Vector3(0.82, 0.54, 0.31), "mid": Vector3(0.47, 0.42, 0.39), "high": Vector3(0.12, 0.17, 0.22), "halo": Vector3(1.0, 0.50, 0.18), "cloud": 1.0, "night": 0.0,
+	"low": Vector3(0.82, 0.54, 0.31), "mid": Vector3(0.47, 0.42, 0.39), "high": Vector3(0.12, 0.17, 0.22), "halo": Vector3(1.0, 0.50, 0.18), "night": 0.0,
+	"photo": "dunst", "tone": Color(1.22, 0.99, 0.80, 0.7), "gain": 1.25, "haze": 6.5,
 	"storm_fog": Color("7d5434"), "storm_power": 0.55, "storm_ambient": 0.7, "storm_every": 64.0,
 	"light": Color("bfa27c"), "dark": Color("957a58"), "used": Color("67533f"), "slope": Color("86654c"), "salty": 1.0, "bedrock": 1.0, "grass": 1.0, "piste": 0.0, "crust": Color("9c9180"),
 	"rock_light": Color("ad8563"), "rock_dark": Color("855942"), "rock_pale": Color("a38f78"), "dust": Color("a88766"),
@@ -169,7 +170,8 @@ static func environment(m := MOOD) -> WorldEnvironment:
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/sky.gdshader")
 	mat.set_shader_parameter("grain", Models.grain())
-	for k in ["low", "mid", "high", "halo", "cloud", "night"]:
+	mat.set_shader_parameter("photo", load("res://assets/himmel/%s.webp" % m.photo))
+	for k in ["low", "mid", "high", "halo", "night", "tone", "gain", "haze"]:
 		mat.set_shader_parameter(k, m[k])
 	sky.sky_material = mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_128
@@ -245,7 +247,7 @@ static func _stone(shader: String, l := MOOD) -> ShaderMaterial:
 	for u in m.shader.get_shader_uniform_list():
 		var n: String = u.name
 		if n.ends_with("_f") or n.ends_with("_n"):
-			m.set_shader_parameter(n, load("res://assets/flaechen/%s.png" % n))
+			m.set_shader_parameter(n, load("res://assets/flaechen/%s.%s" % [n, "webp" if n.ends_with("_f") else "png"]))
 	for k in ["rock_light", "rock_dark", "rock_pale"]:
 		m.set_shader_parameter(k, l[k])
 	return m
@@ -632,7 +634,7 @@ func _stones(foot := 46, field := 96) -> void:
 			p.y = height(p.x, p.z) - s * (0.3 if s > 0.6 else 0.0)
 			var turn := Basis.from_euler(Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-0.4, 0.4)))
 			xfs.append(Transform3D(turn * Basis.from_scale(Vector3(s, s * rng.randf_range(0.6, 1.1), s * rng.randf_range(0.7, 1.3))), p))
-		_many(Models.mesh("fels%d" % kind, {"stein": ["8f7159", "7d5a45", "85776a"][kind]}), xfs, 0.0)
+		_many(Models.mesh("fels%d" % kind, {"stein": Color([look.rock_light, look.rock_dark.lightened(0.12), look.rock_pale][kind]).to_html(false)}), xfs, 0.0)
 
 
 func _grass() -> void:
@@ -694,15 +696,40 @@ func _crate(p: Vector3, rot: float, col: String) -> void:
 
 
 func _drum(p: Vector3) -> void:
-	_prop(Models.mesh("faesser", {"lack2": "8f2f1c"}), p, rng.randf() * 360.0, Vector3(1.5, 1.2, 1.5), Vector3(0, 0.6, 0), 12.0, "fass")
+	_prop(Models.mesh("faesser"), p, rng.randf() * 360.0, Vector3(1.9, 1.2, 1.5), Vector3(0.2, 0.6, 0), 12.0, "fass")
 
 
 func _tyres(p: Vector3) -> void:
-	_prop(Models.mesh("reifenstapel"), p, rng.randf() * 360.0, Vector3(2.0, 1.4, 2.0), Vector3(0.1, 0.7, 0.4), 24.0, "reifen")
+	_prop(Models.mesh("reifenstapel"), p, rng.randf() * 360.0, Vector3(2.4, 1.0, 1.8), Vector3(0.1, 0.5, 0.1), 24.0, "reifen")
 
 
 func _barricade(p: Vector3, rot: float) -> void:
+	if rng.randf() < 0.45:
+		_wall_piece(p, rot)
+		return
 	_prop(Models.mesh("barrikade", {"lack": "6a6f62", "lack2": "7c3a24"}), p, rot, Vector3(5.0, 1.8, 0.8), Vector3(0, 0.9, 0.1), 30.0, "blech")
+
+
+## Betonwände von der alten Straße.
+func _wall_piece(p: Vector3, rot: float) -> void:
+	_prop(Models.mesh("betonwand"), p, rot, Vector3(5.0, 1.4, 0.7), Vector3(0, 0.7, 0), 60.0, "beton")
+
+
+## Zurückgelassenes: Kisten, Kanister, Stromerzeuger, Stämme, abgedeckte Wagen. weights: Lostopf mit Modellnamen.
+const JUNK := {
+	"planenwagen": [Vector3(1.8, 1.4, 4.3), 40.0], "kanister": [Vector3(1.4, 0.5, 0.6), 6.0], "stromerzeuger": [Vector3(1.1, 0.8, 0.8), 14.0],
+	"faesser2": [Vector3(1.9, 1.2, 1.5), 18.0], "munitionskiste": [Vector3(2.6, 0.7, 1.9), 14.0], "holzkiste": [Vector3(1.5, 1.2, 1.6), 10.0], "stamm": [Vector3(4.0, 0.9, 0.9), 26.0],
+}
+
+
+func _junk(count: int, pot: Array[String]) -> void:
+	for i in count:
+		var p := free_spot(4.5)
+		if p == Vector3.INF:
+			continue
+		var name := pot[rng.randi() % pot.size()]
+		var size: Vector3 = JUNK[name][0]
+		_prop(Models.mesh(name), p - Vector3(0, 0.05, 0), rng.randf() * 360.0, size, Vector3(0, size.y * 0.5, 0), JUNK[name][1], {"kanister": "fass", "faesser2": "blech", "stromerzeuger": "blech"}.get(name, "holz"))
 
 
 func _prop(mesh: Mesh, p: Vector3, rot: float, size: Vector3, mid: Vector3, hp: float, kind: String) -> void:

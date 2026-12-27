@@ -14,7 +14,7 @@ func mood() -> Dictionary:
 	return {
 		"fog": Color("c08a66"), "density": 0.0040, "ambient": 0.95, "exposure": 1.0, "saturation": 0.94,
 		"sun": Color("ffc48a"), "power": 2.5, "angle": Vector3(-24, 118, 0),
-		"low": Vector3(0.86, 0.58, 0.38), "mid": Vector3(0.50, 0.50, 0.52), "high": Vector3(0.14, 0.24, 0.37), "halo": Vector3(1.0, 0.55, 0.22), "cloud": 0.7,
+		"low": Vector3(0.86, 0.58, 0.38), "mid": Vector3(0.50, 0.50, 0.52), "high": Vector3(0.14, 0.24, 0.37), "halo": Vector3(1.0, 0.55, 0.22), "photo": "wolken", "tone": Color(1.12, 1.0, 0.86, 0.72), "gain": 1.25, "haze": 7.0,
 		"storm_fog": Color("8a4a2c"),
 		"light": Color("a8745a"), "dark": Color("885640"), "used": Color("76493a"), "slope": Color("85503c"), "salty": 0.0, "piste": 1.0, "grass": 0.7,
 		"rock_light": Color("b56f50"), "rock_dark": Color("844736"), "rock_pale": Color("c79a78"), "dust": Color("a97a5e"),
@@ -176,13 +176,13 @@ func _camp() -> void:
 
 
 func _scatter() -> void:
+	_junk(9, ["faesser2", "stamm", "stamm", "munitionskiste", "holzkiste", "kanister", "planenwagen"])
 	for i in 16:
 		var p := free_spot(5.5)
 		if p == Vector3.INF:
 			continue
 		var s := rng.randf_range(0.7, 1.5)
-		var mi := Models.node("fels%d" % (i % 3), Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(2.6, 1.9, 2.2) * s), p + Vector3(0, 0.3 * s, 0)))
-		mi.material_override = _wall
+		var mi := Models.node("brocken%d" % (i % 3), Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(2.6, 2.3, 2.2) * s), p + Vector3(0, 0.6 * s, 0)), {"stein": "a5674b"})
 		add_child(mi)
 		_round(2.0 * s, 3.8 * s, p)
 	for i in 6:

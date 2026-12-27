@@ -21,7 +21,7 @@ func mood() -> Dictionary:
 	return {
 		"fog": Color("a09078"), "density": 0.0036, "ambient": 1.0, "exposure": 1.02, "saturation": 1.0,
 		"sun": Color("f2dcae"), "power": 1.75, "angle": Vector3(-34, 58, 0),
-		"low": Vector3(0.60, 0.53, 0.39), "mid": Vector3(0.43, 0.43, 0.39), "high": Vector3(0.20, 0.235, 0.24), "halo": Vector3(0.62, 0.46, 0.24), "cloud": 1.0,
+		"low": Vector3(0.60, 0.53, 0.39), "mid": Vector3(0.43, 0.43, 0.39), "high": Vector3(0.20, 0.235, 0.24), "halo": Vector3(0.62, 0.46, 0.24), "photo": "truebe", "tone": Color(1.12, 1.0, 0.80, 1.0), "gain": 1.0, "haze": 6.0,
 		"storm_fog": Color("6d5a3c"),
 		"grass": 0.25, "light": Color("9a8468"), "dark": Color("6f5c46"), "used": Color("40372c"), "slope": Color("6f5d47"), "salty": 0.12, "bedrock": 0.0,
 	}
@@ -59,6 +59,7 @@ func furnish() -> void:
 	_jumps()
 	_clutter()
 	_heaps()
+	_junk(12, ["faesser2", "kanister", "stromerzeuger", "munitionskiste", "planenwagen", "holzkiste"])
 	_stones(10, 110)
 
 

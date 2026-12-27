@@ -62,8 +62,9 @@ static func grow() -> Curve:
 const BOOKS := {
 	"feuer": ["feuer", Vector2(8, 8), 0, 64, 1, true, false, 0.1],
 	"strahl": ["strahl", Vector2(4, 8), 0, 32, 1, true, true, 0.1],
-	"knall0": ["knall0", Vector2(6, 6), 0, 36, 0, false, false, 0.55],
-	"knall1": ["knall1", Vector2(6, 6), 0, 36, 0, false, false, 0.55],
+	"knall0": ["knall0", Vector2(8, 8), 0, 64, 0, false, false, 0.8],
+	"knall1": ["knall1", Vector2(8, 8), 0, 64, 0, false, false, 0.8],
+	"knall2": ["knall2", Vector2(8, 8), 0, 64, 0, false, false, 0.8],
 	"krater": ["krater", Vector2(6, 6), 0, 36, 0, false, false, 0.7],
 	"rauch": ["rauch", Vector2(3, 3), 0, 9, 2, false, false, 0.0],
 	"glut": ["glut", Vector2(3, 3), 0, 9, 2, false, false, 0.5],
@@ -106,7 +107,7 @@ static func mat(key: String, side := 1.0, loops := 1.0) -> ShaderMaterial:
 		var b: Array = BOOKS[key]
 		var m := ShaderMaterial.new()
 		m.shader = preload("res://shaders/folge.gdshader")
-		m.set_shader_parameter("book", load("res://assets/effekte/%s.png" % b[0]))
+		m.set_shader_parameter("book", load("res://assets/effekte/%s.%s" % [b[0], "webp" if b[0].begins_with("knall") else "png"]))
 		m.set_shader_parameter("grid", b[1])
 		m.set_shader_parameter("first", float(b[2]))
 		m.set_shader_parameter("pages", float(b[3]))
@@ -115,8 +116,9 @@ static func mat(key: String, side := 1.0, loops := 1.0) -> ShaderMaterial:
 		m.set_shader_parameter("lying", b[6])
 		m.set_shader_parameter("glow", b[7])
 		m.set_shader_parameter("side", side)
+		m.set_shader_parameter("lift", 1.0 if key.begins_with("knall") else 0.0)
 		m.set_shader_parameter("dim", _dim)
-		m.set_shader_parameter("pull", 0.45 if key in ["knall0", "knall1", "krater"] else (0.35 if key in ["rauch", "glut"] else 0.0))
+		m.set_shader_parameter("pull", 0.45 if key in ["knall0", "knall1", "knall2", "krater"] else (0.35 if key in ["rauch", "glut"] else 0.0))
 		m.set_shader_parameter("loops", loops)
 		_mats[id] = m
 	return _mats[id]
@@ -385,7 +387,7 @@ static func boom(parent: Node, pos: Vector3, size: float, dirt := false) -> void
 		n.add_child(_burst(book("krater", 1, 1.0 + size * 0.09, Vector2.ONE * size * 2.9, [Color(1.3, 0.98, 0.7), Color(1.3, 0.98, 0.7)], 0.06)))
 	for i in (4 if big else 1):
 		var s := size * (2.3 if i == 0 else randf_range(1.0, 1.5)) * (0.55 if dirt else 1.0)
-		var b := _burst(book("knall%d" % (randi() % 2), 1, (0.85 + size * 0.075) * (1.0 if i == 0 else 0.8), Vector2.ONE * s, [Color(1.06, 0.97, 0.9), Color(1.06, 0.97, 0.9)], 0.16))
+		var b := _burst(book("knall%d" % (randi() % 3), 1, (1.25 + size * 0.09) * (1.0 if i == 0 else 0.85), Vector2.ONE * s * 1.55, [Color(1.05, 0.95, 0.86), Color(1.0, 0.95, 0.9)], 0.35))
 		b.rotation.y = randf() * TAU
 		if i > 0:
 			b.position = Vector3(randf_range(-0.4, 0.4), randf_range(0.0, 0.42), randf_range(-0.4, 0.4)) * size

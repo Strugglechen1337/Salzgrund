@@ -1,5 +1,5 @@
 shader_type spatial;
-// Wüstenboden aus drei gerechneten Oberflächen (tools/flaechen.py): festgefahrene Erde mit Splitt, aufgeplatzte Salzkruste,
+// Wüstenboden aus fotografierten Oberflächen (tools/fotos.py): festgefahrene Erde mit Splitt, aufgeplatzte Salzkruste,
 // verwehter Sand. Sie greifen nach ihrer Höhe ineinander. Steile Hänge zeigen Fels.
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D kies_f : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
@@ -8,6 +8,8 @@ uniform sampler2D kruste_f : source_color, repeat_enable, filter_linear_mipmap_a
 uniform sampler2D kruste_n : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D sand_f : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
 uniform sampler2D sand_n : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D teer_f : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D teer_n : repeat_enable, filter_linear_mipmap_anisotropic;
 uniform vec3 tint : source_color = vec3(1.0);
 uniform vec3 crust : source_color = vec3(0.76, 0.72, 0.65);
 uniform float salty = 1.0; // Anteil heller Salzkruste
@@ -76,11 +78,14 @@ void fragment() {
 			float n3 = texture(grain, p * 0.72).g;
 			float near = 1.0 - smoothstep(14.0, 55.0, dist);
 			float gap = smoothstep(0.06, 0.0, texture(grain, p * 0.052 + 0.4 + (n2 - 0.5) * 0.03).b) * smoothstep(0.40, 0.56, n2 * 0.6 + n4 * 0.4);
-			vec3 tar = vec3(0.105, 0.098, 0.090) * (0.45 + 0.75 * n2 + 0.5 * n3);
+			vec4 tf = texture(teer_f, p / 3.5);
+			vec4 tn = texture(teer_n, p / 3.5);
+			vec3 tar = vec3(0.105, 0.098, 0.090) * (0.55 + 0.6 * n2 + 0.2 * n3) * mix(tf.rgb / 0.42, vec3(1.0), 0.5 * far);
 			tar = mix(tar, vec3(0.022, 0.020, 0.018), gap * mix(0.4, 1.0, near));
 			c = mix(c, tar, road);
-			bump *= 1.0 - 0.8 * road;
-			rough = mix(rough, 0.72, road);
+			bump = mix(bump * 0.2, vec3(tn.x, 0.5, tn.y) * 2.0 - 1.0, road);
+			shade = mix(shade, tn.b, road);
+			rough = mix(rough, 0.78, road);
 		}
 	}
 	bump *= 1.0 - 0.55 * far;

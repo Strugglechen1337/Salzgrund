@@ -210,13 +210,14 @@ func _pylons() -> void:
 
 
 func _scatter() -> void:
+	_junk(11, ["faesser2", "kanister", "holzkiste", "stamm", "stamm", "munitionskiste", "stromerzeuger", "planenwagen"])
 	for i in 13:
 		var p := free_spot(6.5)
 		if p == Vector3.INF:
 			continue
 		var s := rng.randf_range(0.8, 1.7)
 		var kind := i % 3
-		var name: String = ["nadel0", "nadel1", "fels2"][kind]
+		var name: String = ["nadel0", "nadel1", "brocken%d" % (i / 3 % 3)][kind]
 		var grow := Vector3(s, s * rng.randf_range(0.8, 1.2), s) if kind < 2 else Vector3(2.6, 1.7, 2.1) * s
 		add_child(Models.node(name, Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(grow), p), {"stein": ["857061", "8d6a52", "766557"][i % 3]}))
 		_round(1.8 * s if kind < 2 else 2.0 * s, 7.0 * s if kind < 2 else 3.6 * s, p)

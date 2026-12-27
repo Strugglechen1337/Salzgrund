@@ -2,6 +2,10 @@ shader_type spatial;
 // Ein Material für alles Gebaute. Die Nummer des Werkstoffs steckt in UV.x, die Eckfarbe trägt Verschattung (R) und Kante (G).
 // Dazu das Schadensbild je Zone: Dellen, Einschusslöcher, abgeplatzter Lack, Ruß.
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap_anisotropic;
+// Fotografierte Werkstoffe (tools/fotos.py): Farbe mit Höhe, Neigung mit Verschattung und Rauheit
+uniform sampler2DArray stoff_f : source_color, repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2DArray stoff_n : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform vec4 look_c[22]; // Lage (-1 ohne), Meter je Kachel, Kraft der Farbe, Kraft des Reliefs
 uniform vec3 base[22] : source_color;
 uniform vec4 look_a[22]; // Metall, Rauheit, Abrieb, Rost
 uniform vec4 look_b[22]; // Staub, Relief, Maßstab, Leuchten
@@ -24,6 +28,16 @@ varying float hurt;
 
 vec3 tri(vec3 p, vec3 w) {
 	return texture(grain, p.zy).rgb * w.x + texture(grain, p.xz).rgb * w.y + texture(grain, p.xy).rgb * w.z;
+}
+
+// Nur die zwei wichtigsten Seiten, das spart gegenüber dreien ein Drittel
+vec2 face(vec3 p, int k) {
+	return k == 0 ? vec2(p.z, -p.y) : (k == 1 ? p.xz : vec2(p.x, -p.y));
+}
+
+vec3 lift(vec4 s, int k) {
+	vec2 b = s.xy * 2.0 - 1.0;
+	return k == 0 ? vec3(0.0, -b.y, b.x) : (k == 1 ? vec3(b.x, 0.0, b.y) : vec3(b.x, -b.y, 0.0));
 }
 
 void vertex() {
@@ -52,7 +66,43 @@ void fragment() {
 	vec3 b = tri(op * lb.z * 4.3 + 0.37, w);
 	float ao = COLOR.r >= 0.0 ? COLOR.r : 1.0;
 	float edge = COLOR.g;
-	float field = a.r * 0.6 + b.g * 0.4;
+	vec4 lc = look_c[id];
+	vec3 an_ = abs(on);
+	int k1 = an_.x > an_.y && an_.x > an_.z ? 0 : (an_.y > an_.z ? 1 : 2);
+	int k2 = k1 == 0 ? (an_.y > an_.z ? 1 : 2) : (k1 == 1 ? (an_.x > an_.z ? 0 : 2) : (an_.x > an_.y ? 0 : 1));
+	vec2 kw = clamp((vec2(an_[k1], an_[k2]) - 0.5) * 2.0, 0.0, 1.0);
+	kw = kw * kw + vec2(0.0001, 0.0);
+	kw /= kw.x + kw.y;
+	vec3 px = dFdx(op);
+	vec3 py = dFdy(op);
+	float s1 = 1.0 / max(lc.y, 0.1);
+	vec4 foto = vec4(0.42, 0.42, 0.42, 0.5);
+	vec4 fine = vec4(0.5, 0.5, 1.0, 0.5);
+	vec3 slope = vec3(0.0);
+	if (lc.x >= 0.0) {
+		vec3 u1 = vec3(face(op, k1) * s1, lc.x);
+		vec3 u2 = vec3(face(op, k2) * s1 + 0.37, lc.x);
+		vec2 x1 = face(px, k1) * s1;
+		vec2 y1 = face(py, k1) * s1;
+		vec2 x2 = face(px, k2) * s1;
+		vec2 y2 = face(py, k2) * s1;
+		foto = textureGrad(stoff_f, u1, x1, y1) * kw.x + textureGrad(stoff_f, u2, x2, y2) * kw.y;
+		vec4 m1 = textureGrad(stoff_n, u1, x1, y1);
+		vec4 m2_ = textureGrad(stoff_n, u2, x2, y2);
+		fine = m1 * kw.x + m2_ * kw.y;
+		slope = (lift(m1, k1) * kw.x + lift(m2_, k2) * kw.y) * lc.w;
+	}
+	vec3 cloth = mix(vec3(1.0), foto.rgb / 0.42, lc.z);
+	// Rost und abgeplatzter Lack nur dort laden, wo sie vorkommen können
+	vec3 rusty = vec3(0.13, 0.045, 0.02);
+	float flake = 0.4;
+	if (la.w > 0.0 || la.z > 0.0 || burnt > 0.0) {
+		rusty = textureGrad(stoff_f, vec3(face(op, k1) * 0.7, 1.0), face(px, k1) * 0.7, face(py, k1) * 0.7).rgb * kw.x
+			+ textureGrad(stoff_f, vec3(face(op, k2) * 0.7, 1.0), face(px, k2) * 0.7, face(py, k2) * 0.7).rgb * kw.y;
+		flake = textureGrad(stoff_f, vec3(face(op, k1) * 0.55, 7.0), face(px, k1) * 0.55, face(py, k1) * 0.55).a * kw.x
+			+ textureGrad(stoff_f, vec3(face(op, k2) * 0.55, 7.0), face(px, k2) * 0.55, face(py, k2) * 0.55).a * kw.y;
+	}
+	float field = a.r * 0.6 + b.g * 0.4 + (flake - 0.45) * 0.30;
 	float raw_ = id < 3 ? raw : 0.0;
 	float worn = la.z * (1.0 + hurt * 0.55) + (la.z > 0.0 ? burnt * 0.8 : 0.0);
 	float lim = 0.93 - 0.22 * worn - 0.36 * raw_;
@@ -60,7 +110,10 @@ void fragment() {
 	float near_chip = la.z > 0.0 ? smoothstep(-0.12, 0.05, edge * 0.34 * la.z + field - lim - 0.02) : 0.0;
 	float run = texture(grain, vec2((op.x + op.z) * lb.z * 2.2, op.y * lb.z * 0.16)).r;
 	float rs = clamp(la.w * (near_chip * 0.8 + smoothstep(0.56, 0.78, run * 0.6 + a.r * 0.45) * 0.8 + (1.0 - ao) * 0.5) + burnt * smoothstep(0.35, 0.7, a.g) * 0.7 + raw_ * 0.55 * smoothstep(0.50, 0.66, a.r * 0.6 + b.g * 0.4), 0.0, 1.0);
-	vec3 col = base[id] * (0.82 + 0.36 * (a.g * 0.65 + b.r * 0.35));
+	vec3 col = base[id] * (lc.x >= 0.0 ? 0.92 + 0.16 * a.g : 0.82 + 0.36 * (a.g * 0.65 + b.r * 0.35)) * cloth;
+	if (id == 11) {
+		col = foto.rgb * (0.75 + 0.5 * a.g);
+	}
 	if (id == 12) {
 		float bank = sin(op.y * 2.6 + a.r * 7.0) * 0.5 + 0.5;
 		col *= mix(vec3(0.72, 0.66, 0.62), vec3(1.12, 1.08, 1.0), bank) * (0.7 + 0.6 * b.g);
@@ -98,7 +151,7 @@ void fragment() {
 			float s = sin(op.z * 11.0 + wob * 12.0 + abs(op.x) * 2.0);
 			k = smoothstep(0.42, 0.50, s * (0.75 + 0.5 * texture(grain, op.xz * 0.35 + op.y * 0.3).r));
 		}
-		col = mix(col, paint * (0.82 + 0.36 * (a.g * 0.65 + b.r * 0.35)), k);
+		col = mix(col, paint * (0.92 + 0.16 * a.g) * cloth, k);
 	}
 	if (has_art && id < 3) {
 		vec3 q = clamp((op - art_low) / (art_high - art_low), 0.002, 0.998);
@@ -113,35 +166,26 @@ void fragment() {
 		}
 		// Grundstufe: An den Kanten der Felder springt die Koordinate, eine Ableitung gäbe dort Säume
 		vec4 t = textureLod(art, at, clamp(log2(length(fwidth(op)) * 150.0), 0.0, 4.0));
-		col = mix(col, t.rgb / max(t.a, 0.01) * (0.85 + 0.3 * (a.g * 0.65 + b.r * 0.35)), smoothstep(0.3, 0.7, t.a));
+		col = mix(col, t.rgb / max(t.a, 0.01) * (0.92 + 0.16 * a.g) * cloth, smoothstep(0.3, 0.7, t.a));
 	}
-	float brick_h = 0.0;
 	vec3 brick = vec3(0.0);
 	if (id >= 20) {
-		// Mauerwerk im Läuferverband; unter dem Putz (20) kommt es an den Schadstellen hervor
-		vec2 q = vec2(w.x > w.z ? op.z : op.x, w.y > 0.5 ? op.z : op.y) / vec2(0.46, 0.16);
-		q.x += 0.5 * mod(floor(q.y), 2.0);
-		vec2 f = abs(fract(q) - 0.5);
-		vec2 aa = fwidth(q);
-		vec2 m2 = smoothstep(vec2(0.47, 0.42) - aa, vec2(0.49, 0.47) + aa, f);
-		float mortar = max(m2.x, m2.y) * (1.0 - smoothstep(0.25, 0.7, max(aa.x, aa.y)));
-		float tone = fract(sin(dot(floor(q), vec2(12.98, 78.23))) * 43758.5);
-		brick = (id == 21 ? base[id] : base[21]) * (0.62 + 0.62 * tone) * (0.7 + 0.6 * b.g);
-		brick = mix(brick, vec3(0.36, 0.33, 0.28) * (0.7 + 0.5 * b.g), mortar);
-		brick_h = -mortar;
+		// Unter dem Putz (20) kommen an den Schadstellen die Ziegel hervor
 		if (id == 21) {
-			col = brick;
+			brick = col;
 		} else {
-			col *= 0.72 + 0.42 * run;
+			vec3 bf = textureGrad(stoff_f, vec3(face(op, k1) * 0.5, 5.0), face(px, k1) * 0.5, face(py, k1) * 0.5).rgb;
+			brick = base[21] * bf / 0.42;
+			col *= 0.80 + 0.32 * run;
 		}
 	}
 	vec3 steel = id == 20 ? brick : vec3(0.30, 0.29, 0.28) * (id == 20 ? 1.0 : 0.7 + 0.6 * b.r);
-	vec3 oxide = mix(vec3(0.13, 0.045, 0.02), vec3(0.36, 0.15, 0.055), b.g);
+	vec3 oxide = rusty * (0.7 + 0.6 * b.g);
 	steel = mix(steel, vec3(0.115, 0.11, 0.105) * (0.6 + 0.8 * b.r), raw_);
 	col = mix(col, steel, chip);
 	col = mix(col, oxide, rs);
 	float m = mix(mix(id == 0 && pattern == 7 ? 0.92 : la.x, id == 20 ? 0.0 : 0.85 - 0.35 * raw_, chip), 0.05, rs);
-	float r = mix(mix(la.y, id == 20 ? 0.9 : 0.42, chip), 0.92, rs) + (b.g - 0.5) * 0.25;
+	float r = mix(mix(la.y, id == 20 ? 0.9 : 0.42, chip), 0.92, rs) + (lc.x >= 0.0 ? (fine.a - 0.6) * 0.45 : (b.g - 0.5) * 0.25);
 	float d = lb.x * smoothstep(0.35, 0.95, normalize(wup).y) * smoothstep(0.30, 0.62, a.r * 0.7 + (1.0 - ao) * 0.5) + lb.x * 0.45 * (1.0 - ao);
 	d = clamp(d, 0.0, 0.9);
 	col = mix(col, vec3(0.42, 0.33, 0.22), d);
@@ -167,7 +211,7 @@ void fragment() {
 			r = mix(r, 0.7, crack);
 		}
 	}
-	ALBEDO = col * mix(0.45, 1.0, ao);
+	ALBEDO = col * mix(0.45, 1.0, ao) * mix(1.0, fine.b, 0.6 * lc.w);
 	METALLIC = m * (1.0 - d);
 	// Untergrenze: Spiegelnde Sonne läuft sonst über und strahlt als weißer Fleck
 	ROUGHNESS = clamp(mix(r, 0.95, d), 0.17 + 0.25 * smoothstep(15.0, 70.0, -VERTEX.z), 1.0);
@@ -178,7 +222,7 @@ void fragment() {
 		EMISSION += vec3(1.0, 0.22, 0.03) * smoothstep(0.70, 0.80, a.r * 0.45 + b.r * 0.6 + sin(TIME * 2.0 + op.x * 3.0) * 0.02) * burnt * 0.9;
 	}
 	// Relief aus dem Höhenverlauf der Struktur
-	float h = (b.r * 0.6 + b.b * 0.4) * lb.y - chip * 0.35 * lb.y - hole * 0.5 + brick_h * 0.05 * (id == 21 ? 1.0 : chip);
+	float h = (b.r * 0.6 + b.b * 0.4) * lb.y * (lc.x >= 0.0 ? 0.25 : 1.0) - chip * 0.35 * lb.y - hole * 0.5;
 	vec3 dx = dFdx(VERTEX);
 	vec3 dy = dFdy(VERTEX);
 	vec3 n = dot(NORMAL, NORMAL) > 1e-6 ? normalize(NORMAL) : VIEW;
@@ -198,6 +242,10 @@ void fragment() {
 	// Ohne Fläche im Bild gibt es keine Ableitung: dann bleibt die Normale, wie sie ist
 	vec3 bent = abs(det) * n - g;
 	NORMAL = dot(bent, bent) > 1e-14 ? normalize(bent) : n;
+	if (lc.x >= 0.0) {
+		vec3 lean = (VIEW_MATRIX * MODEL_MATRIX * vec4(slope, 0.0)).xyz;
+		NORMAL = normalize(NORMAL + lean * (1.0 - 0.7 * chip) * (1.0 - smoothstep(30.0, 90.0, -VERTEX.z)));
+	}
 	if (!(dot(NORMAL, NORMAL) > 0.5) || !(dot(ALBEDO, ALBEDO) < 100.0) || !(dot(EMISSION, EMISSION) < 1000.0)) {
 		NORMAL = VIEW;
 		ALBEDO = vec3(0.2);
