@@ -37,6 +37,8 @@ var invite: VBoxContainer
 var fresh_card := Callable()
 var flip_car := Callable()  # blättert auf dieser Seite die Wagen
 var page_back := Callable()  # wohin „Zurück“ von dieser Seite führt, sonst ins Hauptmenü
+var quit_back := Callable()  # schließt die Rückfrage vor dem Beenden
+var quit_button: Button
 var leave_button: Button
 var at_home := false
 var pad: MenuPad
@@ -159,7 +161,10 @@ func _load() -> void:
 		var ck: Variant = c.get_value("steuerung", "tasten", {})
 		if ck is Dictionary:
 			Controls.custom_keys = ck
-			Controls.apply_bindings()
+		var cp: Variant = c.get_value("steuerung", "pad", {})
+		if cp is Dictionary:
+			Controls.custom_pad = cp.duplicate()
+		Controls.apply_bindings()
 		var ear := str(c.get_value("me", "mikrofon", "Default"))
 		if ear != "Default" and ear in AudioServer.get_input_device_list():
 			AudioServer.input_device = ear
@@ -173,10 +178,12 @@ func _load() -> void:
 ## Auflösung, Schatten und Kantenglättung nach Stufe. Handys rechnen das Bild immer etwas kleiner.
 func _graphics() -> void:
 	var q := Arena.quality
+	Arena.lean = false
 	var phone := OS.has_feature("mobile")
 	var v := get_viewport()
-	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if phone else Viewport.SCALING_3D_MODE_FSR
+	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if phone or RenderingServer.get_current_rendering_method() != "forward_plus" else Viewport.SCALING_3D_MODE_FSR
 	v.scaling_3d_scale = [0.6, 0.8, 1.0][q]
+	sharp = v.scaling_3d_scale
 	if phone:
 		# Zeilenzahl statt Anteil, damit hochauflösende Bildschirme nicht mehr kosten
 		sharp = clampf([540.0, 720.0, 1080.0][q] / maxf(1.0, minf(DisplayServer.screen_get_size().x, DisplayServer.screen_get_size().y)), 0.3, 1.0)
@@ -221,6 +228,7 @@ func _save() -> void:
 	c.set_value("steuerung", "lenkung", Controls.steer_sens)
 	c.set_value("steuerung", "mauskam", Controls.mouse_cam)
 	c.set_value("steuerung", "tasten", Controls.custom_keys)
+	c.set_value("steuerung", "pad", Controls.custom_pad)
 	c.save(CFG)
 
 
@@ -237,6 +245,8 @@ func back() -> void:
 		photo.close()
 	elif is_instance_valid(talk_box):
 		_talk_close()
+	elif quit_back.is_valid():
+		quit_back.call()
 	elif game.active:
 		_pause()
 	elif is_instance_valid(workshop):
@@ -251,6 +261,46 @@ func back() -> void:
 			Net.leave()
 	elif not at_home:
 		_home()
+	else:
+		_ask_quit()
+
+
+## Rückfrage vor dem Beenden, damit ein falscher Druck niemanden aus der Partie wirft.
+func _ask_quit() -> void:
+	var box := _dialog("SPIEL BEENDEN?")
+	var note := ""
+	if Net.online:
+		note = "Du verlässt damit auch die Runde deiner Mitspieler."
+		if Net.is_host():
+			note = "Du bist Gastgeber: Die Runde endet für alle."
+	elif game.active:
+		note = "Die laufende Runde geht verloren."
+	if note != "":
+		var l := Ui.label(note, 17, Ui.MUTED)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(l)
+	quit_back = func() -> void:
+		quit_back = Callable()
+		popup.queue_free()
+		popup = null
+		if game.active:
+			_pause()
+		elif is_instance_valid(quit_button):
+			quit_button.grab_focus()
+	var stay := Ui.button("Weiterspielen", func() -> void: quit_back.call())
+	box.add_child(stay)
+	box.add_child(Ui.button("Beenden", _quit_app))
+	_focus(stay)
+
+
+func _quit_app() -> void:
+	_save()
+	if Net.online:
+		# Den Mitspielern noch Bescheid geben, statt sie auf eine Zeitüberschreitung warten zu lassen
+		Net.leave()
+		await get_tree().create_timer(0.3).timeout
+	get_tree().quit()
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -280,20 +330,32 @@ func _process(dt: float) -> void:
 			stage_cam.look_at_from_position(Vector3(0.6 + sin(t) * 0.35, 1.1 + sin(t * 1.7) * 0.08 + cam_shift * 0.6, -10.4 - cam_shift * 8.0), Vector3(0.6 * (1.0 - cam_shift), -0.75 + cam_shift * 0.6, 0))
 	_lift_for_keyboard()
 	_drop_hosts()
-	if OS.has_feature("mobile") and game.active:
+	if game.active:
 		_adapt(dt)
 
 
-## Hält mobil die 60 Bilder: Wird es zäh, sinkt die Auflösung in kleinen Schritten, nach ruhigen Phasen steigt sie wieder.
+## Hält die 60 Bilder: Wird es zäh, sinkt die Auflösung in kleinen Schritten, nach ruhigen Phasen steigt sie wieder.
 func _adapt(dt: float) -> void:
 	var v := get_viewport()
 	var fps := Engine.get_frames_per_second()
-	slow_t = slow_t + dt if fps < 55 else maxf(0.0, slow_t - dt)
-	calm_t = calm_t + dt if fps >= 59 else 0.0
-	if slow_t > 0.9 and v.scaling_3d_scale > sharp * 0.56:
+	# Bildschirme mit 50 oder 30 Hz liefern nie 60 Bilder, das ist kein Ruckeln
+	var hz := DisplayServer.screen_get_refresh_rate()
+	var goal := minf(60.0, hz) if hz > 1.0 else 60.0
+	slow_t = slow_t + dt if fps < goal * 0.92 else maxf(0.0, slow_t - dt)
+	calm_t = calm_t + dt if fps >= goal * 0.98 else 0.0
+	var e := v.find_world_3d().environment
+	if slow_t > 0.9 and e and (e.ssil_enabled or e.ssr_enabled):
+		# Erst die teuren Lichteffekte weglassen, ein scharfes Bild ist mehr wert
+		slow_t = 0.0
+		Arena.lean = true
+		e.ssil_enabled = false
+		e.ssr_enabled = false
+		return
+	var least := 0.55 if OS.has_feature("mobile") else 0.75
+	if slow_t > 0.9 and v.scaling_3d_scale > sharp * (least + 0.01):
 		slow_t = 0.0
 		settle = minf(settle * 2.0, 120.0)
-		v.scaling_3d_scale = maxf(sharp * 0.55, v.scaling_3d_scale - sharp * 0.08)
+		v.scaling_3d_scale = maxf(sharp * least, v.scaling_3d_scale - sharp * 0.08)
 	elif calm_t > settle and v.scaling_3d_scale < sharp:
 		calm_t = 0.0
 		v.scaling_3d_scale = minf(sharp, v.scaling_3d_scale + sharp * 0.08)
@@ -332,6 +394,7 @@ func _page(width := 440, card := true, place := "hof") -> VBoxContainer:
 	fresh_card = Callable()
 	flip_car = Callable()
 	page_back = Callable()
+	quit_back = Callable()
 	leave_button = null
 	at_home = false
 	Voice.testing = false
@@ -362,7 +425,7 @@ func _page(width := 440, card := true, place := "hof") -> VBoxContainer:
 		_car_card(inset.y)
 	var keys := [["A", Lang.t("Wählen")], ["B", Lang.t("Zurück")]]
 	if card or place == "halle":
-		keys.append(["LB RB", Lang.t("Wagen")])
+		keys.append([Controls.pad_name(["btn", JOY_BUTTON_LEFT_SHOULDER]) + " " + Controls.pad_name(["btn", JOY_BUTTON_RIGHT_SHOULDER]), Lang.t("Wagen")])
 	var hint := pad.hint(keys)
 	screen.add_child(hint)
 	var place_hint := func() -> void: hint.position = Vector2(panel.get_rect().end.x + 14, screen.size.y - 28 - hint.custom_minimum_size.y)
@@ -558,8 +621,8 @@ func _home() -> void:
 		Ui.button("Karriere & Arsenal", _handbook, 0, "rakete"),
 		Ui.button("Einstellungen", _options, 0, "lader"),
 	]
-	if not OS.has_feature("mobile"):
-		btns.append(Ui.button("Beenden", func() -> void: get_tree().quit()))
+	quit_button = Ui.button("Spiel beenden", _ask_quit)
+	btns.append(quit_button)
 	for btn: Button in btns:
 		btn.custom_minimum_size.y = 48
 		box.add_child(btn)
@@ -1229,7 +1292,7 @@ func _options() -> void:
 		box.add_child(Ui.button("Tastenbelegung ändern", _keybinds))
 	for h in [["Controller", "pad"], ["Tastatur und Maus", "keys"], ["Touch", "touch"]]:
 		box.add_child(Ui.label(h[0], 18, Ui.AMBER))
-		var l := Ui.label(Controls.HELP[h[1]], 16, Ui.SAND)
+		var l := Ui.label(Controls.help(h[1]), 16, Ui.SAND)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size.x = 490
 		box.add_child(l)
@@ -1249,6 +1312,16 @@ func _keybinds() -> void:
 	var waiting_for := [""]
 	var hint := Ui.label("Wähle eine Aktion und drücke die gewünschte Taste.", 15, Ui.MUTED)
 	box.add_child(hint)
+	var heads := HBoxContainer.new()
+	heads.add_theme_constant_override("separation", 8)
+	for q in [["", 0], ["Tastatur", 150], ["Controller", 130]]:
+		var hl := Ui.label(q[0], 14, Ui.AMBER)
+		hl.custom_minimum_size.x = q[1]
+		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		if q[1] == 0:
+			hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heads.add_child(hl)
+	box.add_child(heads)
 	var roll := ScrollContainer.new()
 	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -1259,33 +1332,71 @@ func _keybinds() -> void:
 	list.add_theme_constant_override("separation", 5)
 	roll.add_child(list)
 	var btns := {}
+	var pads := {}
+	var refresh := func() -> void:
+		for a in btns:
+			btns[a].text = Controls.key_label(a)
+			if pads.has(a):
+				pads[a].text = Controls.pad_label(a)
 	for pair: Array in Controls.REBINDABLE:
 		var act: String = pair[0]
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
 		var l := Ui.label(pair[1], 17, Ui.SAND)
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
 		var b := Ui.button(Controls.key_label(act), func() -> void:
 			waiting_for[0] = act
-			hint.text = "Drücke jetzt eine Taste für „%s“ (Esc bricht ab) …" % pair[1]
-			hint.add_theme_color_override("font_color", Ui.AMBER), 160)
+			hint.text = Lang.t("Drücke jetzt eine Taste für „%s“ (Esc bricht ab) …") % Lang.t(pair[1])
+			hint.add_theme_color_override("font_color", Ui.AMBER), 150)
 		b.custom_minimum_size.y = 40
 		b.add_theme_font_size_override("font_size", 16)
 		btns[act] = b
 		row.add_child(b)
+		if act in Controls.PAD_FIXED:
+			var fixed := Ui.label("Stick", 16, Ui.MUTED)
+			fixed.custom_minimum_size.x = 130
+			fixed.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			row.add_child(fixed)
+		else:
+			var pb := Ui.button(Controls.pad_label(act), func() -> void:
+				waiting_for[0] = "pad:" + act
+				hint.text = Lang.t("Drücke am Controller die Taste für „%s“ (Start bricht ab) …") % Lang.t(pair[1])
+				hint.add_theme_color_override("font_color", Ui.AMBER), 130)
+			pb.custom_minimum_size.y = 40
+			pb.add_theme_font_size_override("font_size", 16)
+			pads[act] = pb
+			row.add_child(pb)
+			MenuPad.pair(b, pb)
 		list.add_child(row)
 	# Tastendruck abfangen, solange auf eine neue Belegung gewartet wird
 	var cb := func(e: InputEvent) -> void:
-		if waiting_for[0] == "" or not (e is InputEventKey) or not e.pressed or e.echo:
+		if waiting_for[0] == "":
 			return
+		var act: String = waiting_for[0].trim_prefix("pad:")
+		if waiting_for[0].begins_with("pad:"):
+			var hit := []
+			if e is InputEventJoypadButton and e.pressed:
+				hit = ["btn", e.button_index]
+			elif e is InputEventJoypadMotion and absf(e.axis_value) > 0.6 and e.axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+				hit = ["axis", e.axis, 1.0]
+			elif not (e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE):
+				# Alles andere bleibt so lange ohne Wirkung, sonst wandert die Auswahl im Menü mit
+				if e is InputEventJoypadMotion or e is InputEventJoypadButton:
+					get_viewport().set_input_as_handled()
+				return
+			if not hit.is_empty() and hit != ["btn", JOY_BUTTON_START]:
+				Controls.rebind_pad(act, hit)
+		elif e is InputEventKey and e.pressed and not e.echo:
+			if e.physical_keycode != KEY_ESCAPE:
+				Controls.rebind(act, e.physical_keycode)
+		elif not (e is InputEventJoypadButton and e.pressed):
+			return  # Controller-Taste bricht das Warten auf eine Tastaturtaste ab
 		get_viewport().set_input_as_handled()
-		var act: String = waiting_for[0]
 		waiting_for[0] = ""
-		if e.physical_keycode != KEY_ESCAPE:
-			Controls.rebind(act, e.physical_keycode)
-			btns[act].text = Controls.key_label(act)
-			_save()
-		hint.text = "Wähle eine Aktion und drücke die gewünschte Taste."
+		refresh.call()
+		_save()
+		hint.text = Lang.t("Wähle eine Aktion und drücke die gewünschte Taste.")
 		hint.add_theme_color_override("font_color", Ui.MUTED)
 	# Über einen kleinen Hilfsknoten mit _input abgreifen
 	var trap := Node.new()
@@ -1296,8 +1407,7 @@ func _keybinds() -> void:
 	low.add_theme_constant_override("separation", 8)
 	var rst := Ui.button("Standard", func() -> void:
 		Controls.reset_bindings()
-		for a in btns:
-			btns[a].text = Controls.key_label(a)
+		refresh.call()
 		_save())
 	rst.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var back := Ui.button("Zurück", _options)
@@ -1509,6 +1619,7 @@ func _talk_close() -> void:
 func _dialog(title: String) -> VBoxContainer:
 	if is_instance_valid(popup):
 		popup.queue_free()
+	quit_back = Callable()
 	_talk_close()
 	controls.hide()
 	popup = CenterContainer.new()
@@ -1543,6 +1654,11 @@ func _pause() -> void:
 		mrow.add_child(Ui.label("Sprachchat", 17, Ui.AMBER))
 		_mic(mrow)
 		box.add_child(mrow)
+		# Volle Lobby: zwei Spalten, sonst ragt die Tafel über den Bildrand
+		var crew := GridContainer.new()
+		crew.columns = 2 if Net.players.size() > 4 else 1
+		crew.add_theme_constant_override("h_separation", 14)
+		box.add_child(crew)
 		for id in Net.players:
 			if id == Net.my_id():
 				continue
@@ -1551,8 +1667,10 @@ func _pause() -> void:
 			prow.add_child(_ear(id))
 			var pl := Ui.label(Net.players[id].name, 16, Ui.SAND)
 			pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			pl.clip_text = true
 			prow.add_child(pl)
-			box.add_child(prow)
+			prow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			crew.add_child(prow)
 	else:
 		game.process_mode = Node.PROCESS_MODE_DISABLED
 	var b := Ui.button("Weiter", _resume)
@@ -1560,8 +1678,16 @@ func _pause() -> void:
 	if not Net.online:
 		box.add_child(Ui.button("Fotomodus", _photo_mode, 0, "stern"))
 	box.add_child(Ui.button("Einstellungen", _pause_options, 0, "lader"))
-	var leave_txt := "Zurück zur Werkstatt" if game.mode == "probe" else "Spiel verlassen"
-	box.add_child(Ui.button(leave_txt, _quit_match))
+	var leave_txt := "Zurück zur Werkstatt" if game.mode == "probe" else "Ins Menü"
+	var out := HBoxContainer.new()
+	out.add_theme_constant_override("separation", 8)
+	box.add_child(out)
+	for q in [[leave_txt, _quit_match], ["Spiel beenden", _ask_quit]]:
+		var o := Ui.button(q[0], q[1])
+		o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		o.add_theme_font_size_override("font_size", 18)
+		out.add_child(o)
+	MenuPad.pair(out.get_child(0), out.get_child(1))
 	_focus(b)
 
 

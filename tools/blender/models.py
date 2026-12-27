@@ -333,11 +333,12 @@ import extras  # noqa: E402
 import ausbau  # noqa: E402
 import werkstatt  # noqa: E402
 import felsen  # noqa: E402
+import schiff  # noqa: E402
 KIT = sys.modules[__name__]
 OWN_PICTURE = ("fahrzeug2", "fahrzeug3", "rad_amboss")  # mit Bildern aus tools/wagen_bilder.py
 WALLS = ("container", "tank", "kolonne", "tanklaster")
 SMALL = ("mast", "windpumpe", "bruecke", "kran", "flutlicht", "foerderband", "schornstein")  # viele dünne Stäbe, Teilen brächte nichts
-MODELS = {"rad": lambda k: k.wheel(), "rad2": lambda k: k.wheel_wide(), "rad_amboss": cars.rad_amboss, "rad_kojote": cars.rad_kojote, **cars.ALL, **wasteland.ALL, **ruins.ALL, **extras.ALL, **ausbau.ALL, **werkstatt.ALL, **felsen.ALL}
+MODELS = {"rad": lambda k: k.wheel(), "rad2": lambda k: k.wheel_wide(), "rad_amboss": cars.rad_amboss, "rad_kojote": cars.rad_kojote, **cars.ALL, **wasteland.ALL, **ruins.ALL, **extras.ALL, **ausbau.ALL, **werkstatt.ALL, **felsen.ALL, **schiff.ALL}
 
 
 def finish(name):
@@ -423,6 +424,8 @@ def finish(name):
             for ed in v.link_edges:
                 if len(ed.link_faces) == 2 and ed.is_convex:
                     e = max(e, ed.calc_face_angle(0) / 0.9)
+            if name.startswith("schiff"):
+                e *= 0.12  # Plattenstöße sind kein Kantenabrieb
             ao = 1 - hits / max(tot, 0.01)
             if name in WALLS:
                 ao = 0.5 + 0.5 * ao  # Rippen auf glatten Wänden sonst zu fleckig

@@ -7,14 +7,14 @@ const HALF := 120.0
 const WALL := 108.0
 const ROUND := 26.0  # Rundung der Arenaecken
 const CELL := 2.0
-const FAR := 8.0  # Raster außerhalb der Arena
+const FAR := 4.0  # Raster außerhalb der Arena
 const TILES := 5  # Gelände in Kacheln: Mobilgeräte beleuchten jedes Stück nur mit acht Lampen
 ## Licht und Luft. Jede Arena ändert davon, was sie braucht.
 const MOOD := {
-	"fog": Color("b08e70"), "density": 0.0034, "ambient": 0.95, "exposure": 1.05, "saturation": 0.90,
-	"sun": Color("ffcf9e"), "power": 2.2, "angle": Vector3(-26, 138, 0),
-	"low": Vector3(0.82, 0.54, 0.31), "mid": Vector3(0.47, 0.42, 0.39), "high": Vector3(0.12, 0.17, 0.22), "halo": Vector3(1.0, 0.50, 0.18), "night": 0.0,
-	"photo": "dunst", "tone": Color(1.22, 0.99, 0.80, 0.7), "gain": 1.25, "haze": 6.5,
+	"fog": Color("b59d86"), "density": 0.0026, "ambient": 0.95, "exposure": 1.05, "saturation": 0.92,
+	"sun": Color("ffd8ae"), "power": 2.45, "angle": Vector3(-26, 138, 0),
+	"low": Vector3(0.80, 0.59, 0.41), "mid": Vector3(0.47, 0.42, 0.39), "high": Vector3(0.12, 0.17, 0.22), "halo": Vector3(1.0, 0.50, 0.18), "night": 0.0,
+	"photo": "dunst", "tone": Color(1.12, 0.99, 0.90, 0.55), "gain": 1.25, "haze": 6.5,
 	"storm_fog": Color("7d5434"), "storm_power": 0.55, "storm_ambient": 0.7, "storm_every": 64.0,
 	"light": Color("bfa27c"), "dark": Color("957a58"), "used": Color("67533f"), "slope": Color("86654c"), "salty": 1.0, "bedrock": 1.0, "grass": 1.0, "piste": 0.0, "crust": Color("9c9180"),
 	"rock_light": Color("ad8563"), "rock_dark": Color("855942"), "rock_pale": Color("a38f78"), "dust": Color("a88766"),
@@ -33,6 +33,7 @@ var keep: Array[Vector3] = []  # x, z, Radius: hier streut nichts
 var danger: Array[Vector3] = []  # x, z, Radius: Hier hält sich die KI nicht freiwillig auf
 var lines: Array = []  # Radar: je [Punkte, Breite, Farbe]
 var solid: StaticBody3D
+var fence: StaticBody3D  # unsichtbare Wände am Rand
 var soil: StaticBody3D  # nur das Gelände
 var env: Environment
 var sun: DirectionalLight3D
@@ -46,6 +47,7 @@ var wind_dir := Vector3(1, 0, 0)
 var ground_mat: ShaderMaterial
 var mobile := false
 ## Grafikstufe aus den Einstellungen: 0 schnell, 1 ausgewogen, 2 schön
+static var lean := false  # Rechner kommt nicht mit: ohne indirektes Licht und Spiegelungen
 static var quality := 2
 
 
@@ -68,6 +70,8 @@ func build(seed_value: int, tod := 0) -> void:
 	add_child(solid)
 	soil = StaticBody3D.new()
 	add_child(soil)
+	fence = StaticBody3D.new()
+	add_child(fence)
 	var we := environment(look)
 	env = we.environment
 	sky_mat = env.sky.sky_material
@@ -85,6 +89,7 @@ func build(seed_value: int, tod := 0) -> void:
 	_litter()
 	_footprint()
 	_wind()
+	_far_shadows()
 
 
 ## Tageszeit-Wahl: 0 Standard, 1 Mittag, 2 Abendrot, 3 Nacht (aktiviert automatisch Scheinwerfer).
@@ -176,7 +181,19 @@ func act(_dt: float, _game: Node3D) -> void:
 # --- Höhen -------------------------------------------------------------------
 
 func height(x: float, z: float) -> float:
-	return relief(x, z)
+	return relief(x, z) - _gullies(x, z)
+
+
+## Regenrinnen in den Hügeln draußen: Sie laufen vom Kamm nach unten, sonst sähen die Hänge wie glatte Kegel aus.
+func _gullies(x: float, z: float) -> float:
+	var out := rim_of(x, z)
+	if out < WALL + 7.0:
+		return 0.0
+	var way := Vector2(x, z).normalized() * WALL
+	var run := out * 0.35
+	var a := 1.0 - minf(1.0, absf(noise.get_noise_3d(way.x * 2.4, run, way.y * 2.4)) * 3.4)
+	var b := 1.0 - minf(1.0, absf(noise.get_noise_3d(way.x * 6.0 + 90.0, run * 2.0, way.y * 6.0)) * 3.0)
+	return (a * a * 4.6 + b * 1.5) * smoothstep(WALL + 7.0, WALL + 24.0, out)
 
 
 ## Bauplätze einebnen.
@@ -226,9 +243,10 @@ static func environment(m := MOOD) -> WorldEnvironment:
 	mat.set_shader_parameter("photo", load("res://assets/himmel/%s.webp" % m.photo))
 	for k in ["low", "mid", "high", "halo", "night", "tone", "gain", "haze"]:
 		mat.set_shader_parameter(k, m[k])
+	Models.mirror(m)
 	sky.sky_material = mat
 	var fp := RenderingServer.get_current_rendering_method() == "forward_plus"
-	sky.radiance_size = Sky.RADIANCE_SIZE_256 if fp and quality > 0 else Sky.RADIANCE_SIZE_128
+	sky.radiance_size = Sky.RADIANCE_SIZE_128
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
@@ -244,7 +262,7 @@ static func environment(m := MOOD) -> WorldEnvironment:
 	e.fog_enabled = true
 	e.fog_light_color = m.fog
 	e.fog_density = m.density * (0.8 if quality > 1 and fp else 1.0)
-	e.fog_aerial_perspective = 0.42
+	e.fog_aerial_perspective = 0.6
 	e.fog_sky_affect = 0.0
 	e.fog_sun_scatter = 0.36 * (1.0 - m.night)
 	e.glow_enabled = true
@@ -252,7 +270,7 @@ static func environment(m := MOOD) -> WorldEnvironment:
 	e.glow_bloom = 0.05
 	e.glow_hdr_luminance_cap = 6.0
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.10
+	e.adjustment_contrast = 1.17 - 0.11 * m.night  # nachts liefen die Schatten sonst zu
 	e.adjustment_color_correction = _grade()
 	e.adjustment_saturation = m.saturation
 	if fp:
@@ -260,11 +278,11 @@ static func environment(m := MOOD) -> WorldEnvironment:
 		e.ssao_radius = 1.8
 		e.ssao_intensity = 2.4
 		# Indirektes Licht (SSIL) & dezente Spiegelungen (SSR) auf Stufe "Schön": Fels- und Feuerlicht färben Lack und Boden
-		e.ssil_enabled = quality > 1
+		e.ssil_enabled = quality > 1 and not lean
 		e.ssil_radius = 4.2
 		e.ssil_intensity = 0.85
 		e.ssil_sharpness = 0.85
-		e.ssr_enabled = quality > 1
+		e.ssr_enabled = quality > 1 and not lean
 		e.ssr_max_steps = 32
 		e.ssr_fade_in = 0.2
 		e.ssr_fade_out = 2.0
@@ -337,6 +355,8 @@ static func _stone(shader: String, l := MOOD) -> ShaderMaterial:
 func set_storm(v: float) -> void:
 	if calm < 0.0:
 		calm = env.fog_density
+	elif v == 0.0 and storm == 0.0:
+		return
 	storm = v
 	env.fog_density = lerpf(calm, 0.026, v)
 	env.fog_light_color = look.fog.lerp(look.storm_fog, v)
@@ -344,6 +364,8 @@ func set_storm(v: float) -> void:
 	env.ambient_light_energy = lerpf(look.ambient, look.storm_ambient, v)
 	sun.light_energy = lerpf(look.power, look.storm_power, v)
 	sky_mat.set_shader_parameter("storm", v)
+	ground_mat.set_shader_parameter("sun_power", 1.0 - v)
+	sky_mat.set_shader_parameter("drift", Time.get_ticks_msec() / 1000.0 if v > 0.0 else 0.0)
 	wind.emitting = v > 0.05
 
 
@@ -420,12 +442,12 @@ func _terrain() -> void:
 	# Unsichtbare Wände, falls jemand über den Rand springt
 	var reach := WALL + edge
 	for d in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
-		_block(Vector3(4, 80, HALF * 2) if d.x != 0 else Vector3(HALF * 2, 80, 4), Transform3D(Basis.IDENTITY, d * (reach + 2.0)))
+		_block(Vector3(4, 80, HALF * 2) if d.x != 0 else Vector3(HALF * 2, 80, 4), Transform3D(Basis.IDENTITY, d * (reach + 2.0)), fence)
 	for i in 24:
 		var a := (i % 6 + 0.5) / 6.0 * PI * 0.5
 		var out := Vector2.from_angle(a)
 		var p := (Vector2.ONE * (WALL - ROUND) + out * (ROUND + edge + 2.0)).rotated(i / 6 * PI * 0.5)
-		_block(Vector3(4, 80, 11), Transform3D(Basis(Vector3.UP, -(a + i / 6 * PI * 0.5)), Vector3(p.x, 0, p.y)))
+		_block(Vector3(4, 80, 11), Transform3D(Basis(Vector3.UP, -(a + i / 6 * PI * 0.5)), Vector3(p.x, 0, p.y)), fence)
 
 
 ## Farbe des Bodens: festgefahrene, ölige Erde rund um Bauten, Fels an Hängen, Straßenbelag über die Deckkraft.
@@ -475,17 +497,25 @@ func _apron(reach := 130.0) -> void:
 	var nm := PackedVector3Array()
 	var c := PackedColorArray()
 	var idx := PackedInt32Array()
-	var at := func(i: int, j: int) -> Vector3:
-		var x := (i - n / 2) * step
-		var z := (j - n / 2) * step
-		return Vector3(x, height(x, z) - (0.25 if maxf(absf(x), absf(z)) <= HALF else 0.0), z)
+	# Unter der Arena selbst braucht es nichts, das spart die Hälfte der Rechnung
+	var w := n + 3
+	var hs := PackedFloat32Array()
+	hs.resize(w * w)
+	for j in w:
+		for i in w:
+			var x := (i - 1 - n / 2) * step
+			var z := (j - 1 - n / 2) * step
+			if maxf(absf(x), absf(z)) >= HALF - step * 2.0:
+				hs[j * w + i] = height(x, z)
 	for j in n + 1:
 		for i in n + 1:
-			var p: Vector3 = at.call(i, j)
-			v.append(p)
-			var nn := Vector3(height(p.x - 3, p.z) - height(p.x + 3, p.z), 6.0, height(p.x, p.z - 3) - height(p.x, p.z + 3)).normalized()
+			var x := (i - n / 2) * step
+			var z := (j - n / 2) * step
+			var k := (j + 1) * w + i + 1
+			var nn := Vector3(hs[k - 1] - hs[k + 1], step * 2.0, hs[k - w] - hs[k + w]).normalized()
+			v.append(Vector3(x, hs[k] - (0.25 if maxf(absf(x), absf(z)) <= HALF else 0.0), z))
 			nm.append(nn)
-			c.append(_soil(p.x, p.y, p.z, nn))
+			c.append(_soil(x, hs[k], z, nn) if maxf(absf(x), absf(z)) >= HALF - step else Color.WHITE)
 	for j in n:
 		for i in n:
 			if maxf(absf(i + 0.5 - n / 2.0), absf(j + 0.5 - n / 2.0)) * step < HALF:
@@ -596,17 +626,17 @@ func _ring(mat: Material, r: float, step: float, lift: float, tall: float, big: 
 
 # --- Kollision ---------------------------------------------------------------
 
-func _shape(s: Shape3D, xf: Transform3D) -> void:
+func _shape(s: Shape3D, xf: Transform3D, body := solid) -> void:
 	var cs := CollisionShape3D.new()
 	cs.shape = s
 	cs.transform = xf
-	solid.add_child(cs)
+	body.add_child(cs)
 
 
-func _block(size: Vector3, xf: Transform3D) -> void:
+func _block(size: Vector3, xf: Transform3D, body := solid) -> void:
 	var b := BoxShape3D.new()
 	b.size = size
-	_shape(b, xf)
+	_shape(b, xf, body)
 
 
 func _round(radius: float, h: float, pos: Vector3) -> void:
@@ -918,6 +948,40 @@ func _footprint() -> void:
 		ground_mat.set_shader_parameter(m[0], ImageTexture.create_from_image(img))
 
 
+## Schatten in der Ferne: Der Schattenwurf der Sonne reicht nur ein Stück weit, auf dem Handy 60 Meter. Dahinter hilft eine Karte,
+## einmal je Partie über Strahlen zur Sonne berechnet und auf viele Bilder verteilt.
+func _far_shadows() -> void:
+	if quality == 0 or look.night > 0.5 and look.power < 1.0:
+		return
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	const N := 240
+	var dark := PackedByteArray()
+	dark.resize(N * N)
+	var q := PhysicsRayQueryParameters3D.new()
+	q.collision_mask = 1
+	q.exclude = [fence.get_rid()]
+	var way := sun.global_basis.z * 160.0
+	var px := HALF * 2.0 / N
+	for j in N:
+		if j % 3 == 0:
+			await get_tree().physics_frame
+			if not is_inside_tree():
+				return
+		var space := get_world_3d().direct_space_state
+		for i in N:
+			var x := (i + 0.5) * px - HALF
+			var z := (j + 0.5) * px - HALF
+			q.from = Vector3(x, height(x, z) + 0.25, z)
+			q.to = q.from + way
+			if not space.intersect_ray(q).is_empty():
+				dark[j * N + i] = 255
+	var img := Image.create_from_data(N, N, false, Image.FORMAT_L8, dark)
+	img.generate_mipmaps()
+	ground_mat.set_shader_parameter("ground_sun", ImageTexture.create_from_image(img))
+	ground_mat.set_shader_parameter("sun_edge", sun.directional_shadow_max_distance)
+
+
 func _many(mesh: Mesh, xfs: Array[Transform3D], reach: float) -> MultiMeshInstance3D:
 	var mid := Vector3.ZERO
 	for x in xfs:
@@ -961,7 +1025,7 @@ func _drum(p: Vector3) -> void:
 
 ## Großer Treibstofftank als einmaliges Kettenreaktions-Ziel pro Arena.
 func _megatank(p: Vector3, rot := 0.0) -> void:
-	_prop(Models.mesh("tanklaster", {"lack": "a62a1c", "lack2": "d9981c", "rost": "5e2e1e"}), p, rot, Vector3(2.8, 3.0, 7.6), Vector3(0, 1.5, 0), 90.0, "megatank")
+	_prop(Models.mesh("tanklaster", {"lack": "a62a1c", "lack2": "d9981c", "rost": "5e2e1e"}), p, rot, Vector3(3.2, 2.8, 10.6), Vector3(0, 1.1, 0), 90.0, "megatank")
 	keep.append(Vector3(p.x, p.z, 7.0))
 
 

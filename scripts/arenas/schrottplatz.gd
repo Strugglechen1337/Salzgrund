@@ -19,11 +19,12 @@ var marks: Array[float] = []
 
 func mood() -> Dictionary:
 	return {
-		"fog": Color("a39c8e"), "density": 0.0026, "ambient": 1.0, "exposure": 1.02, "saturation": 1.08, "scrap": 0.6,
+		"fog": Color("a39c8e"), "density": 0.0026, "ambient": 1.0, "exposure": 1.02, "saturation": 0.96, "scrap": 0.6,
 		"sun": Color("ffdca2"), "power": 2.3, "angle": Vector3(-34, 58, 0),
 		"low": Vector3(0.62, 0.56, 0.47), "mid": Vector3(0.42, 0.45, 0.47), "high": Vector3(0.17, 0.22, 0.28), "halo": Vector3(0.62, 0.46, 0.24), "photo": "truebe", "tone": Color(1.04, 1.0, 0.93, 1.0), "gain": 1.0, "haze": 6.0,
 		"storm_fog": Color("6d5a3c"),
 		"grass": 0.25, "light": Color("958470"), "dark": Color("6c5d4b"), "used": Color("40372c"), "slope": Color("6f5d47"), "salty": 0.12, "bedrock": 0.0,
+		"rock_light": Color("7d6d58"), "rock_dark": Color("5a4c3d"), "rock_pale": Color("8a7f6e"),
 	}
 
 

@@ -12,9 +12,9 @@ const ARCHES := [["bogen0", Vector2(6.5, 31), 6.0, 1.0], ["bogen1", Vector2(63, 
 
 func mood() -> Dictionary:
 	return {
-		"fog": Color("c08a66"), "density": 0.0032, "ambient": 0.95, "exposure": 1.0, "saturation": 0.86,
-		"sun": Color("ffc48a"), "power": 2.5, "angle": Vector3(-24, 118, 0),
-		"low": Vector3(0.86, 0.58, 0.38), "mid": Vector3(0.50, 0.50, 0.52), "high": Vector3(0.14, 0.24, 0.37), "halo": Vector3(1.0, 0.55, 0.22), "photo": "wolken", "tone": Color(1.12, 1.0, 0.86, 0.72), "gain": 1.25, "haze": 7.0,
+		"fog": Color("bd9a80"), "density": 0.0024, "ambient": 0.95, "exposure": 1.0, "saturation": 0.88,
+		"sun": Color("ffd2a0"), "power": 2.5, "angle": Vector3(-24, 118, 0),
+		"low": Vector3(0.86, 0.58, 0.38), "mid": Vector3(0.50, 0.50, 0.52), "high": Vector3(0.14, 0.24, 0.37), "halo": Vector3(1.0, 0.55, 0.22), "photo": "wolken", "tone": Color(1.03, 1.0, 0.96, 0.95), "gain": 1.25, "haze": 7.0,
 		"storm_fog": Color("8a4a2c"),
 		"light": Color("a8745a"), "dark": Color("885640"), "used": Color("76493a"), "slope": Color("85503c"), "salty": 0.0, "piste": 1.0, "grass": 0.7,
 		"rock_light": Color("b56f50"), "rock_dark": Color("844736"), "rock_pale": Color("c79a78"), "dust": Color("a97a5e"),

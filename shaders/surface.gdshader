@@ -14,6 +14,11 @@ uniform vec3 accent : source_color = vec3(0.1);
 uniform int pattern = 0; // 1 Rennstreifen, 2 Tarnung, 3 Warnbalken, 4 zweifarbig, 5 Flammen, 6 Tiger, 7 Gold
 uniform vec3 earth : source_color = vec3(0.68, 0.61, 0.51); // Staub dieser Arena
 uniform float fill = 1.0; // Aufhellung für Wagen, nachts schwächer
+// Der Himmel der Arena, scharf gespiegelt in Lack, Glas und Chrom der Wagen
+uniform sampler2D sky : source_color, repeat_enable, filter_linear_mipmap, hint_default_black;
+uniform vec4 sky_tone = vec4(1.0);
+uniform vec3 sky_low = vec3(0.6, 0.5, 0.4);
+uniform float sky_gain = 0.0; // 0: keine Spiegelung
 uniform float raw = 0.0; // 1: Lack großteils ab, roher Stahl
 // Eigenes Bild auf dem Lack (scripts/livery.gd): Draufsicht, linke und rechte Seite, Bug und Heck untereinander
 uniform sampler2D art : source_color, repeat_disable, filter_linear_mipmap_anisotropic, hint_default_transparent;
@@ -135,9 +140,16 @@ void fragment() {
 	float near_chip = la.z > 0.0 ? smoothstep(-0.12, 0.05, edge * 0.34 * la.z + field - lim - 0.02) : 0.0;
 	float run = texture(grain, vec2((op.x + op.z) * lb.z * 2.2, op.y * lb.z * 0.16)).r;
 	float rs = clamp(la.w * (near_chip * 0.8 + smoothstep(0.56, 0.78, run * 0.6 + a.r * 0.45) * 0.8 + (1.0 - ao) * 0.5) + burnt * smoothstep(0.35, 0.7, a.g) * 0.7 + raw_ * 0.55 * smoothstep(0.50, 0.66, a.r * 0.6 + b.g * 0.4), 0.0, 1.0);
-	vec3 col = base[id] * (lc.x >= 0.0 ? 0.92 + 0.16 * a.g : 0.82 + 0.36 * (a.g * 0.65 + b.r * 0.35)) * cloth;
+	vec3 tint_ = base[id];
+	vec3 mark_ = accent;
+	if (half_size.x > 0.0 && id < 2) {
+		// Autolack satter: Die Filmkurve bleicht helle Farben sonst zu Pastell aus
+		tint_ = max(mix(vec3(dot(tint_, vec3(0.3, 0.55, 0.15))), tint_, 1.28), vec3(0.0)) * 0.80;
+		mark_ = max(mix(vec3(dot(mark_, vec3(0.3, 0.55, 0.15))), mark_, 1.28), vec3(0.0)) * 0.80;
+	}
+	vec3 col = tint_ * (lc.x >= 0.0 ? 0.92 + 0.16 * a.g : 0.82 + 0.36 * (a.g * 0.65 + b.r * 0.35)) * cloth;
 	if (id == 11) {
-		col = foto.rgb * (0.75 + 0.5 * a.g);
+		col = foto.rgb * vec3(0.62, 0.47, 0.39) * (0.70 + 0.5 * a.g);
 	}
 	if (id == 12) {
 		float bank = sin(op.y * 2.6 + a.r * 7.0) * 0.5 + 0.5;
@@ -146,7 +158,7 @@ void fragment() {
 	if (id == 0 && pattern > 0) {
 		// Muster im Wagenraum, damit es über Türen und Haube durchläuft
 		float k = 0.0;
-		vec3 paint = accent;
+		vec3 paint = mark_;
 		if (pattern == 1) {
 			float s = abs(abs(op.x) - 0.19);
 			k = 1.0 - smoothstep(0.10, 0.10 + fwidth(s) + 0.003, s);
@@ -154,7 +166,7 @@ void fragment() {
 			vec2 q = op.xz * vec2(0.24, 0.17) + op.y * vec2(0.16, 0.21);
 			float v = texture(grain, q).r;
 			k = smoothstep(0.50, 0.51, v);
-			paint = mix(accent, vec3(0.045, 0.04, 0.03), smoothstep(0.58, 0.59, texture(grain, q * 1.3 + 0.4).r));
+			paint = mix(mark_, vec3(0.045, 0.04, 0.03), smoothstep(0.58, 0.59, texture(grain, q * 1.3 + 0.4).r));
 			k = max(k, smoothstep(0.58, 0.59, texture(grain, q * 1.3 + 0.4).r));
 		} else if (pattern == 3) {
 			float s = abs(fract((op.z + op.y * 1.1 + abs(op.x) * 0.9) * 1.5) - 0.5);
@@ -170,7 +182,7 @@ void fragment() {
 			float lick = pow(abs(sin(u * 1.9 + wob * 5.0)), 1.6) * 0.75 + 0.35 * texture(grain, vec2(u * 0.13, 0.3)).r;
 			float f = 0.22 + lick - back;
 			k = smoothstep(0.0, 0.02, f);
-			paint = mix(accent, vec3(0.95, 0.62, 0.10), smoothstep(0.12, 0.55, f));
+			paint = mix(mark_, vec3(0.95, 0.62, 0.10), smoothstep(0.12, 0.55, f));
 		} else if (pattern == 6) {
 			float wob = texture(grain, vec2(op.x + op.y, op.z) * 0.21).r;
 			float s = sin(op.z * 11.0 + wob * 12.0 + abs(op.x) * 2.0);
@@ -210,7 +222,7 @@ void fragment() {
 		}
 	}
 	vec3 steel = id == 20 ? brick : vec3(0.30, 0.29, 0.28) * (id == 20 ? 1.0 : 0.7 + 0.6 * b.r);
-	vec3 oxide = rusty * (0.7 + 0.6 * b.g);
+	vec3 oxide = rusty * vec3(0.68, 0.53, 0.45) * (0.7 + 0.6 * b.g);
 	steel = mix(steel, vec3(0.115, 0.11, 0.105) * (0.6 + 0.8 * b.r), raw_);
 	col = mix(col, steel, chip);
 	col = mix(col, oxide, rs);
@@ -272,12 +284,33 @@ void fragment() {
 		glow_pow = lb.w * (1.0 + max(brake, 0.0) * 3.4 + max(-brake, 0.0) * 1.8);
 		glow_col = mix(glow_col, vec3(1.0, 0.92, 0.78), max(-brake, 0.0) * 0.65);
 	}
+	if (id == 16 || id == 17) {
+		// Streuscheibe: in der Mitte hell, mit Riffelung, zum Rand hin dunkler
+		float eye = clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0);
+		glow_pow *= (0.35 + 0.65 * eye * eye) * (0.78 + 0.22 * sin((op.x + op.z) * 95.0) * (1.0 - smoothstep(6.0, 16.0, -VERTEX.z)));
+	}
 	EMISSION = glow_col * glow_pow * (1.0 - burnt) * (1.0 - step(0.6, hurt) * step(0.5, a.r));
 	if (half_size.x > 0.0 && burnt < 1.0) {
 		// Dezenter Boden-/Himmels-Reflex statt flacher Aufhellung: Wagen wirken plastischer und schwerer
 		float rim_ = pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 4.0);
 		vec3 sky_ = mix(earth * 0.75, vec3(0.66, 0.76, 0.88), smoothstep(-0.25, 0.65, normalize(wup).y));
 		EMISSION += (col * 0.045 + sky_ * rim_ * 0.10 * (1.0 - 0.55 * r)) * fill * ao * (1.0 - burnt);
+	}
+	if (half_size.x > 0.0 && sky_gain > 0.0 && burnt < 1.0) {
+		vec3 nn = normalize(NORMAL);
+		vec3 rd = (INV_VIEW_MATRIX * vec4(reflect(-VIEW, nn), 0.0)).xyz;
+		float fres = pow(1.0 - clamp(dot(nn, VIEW), 0.0, 1.0), 5.0);
+		// Klarlack und Glas spiegeln farblos, blankes Metall in seiner Farbe
+		float slick = 1.0 - smoothstep(0.12, 0.62, ROUGHNESS);
+		float coat = id == 8 ? 1.0 : (id < 3 ? 0.85 * (1.0 - chip) * (1.0 - rs) * (1.0 - d) * (1.0 - raw_ * 0.7) : slick * 0.5);
+		vec3 f0 = mix(vec3(id == 8 ? 0.10 : 0.05), col, METALLIC * slick);
+		float up = rd.y;
+		vec3 mirror = textureLod(sky, vec2(atan(rd.x, -rd.z) / 6.2831853 + 0.5, 1.0 - asin(clamp(up, 0.0, 1.0)) / 1.5707963), 1.0 + 3.0 * (1.0 - slick)).rgb;
+		mirror = mix(vec3(dot(mirror, vec3(0.3, 0.55, 0.15))), mirror, sky_tone.a) * sky_tone.rgb * sky_gain;
+		mirror = mix(mirror, sky_low * 1.15, exp(-max(up, 0.0) * 9.0));
+		// Unter dem Horizont liegt der Boden: die Kante dazwischen macht aus Farbe Lack
+		mirror = mix(mirror, earth * 0.22, smoothstep(0.03, -0.05, up));
+		EMISSION += mirror * (f0 + (1.0 - f0) * fres) * coat * ao * (1.0 - hole);
 	}
 	if (burnt > 0.0) {
 		EMISSION += vec3(1.0, 0.22, 0.03) * smoothstep(0.70, 0.80, a.r * 0.45 + b.r * 0.6 + sin(TIME * 2.0 + op.x * 3.0) * 0.02) * burnt * 0.9;

@@ -2,6 +2,7 @@ shader_type sky;
 // Endzeithimmel: fotografierte Wolken (tools/himmel.py), davor Dunst in den Farben der Arena und die Sonne des Spiels. `storm` verdunkelt alles zum Sandsturm.
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform float storm = 0.0;
+uniform float drift = 0.0; // Zeit im Sturm; TIME würde die Umgebungsspiegelung in jedem Bild neu berechnen lassen
 uniform vec3 low = vec3(0.82, 0.54, 0.31);
 uniform vec3 mid = vec3(0.47, 0.42, 0.39);
 uniform vec3 high = vec3(0.12, 0.17, 0.22);
@@ -36,8 +37,7 @@ void sky() {
 	col += halo * pow(s, 7.0) * 0.46 * (1.0 - h * 0.55);
 	// Zarte, langsam ziehende Höhenschleier fangen das Sonnenlicht
 	if (h > 0.02 && night < 0.5) {
-		vec2 drift = d.xz / (h + 0.18) * 0.09 + vec2(TIME * 0.0022, TIME * 0.0008);
-		float wisp = smoothstep(0.42, 0.78, texture(grain, drift).r) * smoothstep(0.02, 0.24, h) * (1.0 - smoothstep(0.55, 0.95, h));
+		float wisp = smoothstep(0.42, 0.78, texture(grain, d.xz / (h + 0.18) * 0.09).r) * smoothstep(0.02, 0.24, h) * (1.0 - smoothstep(0.55, 0.95, h));
 		col += mix(low * 0.14, halo * 0.28, pow(s, 3.0)) * wisp * (1.0 - storm);
 	}
 	vec3 disc = mix(vec3(1.0, 0.80, 0.50), vec3(0.16, 0.17, 0.19) * (0.6 + 0.8 * texture(grain, d.xy * 9.0).r), night);
@@ -45,6 +45,6 @@ void sky() {
 	if (d.y < 0.0) {
 		col = mix(col, low * vec3(0.49, 0.48, 0.52), smoothstep(0.0, -0.2, d.y));
 	}
-	vec3 dusty = vec3(0.42, 0.235, 0.12) * (0.75 + 0.5 * texture(grain, d.xz * 0.35 + d.y + TIME * vec2(0.03, 0.01)).r) + vec3(0.5, 0.25, 0.08) * pow(s, 4.0) * 0.4;
+	vec3 dusty = vec3(0.42, 0.235, 0.12) * (0.75 + 0.5 * texture(grain, d.xz * 0.35 + d.y + drift * vec2(0.03, 0.01)).r) + vec3(0.5, 0.25, 0.08) * pow(s, 4.0) * 0.4;
 	COLOR = mix(col, dusty * mix(1.0, 0.22, night), storm);
 }

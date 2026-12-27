@@ -241,8 +241,16 @@ def move(k, start, pos, r):
 
 
 def wreck_stack(k):
-    for i, (m, seedv, sy, pos, r) in enumerate((("lack", 1, 0.55, (0, 0, 0), (0, 3, 0)), ("lack2", 2, 0.5, (0.1, 0.8, 0.1), (2, -5, 1)), ("rost", 3, 0.6, (-0.12, 1.56, -0.15), (-2, 6, -2)))):
-        move(k, sedan(k, m, seedv, sy), pos, r)
+    """Drei gepresste Wracks übereinander, unten am flachsten."""
+    y = 0.0
+    for m, name, seedv, sy, pos, r in (("lack", "wrack1", 1, 0.50, (0, 0), (0, 3, 0)), ("lack2", "wrack2", 2, 0.55, (0.1, 0.12), (1.5, 176, 1)), ("lack", "wrack1", 3, 0.7, (-0.1, -0.15), (-1.5, 7, -2))):
+        n0 = len(k.parts)
+        base = rusty_kind if name == "wrack1" else burnt_kind
+        foreign_wreck(k, name, lambda *a, m=m: {"lack": m, "gummi": "gummi"}.get(base(*a), "dunkel"), (2.42, 2.75, 2.42) if name == "wrack1" else (2.3, 2.45, 2.42), 2700)
+        crush(k, n0, sy, seedv, 0.07)
+        top = max(v.co.z for o in k.parts[n0:] for v in o.data.vertices)
+        move(k, n0, (pos[0], y, pos[1]), r)
+        y += top * 0.84
 
 
 def wreck(k):
@@ -261,6 +269,12 @@ def foreign_wreck(k, name, kind, scale, faces, lean=(0, 0, 0)):
     pic.pixels.foreach_get(px)
     px = px.reshape(h, w, 4)[..., :3]
     o = next(iter(src.obs.values()))
+    # Erst verschweißen, sonst reißen die Bleche beim Verkleinern auseinander
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.004)
+    bm.to_mesh(o.data)
+    bm.free()
     mod = o.modifiers.new("d", "DECIMATE")
     mod.ratio = faces / sum(len(p.vertices) - 2 for p in o.data.polygons)
     me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
@@ -284,20 +298,26 @@ def foreign_wreck(k, name, kind, scale, faces, lean=(0, 0, 0)):
     move(k, n0, (0, -0.05, 0), lean)
 
 
+def rusty_kind(r, g, b, x, y, z):
+    if r > 1.5 * b:
+        return "lack"  # Rost und Lackreste zeichnet das Material selbst, feiner als jede Fläche
+    if y > 0.82 and -1.0 < z < 1.75 and max(r, g, b) < 0.5:
+        return "glas"
+    if y < 0.68 and abs(x) > 0.6 and min(abs(z + 1.45), abs(z - 1.4)) < 0.42:
+        return "gummi"
+    return "dunkel" if max(r, g, b) < 0.09 else "lack"
+
+
+def burnt_kind(r, g, b, x, y, z):
+    return "lack"
+
+
 def wreck_rusty(k):
-    def kind(r, g, b, x, y, z):
-        if r > 1.5 * b:
-            return "rost" if r < 0.27 else "lack"
-        if y > 0.82 and -1.0 < z < 1.75 and max(r, g, b) < 0.5:
-            return "glas"
-        if y < 0.68 and abs(x) > 0.6 and min(abs(z + 1.45), abs(z - 1.4)) < 0.42:
-            return "gummi"
-        return "dunkel" if max(r, g, b) < 0.09 else "lack"
-    foreign_wreck(k, "wrack1", kind, (2.42, 2.75, 2.42), 9000, (1, 0, 2))
+    foreign_wreck(k, "wrack1", rusty_kind, (2.42, 2.75, 2.42), 9000, (1, 0, 2))
 
 
 def wreck_burnt(k):
-    foreign_wreck(k, "wrack2", lambda r, g, b, x, y, z: "lack" if r > 1.8 * b else "dunkel", (2.3, 2.45, 2.42), 9000, (-1, 0, -2))
+    foreign_wreck(k, "wrack2", burnt_kind, (2.3, 2.45, 2.42), 9000, (-1, 0, -2))
 
 
 def tanker(k):

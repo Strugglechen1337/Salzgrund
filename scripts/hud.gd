@@ -265,7 +265,7 @@ func _center() -> void:
 	elif game.time > 0.0 and game.time < 0.9:
 		_text(Vector2(0, size.y * 0.45), Lang.t("VOLLGAS!"), 104, Color(Ui.RUST, 1.0 - maxf(0.0, game.time - 0.5) * 2.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if game.countdown > 0.0:
-		_text(Vector2(0, size.y * 0.58), Lang.t(Controls.HELP[controls.device]), 17, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_text(Vector2(0, size.y * 0.58), Controls.help(controls.device), 17, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 func _speed_lines() -> void:
@@ -428,11 +428,11 @@ func _slots(v: Vehicle) -> void:
 			_text(r.position + Vector2(8, h - 8), name_, _fit(name_, 12, w - 14), Color(Ui.SAND if on else Ui.MUTED, 0.95), HORIZONTAL_ALIGNMENT_CENTER, w - 16)
 			var badge := ""
 			if i == 3:
-				badge = "▲" if controls.device == "pad" else Controls.key_label("special")
+				badge = Controls.pad_label("special") if controls.device == "pad" else Controls.key_label("special")
 			elif on:
-				badge = "X" if controls.device == "pad" else "RMB"
+				badge = Controls.pad_label("weapon") if controls.device == "pad" else "RMB"
 			elif filled and i < 3:
-				badge = "LB" if controls.device == "pad" else Controls.key_label("swap")
+				badge = Controls.pad_label("swap") if controls.device == "pad" else Controls.key_label("swap")
 			if badge != "":
 				_text(r.position + Vector2(6, 14), badge, 11, Color(Ui.AMBER if on or i == 3 else Ui.MUTED, 0.8))
 			if on and v.cd_wpn > 0.0 and i < v.slots.size():
@@ -440,7 +440,7 @@ func _slots(v: Vehicle) -> void:
 				draw_rect(Rect2(r.position + Vector2(8, h - 5), Vector2((w - 16) * clampf(v.cd_wpn / max_cd, 0, 1), 3)), Ui.AMBER)
 	if v.slots.size() > 0 and Data.WEAPONS[v.slots[v.slot][0]].alt != "" and not touch:
 		var d: Dictionary = Data.WEAPONS[v.slots[v.slot][0]]
-		var kname := "Y" if controls.device == "pad" else Controls.key_label("alt")
+		var kname := Controls.pad_label("alt") if controls.device == "pad" else Controls.key_label("alt")
 		var alt_fmt := "Alt [%s]: %s (%d)" if Lang.code == "en" else "Alternativ [%s]: %s (%d)"
 		var txt := alt_fmt % [kname, Lang.t(d.alt), d.cost]
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 22.0

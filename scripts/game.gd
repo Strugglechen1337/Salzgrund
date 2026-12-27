@@ -17,7 +17,7 @@ const CONVOY_ROUTES: Dictionary = {
 	0: [Vector3(64, 0, -64), Vector3(-64, 0, -64), Vector3(-64, 0, 64), Vector3(64, 0, 64)],
 	1: [Vector3(58, 0, -58), Vector3(-58, 0, -58), Vector3(-58, 0, 58), Vector3(58, 0, 58)],
 	2: [Vector3(62, 0, -60), Vector3(-62, 0, -60), Vector3(-62, 0, 60), Vector3(62, 0, 60)],
-	3: [Vector3(64, 0, -62), Vector3(-64, 0, -62), Vector3(-64, 0, 62), Vector3(64, 0, 62)],
+	3: [Vector3(64, 0, -62), Vector3(-44, 0, -52), Vector3(-64, 0, 62), Vector3(64, 0, 62)],
 	4: [Vector3(66, 0, -62), Vector3(-66, 0, -62), Vector3(-66, 0, 62), Vector3(66, 0, 62)],
 	5: [Vector3(66, 0, -54), Vector3(-66, 0, -54), Vector3(-66, 0, 54), Vector3(66, 0, 54)],
 }

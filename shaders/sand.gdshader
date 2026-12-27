@@ -18,6 +18,9 @@ uniform float piste = 0.0; // 1: Wege sind Staubpisten statt Asphalt
 // Bodenkarten der Arena (arena.gd, _footprint): Schatten am Fuß der Dinge und Fahrspuren
 uniform sampler2D ground_shade : repeat_disable, filter_linear_mipmap, hint_default_black;
 uniform sampler2D ground_marks : repeat_disable, filter_linear_mipmap_anisotropic, hint_default_black;
+uniform sampler2D ground_sun : repeat_disable, filter_linear_mipmap, hint_default_black; // Schatten jenseits des Schattenwurfs
+uniform float sun_edge = 60.0;
+uniform float sun_power = 1.0;
 #include "res://shaders/rock.gdshaderinc"
 varying vec3 wp;
 varying vec3 wn;
@@ -31,7 +34,9 @@ void fragment() {
 	vec3 soil = pow(max(COLOR.rgb, vec3(0.0)), vec3(2.2)) * tint;
 	vec3 n = normalize(wn);
 	vec2 p = wp.xz;
-	float flat_ = max(smoothstep(0.80, 0.93, n.y), 1.0 - bedrock);
+	// Draußen zeigen die Hänge Fels, auch wo die Arena selbst nur Erde kennt
+	float wild = smoothstep(112.0, 126.0, max(abs(p.x), abs(p.y))) * 0.75;
+	float flat_ = max(smoothstep(0.80, 0.93, n.y), 1.0 - max(bedrock, wild));
 	float n1 = texture(grain, p * 0.017).r;
 	float n2 = texture(grain, p * 0.11).r;
 	float n4 = texture(grain, p * 0.006 + 0.3).r;
@@ -93,7 +98,7 @@ void fragment() {
 			rough = mix(rough, 0.78, road);
 		}
 	}
-	bump *= 1.0 - 0.55 * far;
+	bump *= 1.0 - 0.40 * far;
 	if (flat_ < 0.99) {
 		vec3 rb;
 		float rs;
@@ -114,7 +119,10 @@ void fragment() {
 	bump *= 1.0 - 0.5 * mark;
 	// Rund um Bauten liegt Dreck und kommt weniger Himmelslicht hin
 	c *= mix(vec3(1.0), vec3(0.40, 0.37, 0.36), under);
-	ALBEDO = c * mix(0.58, 1.0, shade);
+	// Ferner Schatten der Sonne, übergeblendet wo der echte ausläuft
+	float gone = smoothstep(sun_edge * 0.72, sun_edge * 0.94, dist) * sun_power;
+	c *= mix(vec3(1.0), vec3(0.36, 0.38, 0.43), texture(ground_sun, map).r * gone);
+	ALBEDO = c * mix(0.52, 1.0, shade);
 	AO = shade * (1.0 - 0.65 * under);
 	AO_LIGHT_AFFECT = 0.28;
 	ROUGHNESS = clamp(rough - 0.08 * clamp(mark, 0.0, 1.0), 0.35, 0.98);

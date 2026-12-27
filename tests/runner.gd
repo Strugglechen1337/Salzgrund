@@ -33,7 +33,7 @@ func _ready() -> void:
 	Net.settings = {"mode": mode, "bots": 5, "diff": 1, "arena": int(_arg("arena", "0")), "back": int(_arg("back", "0")), "mutator": int(_arg("mutator", "0"))}
 	seed(int(_arg("seed", "11")))
 	match kind:
-		"bots":
+		"bots", "orte":
 			Net.start_match.call_deferred()
 		"shots":
 			_shots()
@@ -166,6 +166,9 @@ func _physics_process(dt: float) -> void:
 			print("ZEIT ABGELAUFEN ohne Spiel")
 			get_tree().quit(1)
 		return
+	if kind == "orte" and g.running and g.nav:
+		_places(g)
+		return
 	if kind == "join" and g.running:
 		# Der Gast fährt Kreise und schießt, damit seine Eingaben geprüft werden
 		if g.me():
@@ -203,6 +206,54 @@ func _physics_process(dt: float) -> void:
 		print("STAND %.0f s: %s" % [g.time, ", ".join(g.vehicles.values().map(func(v: Vehicle) -> String: return "%s %d/%d" % [v.pname, v.kills, v.rung]))])
 	if kind in ["bots", "host", "join"] and g.time > float(_arg("dauer", "260" if kind == "bots" else "28")):
 		_report("Zeitgrenze")
+
+
+## Liegt etwas, das man erreichen soll, in einem Hindernis? Fundstücke, Kanister, Konvoi-Strecke und Startplätze.
+func _places(g: Node) -> void:
+	set_physics_process(false)
+	var n: Nav = g.nav
+	var home: Vector2i = n.open_cell(g.arena.spawns[0].origin)
+	var bad := [0]
+	var look := func(what: String, p: Vector3, reach: float) -> void:
+		# Ein Wagen muss mit der Mitte auf reach Meter herankommen
+		var best := INF
+		for j in range(-2, 3):
+			for i in range(-2, 3):
+				var c := n.cell(p) + Vector2i(i, j)
+				if n.grid.is_in_boundsv(c) and not n.grid.is_point_solid(c) and not n.grid.get_id_path(home, c).is_empty():
+					best = minf(best, n.grid.get_point_position(c).distance_to(Vector2(p.x, p.z)))
+		var high: float = p.y - g.arms.floor_at(Vector3(p.x, p.y + 0.5, p.z)).y
+		var q := PhysicsPointQueryParameters3D.new()
+		q.position = p + Vector3.UP * 0.3
+		q.collision_mask = 1
+		var within: bool = not g.get_world_3d().direct_space_state.intersect_point(q, 1).is_empty()
+		if best > reach or within:
+			bad[0] += 1
+			print("ORT %s %s: nächster befahrbarer Punkt %.1f m, im Hindernis %s, %.1f m über Grund, Gelände %.1f" % [what, p.round(), best, within, high, g.arena.height(p.x, p.z)])
+	look.call("Kanister", g.canister_pos, 3.0)
+	for p: Vector3 in g.arena.pickup_spots:
+		look.call("Fundstück", p, 3.0)
+	for p: Vector3 in g.convoy_route():
+		look.call("Konvoi", Vector3(p.x, g.arena.height(p.x, p.z) + 0.8, p.z), 6.0)
+	for x: Transform3D in g.arena.spawns:
+		look.call("Start", x.origin, 2.5)
+	# Großtanks dürfen in nichts stecken
+	for t: Dictionary in g.arena.props:
+		if t.kind != "megatank":
+			continue
+		for cs in t.node.get_children():
+			if cs is CollisionShape3D:
+				var o := PhysicsShapeQueryParameters3D.new()
+				o.shape = cs.shape
+				o.transform = cs.global_transform.translated(Vector3.UP * 0.4)
+				o.collision_mask = 1
+				o.exclude = [t.node.get_rid(), g.arena.soil.get_rid()]
+				var hits: Array = g.get_world_3d().direct_space_state.intersect_shape(o, 4)
+				if not hits.is_empty():
+					bad[0] += 1
+					print("ORT Tank %s steckt in %s" % [t.pos.round(), hits.map(func(h: Dictionary) -> String: return str(h.collider.name) + str(h.collider.get_meta_list()))])
+	print("ORTE %s geprüft, auffällig %d" % [Data.ARENAS[g.cfg.arena].id, bad[0]])
+	get_tree().quit()
 
 
 ## Sprachchat: Klangtreue, Rechenzeit und ob das Mikrofon Daten liefert (gezählt wird nur, nichts gespeichert oder verschickt).
@@ -542,6 +593,12 @@ func _pad() -> void:
 	await _press(JOY_BUTTON_B)
 	await _wait(0.2)
 	print("PAD B zurück: ", main.at_home)
+	await _press(JOY_BUTTON_B)
+	await _reach("Beenden im Menü")
+	await _snap("pad_beenden")
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	print("PAD Beenden abgebrochen: ", not is_instance_valid(main.popup) and main.at_home and main.quit_button.has_focus())
 	main._challenges()
 	await _wait(0.3)
 	await _snap("menue_herausforderungen")
@@ -566,6 +623,18 @@ func _pad() -> void:
 	await _press(JOY_BUTTON_B)
 	await _wait(0.2)
 	print("PAD Mitwirkende zurück zu Einstellungen: ", not main.at_home)
+	# Controller-Taste neu belegen: Drift auf RB, dort lag der Waffenwechsel, die beiden tauschen
+	main._keybinds()
+	await _reach("Belegung")
+	var row: Array = MenuPad.choices(main.screen).filter(func(c: Control) -> bool: return c is Button and c.text == "B")
+	row[0].grab_focus()
+	await _press(JOY_BUTTON_A)
+	await _press(JOY_BUTTON_RIGHT_SHOULDER)
+	await _wait(0.1)
+	print("PAD Belegung getauscht: ", Controls.pad_label("drift") == "RB" and Controls.pad_label("swap") == "B" and not main.at_home)
+	await _snap("pad_tasten")
+	Controls.reset_bindings()
+	print("PAD Belegung zurück: ", Controls.pad_label("drift") == "B" and Controls.pad_label("gun") == "X" and Controls.pad_label("weapon") == "LB")
 	main._challenges()
 	await _reach("Herausforderungen")
 	main._handbook(0)
@@ -610,6 +679,27 @@ func _pad() -> void:
 	print("PAD Partie läuft: ", main.game.running)
 	await _press(JOY_BUTTON_START)
 	await _reach("Pause")
+	await _snap("pad_pause")
+	# Volle Netzwerkrunde: Die Tafel muss ganz ins Bild passen
+	Net.online = true
+	Net.players = {1: {"name": "Ich"}}
+	for i in 7:
+		Net.players[i + 10] = {"name": "Mitspieler Nr. %d" % i}
+	main.popup.free()
+	main._pause()
+	await _reach("Pause im Netz")
+	print("PAD Pause passt ins Bild: ", main.popup.get_child(0).size.y, " von ", main.popup.size.y)
+	await _snap("pad_pause_netz")
+	Net.online = false
+	Net.players = {}
+	main.popup.free()
+	main._pause()
+	main._ask_quit()
+	await _reach("Beenden in der Runde")
+	await _snap("pad_beenden_runde")
+	await _press(JOY_BUTTON_B)
+	await _wait(0.2)
+	print("PAD zurück zur Pause: ", is_instance_valid(main.popup) and not main.quit_back.is_valid())
 	await _press(JOY_BUTTON_B)
 	await _wait(0.2)
 	print("PAD Pause zu: ", not is_instance_valid(main.popup))
@@ -621,7 +711,10 @@ func _pad() -> void:
 	main.game.e_end("Rostfaust gewinnt!", 0, main.game.tally)
 	await _wait(3.0)
 	await _reach("Ende")
-	get_tree().quit()
+	main._ask_quit()
+	await _wait(0.2)
+	print("PAD beendet sich jetzt selbst")
+	main._quit_app()
 
 
 ## Fahrgefühl auf einer ebenen Platte messen: Anfahren, Turbo, Bremsen, Einlenken, Kurve, Loslassen.
@@ -753,6 +846,16 @@ func _views() -> void:
 	cam.make_current()
 	if _arg("sturm", "") != "":
 		a.set_storm(1.0)
+	if _arg("schlank", "") != "":
+		get_viewport().find_world_3d().environment.ssil_enabled = false
+		get_viewport().find_world_3d().environment.ssr_enabled = false
+		for l in a.find_children("*", "DirectionalLight3D", true, false):
+			if _arg("schlank", "") in ["2", "3"]:
+				l.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+				l.directional_shadow_blend_splits = false
+				l.directional_shadow_max_distance = 95.0
+		if _arg("schlank", "") == "3":
+			get_viewport().scaling_3d_scale = 0.77
 	var eyes := _arg("sicht", "70,5,70,0,3,0;-70,5,70,0,3,0;-70,5,-70,0,3,0;70,5,-70,0,3,0;0,4,60,0,6,120;60,3,0,120,8,20;-85,3,0,-110,8,-25;0,70,95,0,0,0").split(";")
 	for i in eyes.size():
 		var e := eyes[i].split_floats(",")

@@ -26,7 +26,7 @@ vec3 rock(vec3 p, vec3 n, float dist, out vec3 bump, out float shade) {
 	vec4 nb = texture(fels_n, b);
 	vec4 ma = texture(fels_n, a2);
 	vec4 mb = texture(fels_n, b2);
-	float far = smoothstep(18.0, 90.0, dist);
+	float far = smoothstep(35.0, 140.0, dist);
 	float s = p.y * 0.21 + drift + (fb.a - 0.5) * 0.5;
 	float bed = floor(s);
 	float f = s - bed;
@@ -35,7 +35,14 @@ vec3 rock(vec3 p, vec3 n, float dist, out vec3 bump, out float shade) {
 	float pale = mix(step(0.70, roll(bed + 41.0)), step(0.70, roll(bed + 42.0)), smoothstep(0.82, 1.0, f));
 	vec3 c = mix(rock_dark, rock_light, smoothstep(0.1, 0.9, hard));
 	c = mix(c, rock_pale, pale * 0.55);
-	c *= mix(fa.rgb / 0.42, vec3(1.0), far * 0.55) * mix(vec3(1.0), fb.rgb / 0.42, 0.45 + 0.4 * far);
+	c *= mix(fa.rgb / 0.42, vec3(1.0), far * 0.45) * mix(vec3(1.0), fb.rgb / 0.42, 0.55 + 0.4 * far);
+	// Wüstenlack: dunkle Fahnen, die das Regenwasser über die Wand gezogen hat, daneben ausgeblichene Bahnen
+	float along = p.z * w.x + p.x * w.y;
+	float streak = texture(grain, vec2(along * 0.045, p.y * 0.005 + 0.2)).r * 0.6 + texture(grain, vec2(along * 0.16 + 0.5, p.y * 0.012)).r * 0.4;
+	c *= mix(vec3(1.0), vec3(0.50, 0.44, 0.43), smoothstep(0.53, 0.66, streak) * 0.75);
+	c = mix(c, c * vec3(1.30, 1.24, 1.16), smoothstep(0.45, 0.34, streak));
+	// Fugen und Spalten zeichnen tiefer
+	c *= 0.62 + 0.38 * smoothstep(0.12, 0.50, fa.a) * smoothstep(0.08, 0.42, fb.a) + 0.10 * far;
 	vec2 ta = (na.xy * 2.0 - 1.0) * (1.0 - far * 0.6) + (ma.xy * 2.0 - 1.0) * (0.55 + 0.4 * far);
 	vec2 tb = (nb.xy * 2.0 - 1.0) * (1.0 - far * 0.6) + (mb.xy * 2.0 - 1.0) * (0.55 + 0.4 * far);
 	bump = vec3(tb.x * w.y, -(ta.y * w.x + tb.y * w.y), ta.x * w.x);

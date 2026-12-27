@@ -112,15 +112,15 @@ Es gibt keinen Server dazwischen. Der Code enthält die Internetadresse des Gast
 |---|---|---|
 | Fahren | RT Gas, LT Bremse, linker Stick | WASD |
 | Turbo / Drift | A / B | Umschalt / Leertaste |
-| MG | RB | linke Maustaste oder J |
-| Waffe / zweite Schussart | X / Y | rechte Maustaste oder K / L |
+| MG | X | linke Maustaste oder J |
+| Waffe / zweite Schussart | LB / Y | rechte Maustaste oder K / L |
 | Spezialwaffe | Steuerkreuz hoch | F |
-| Waffe wechseln | LB | E |
+| Waffe wechseln | RB | E |
 | Chat | Steuerkreuz runter | T |
 | Mikrofon an / aus / Push-to-Talk | Select | M / V |
 | Kamera schwenken / Rückspiegel | rechter Stick / Stick drücken | Maus (optional) / C |
 
-Alle Tastatur-Tasten lassen sich in den Einstellungen frei belegen. Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
+Der rechte Zeigefinger bleibt am Gas, geschossen wird mit dem Daumen und der linken Schultertaste. Tastatur und Controller lassen sich in den Einstellungen frei belegen. Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
 
 ## Spielarten
 

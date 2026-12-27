@@ -249,7 +249,8 @@ func _fill() -> void:
 				Net.me.ready = not Net.me.ready
 				Net.changed_me(), 0, "ok")
 			low.add_child(_wide(main.ready_button))
-		MenuPad.pair(low.get_child(0), low.get_child(1))
+		for i in low.get_child_count() - 1:
+			MenuPad.pair(low.get_child(i), low.get_child(i + 1))
 	refresh()
 
 

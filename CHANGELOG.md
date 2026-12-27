@@ -1,5 +1,20 @@
 # Änderungen
 
+## 1.1.0
+
+Schönere Arenen und Wagen, eine bessere Controller-Belegung und ein Knopf zum Beenden.
+
+- **Controller neu belegt:** Das MG liegt auf X, die Waffe auf L1. So kannst du mit R2 Gas geben und gleichzeitig schießen. Waffe wechseln liegt auf R1, die Spezialwaffe auf Steuerkreuz hoch oder L3
+- **Controller frei belegbar:** Unter *Einstellungen → Belegung* lässt sich jede Taste ändern, für Tastatur und Controller getrennt
+- **Arenen realistischer:** Klareres Licht mit mehr Kontrast, zerfurchte Hügel und Felsen rundherum, Schatten bis in die Ferne, natürlichere Farben für Sand, Fels und Rost, Explosionen glühen satter
+- **Schiffsfriedhof mit echtem Frachter:** Bug und Heck sind jetzt richtige Schiffshälften mit geschwungenem Rumpf, Bruchkante, Aufbauten und Ladegeschirr
+- **Wagen schöner:** Satterer Lack, Himmel und Wolken spiegeln sich in Lack und Scheiben, Lampen mit Streuscheiben, echte Wracks auf den Schrottstapeln
+- **Spiel beenden:** Neuer Knopf im Hauptmenü und in der Pause, unter Windows und Android
+- **Flüssiger unter Windows:** Deutlich mehr Bilder pro Sekunde; wird es doch einmal eng, senkt das Spiel kurz die Auflösung, statt zu ruckeln
+- **Fehler behoben:** Stellen im Schiffsfriedhof, an denen Wagen hängen blieben, und ein Wegpunkt des Konvois in der Versandeten Stadt
+
+Alle Mitspieler brauchen 1.1.0. Dein Schrott, dein Ausbau, deine Meilensteine und Lackierungen bleiben erhalten. Eine geänderte Tastaturbelegung bleibt ebenfalls, der Controller startet mit der neuen Belegung.
+
 ## 1.0.0
 
 - **Fun-Mutatoren für Solo & Lobby:** Fünf wählbare Chaos-Regeln (*Niedrige Schwerkraft*, *Dauer-Sandsturm*, *Nur schwere Waffen*, *Turbo-Wahnsinn*, *Glaskanonen*), synchronisiert im Netzwerkspiel und direkt im HUD angezeigt

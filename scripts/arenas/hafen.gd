@@ -1,6 +1,8 @@
 extends Arena
 ## Schiffsfriedhof: Ausgetrockneter Meeresboden mit zerbrochenem Rost-Frachter (befahrbarer Rumpf), Hafenkränen, Container-Gassen und alten Kaianlagen.
 
+const TANK := Vector2(-15, 21)  # neben der Lücke im Rumpf: Die Mitte bleibt frei für Kanister und Fundstück
+
 
 func mood() -> Dictionary:
 	return {
@@ -16,7 +18,7 @@ func mood() -> Dictionary:
 
 
 func plan() -> void:
-	edge = 2.4
+	edge = 1.5
 	start = [Vector2(90, 14), Vector2(44, 90), Vector2(-28, 92), Vector2(-92, 34), Vector2(-92, -26), Vector2(-36, -92), Vector2(30, -90), Vector2(90, -52), Vector2(74, 72), Vector2(-74, -74)]
 	flats = [Vector3(0, 0, 44), Vector3(-56, -44, 24), Vector3(58, 44, 24), Vector3(-60, 52, 22), Vector3(60, -52, 22)]
 	lines = [
@@ -25,7 +27,7 @@ func plan() -> void:
 		[PackedVector2Array([Vector2(-96, 68), Vector2(96, 68)]), 7.0, Color(0.56, 0.52, 0.44, 0.55)],
 		[PackedVector2Array([Vector2(-56, -64), Vector2(-56, -24)]), 4.0, Color(0.85, 0.6, 0.15, 0.65)],
 	]
-	danger = [Vector3(0, 0, 7.0)]
+	danger = [Vector3(TANK.x, TANK.y, 7.0)]
 
 
 func relief(x: float, z: float) -> float:
@@ -51,11 +53,12 @@ func furnish() -> void:
 	_fence("betonwand", [{"lack": "7c766c"}, {"lack": "6a655c"}], 5.0)
 	_freighter()
 	_harbor_cranes()
+	# Vor dem Streugut, damit nichts in den Tanks landet
+	_megatank(_ground(TANK.x, TANK.y), 62.0)
+	_megatank(_ground(58, -50), -35.0)
 	_container_yard()
 	_pier()
 	_beyond_wrecks()
-	_megatank(_ground(0, 0), 18.0)
-	_megatank(_ground(58, -50), -35.0)
 	_junk(14, ["faesser2", "kanister", "holzkiste", "munitionskiste", "stromerzeuger", "planenwagen"])
 	_stones(14, 120)
 
@@ -66,7 +69,7 @@ func _freighter() -> void:
 	_hull_section(_ground(-26, -7), 14.0, true)
 	# Heck-Hälfte (Osten) – mit hoher Kommandobrücke und Durchfahrt
 	_hull_section(_ground(28, 8), 16.0, false)
-	keep.append_array([Vector3(-26, -7, 22), Vector3(28, 8, 22), Vector3(0, 0, 12)])
+	keep.append_array([Vector3(-26, -7, 22), Vector3(-46, -2, 9), Vector3(28, 8, 22), Vector3(0, 0, 12)])
 	# Sprungschanze mitten über die gebrochene Kiel-Lücke
 	for t in [[Vector2(-2, -26), 192.0], [Vector2(4, 28), 12.0]]:
 		var xf := _at(_ground(t[0].x, t[0].y), Vector3(0, t[1], 0))
@@ -83,76 +86,18 @@ func _freighter() -> void:
 
 func _hull_section(pos: Vector3, yaw: float, is_bow: bool) -> void:
 	var xf := _at(pos, Vector3(0, yaw, 0))
-	# Echte fotografierte Rost-/Stahl-Oberflächen über surface.gdshader (UV.x wählt Werkstoff-ID)
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var add_box := func(sz: Vector3, at: Transform3D, mat_id: int, ao_val := 0.85) -> void:
-		var uv := Vector2((float(mat_id) + 0.5) / 32.0, 0.5)
-		var col := Color(ao_val, 0.14, 0.0)
-		var h := sz * 0.5
-		var c := [
-			Vector3(-h.x, -h.y, -h.z), Vector3(h.x, -h.y, -h.z), Vector3(h.x, h.y, -h.z), Vector3(-h.x, h.y, -h.z),
-			Vector3(-h.x, -h.y, h.z), Vector3(h.x, -h.y, h.z), Vector3(h.x, h.y, h.z), Vector3(-h.x, h.y, h.z),
-		]
-		for q in [[0, 1, 2, 3], [5, 4, 7, 6], [4, 0, 3, 7], [1, 5, 6, 2], [3, 2, 6, 7], [4, 5, 1, 0]]:
-			var p0: Vector3 = at * c[q[0]]
-			var p1: Vector3 = at * c[q[1]]
-			var p2: Vector3 = at * c[q[2]]
-			var p3: Vector3 = at * c[q[3]]
-			var n := (p2 - p0).cross(p1 - p0).normalized()
-			for v in [p0, p1, p2, p0, p2, p3]:
-				st.set_normal(n)
-				st.set_uv(uv)
-				st.set_color(col)
-				st.add_vertex(v)
-	# Werkstoff-IDs aus Models.LOOK: 0=lack (Schiffsgrau), 1=lack2 (Rostrot), 2=weiss (Brücke), 3=stahl, 8=glas, 11=rost
+	# Die Kollision kennt nur Wände, Deck und Bug; tools/blender/schiff.py baut genau darum herum
+	add_child(Models.node("schiff_bug" if is_bow else "schiff_heck", xf, {"lack": "35464f", "lack2": "74261a", "weiss": "aaa292", "rost": "5e3120", "stahl": "4a4d4c", "raw": 0.34}))
 	for side: float in [-1.0, 1.0]:
-		var z := side * 7.8
-		# Unterer roter Rumpf + oberes verwittertes Schiffsgrau + abgesetzter Scheuerleisten-Wulst
-		add_box.call(Vector3(30.0, 4.4, 2.3), MeshKit.at(Vector3(0, 2.2, z)), 1, 0.78)
-		add_box.call(Vector3(30.0, 4.6, 2.0), MeshKit.at(Vector3(0, 6.7, z)), 0, 0.88)
-		add_box.call(Vector3(30.4, 0.55, 2.55), MeshKit.at(Vector3(0, 4.5, z)), 11, 0.72)
-		# Außen- & Innen-Spanten + Deck-Reling
-		for rx in range(-12, 13, 6):
-			add_box.call(Vector3(0.75, 8.2, 0.9), MeshKit.at(Vector3(rx, 4.1, z - side * 1.1)), 11, 0.65)
-			add_box.call(Vector3(0.45, 8.8, 0.45), MeshKit.at(Vector3(rx, 4.5, z + side * 1.1)), 11, 0.75)
-			add_box.call(Vector3(0.28, 1.35, 0.28), MeshKit.at(Vector3(rx, 10.3, z + side * 0.7)), 3, 0.9)
-		add_box.call(Vector3(29.0, 0.22, 0.22), MeshKit.at(Vector3(0, 10.9, z + side * 0.7)), 3, 0.9)
-		_block(Vector3(30.0, 9.5, 2.4), xf * _at(Vector3(0, 4.6, z)))
-	# Oberdeck überspannt die 13-m-Durchfahrt + verrostete Decksträger
-	add_box.call(Vector3(28.0, 0.9, 17.6), MeshKit.at(Vector3(0, 9.2, 0)), 3, 0.82)
-	for rx in range(-10, 11, 5):
-		add_box.call(Vector3(0.7, 0.8, 15.2), MeshKit.at(Vector3(rx, 8.5, 0)), 11, 0.65)
+		_block(Vector3(30.0, 9.5, 2.4), xf * _at(Vector3(0, 4.6, side * 7.8)))
+		if is_bow:
+			_block(Vector3(10.0, 9.9, 2.4), xf * _at(Vector3(-19.2, 4.45, side * 6.3), Vector3(0, side * -14.0, 0)))
 	_block(Vector3(28.0, 1.0, 17.6), xf * _at(Vector3(0, 9.2, 0)))
 	if is_bow:
-		# Spitz zulaufender Schiffsbug (zwei schräge Bugwände hoch oben, unten bleibt die Durchfahrt frei!)
-		add_box.call(Vector3(10.0, 4.4, 2.0), MeshKit.at(Vector3(-17.5, 7.6, -4.4), Vector3(0, -28, 0)), 0, 0.88)
-		add_box.call(Vector3(10.0, 4.4, 2.0), MeshKit.at(Vector3(-17.5, 7.6, 4.4), Vector3(0, 28, 0)), 0, 0.88)
-		add_box.call(Vector3(9.0, 3.8, 2.0), MeshKit.at(Vector3(-17.8, 3.8, -4.8), Vector3(0, -28, 0)), 1, 0.78)
-		add_box.call(Vector3(9.0, 3.8, 2.0), MeshKit.at(Vector3(-17.8, 3.8, 4.8), Vector3(0, 28, 0)), 1, 0.78)
-		add_box.call(Vector3(7.0, 0.9, 9.5), MeshKit.at(Vector3(-16.5, 9.6, 0)), 3, 0.85)
-		# Bug-Mast & Ankerwinde
-		add_box.call(Vector3(2.8, 2.2, 2.4), MeshKit.at(Vector3(-13.5, 10.8, 0)), 11, 0.75)
-		add_box.call(Vector3(0.65, 8.5, 0.65), MeshKit.at(Vector3(-16.0, 14.0, 0)), 11, 0.85)
-		add_box.call(Vector3(0.35, 0.35, 5.2), MeshKit.at(Vector3(-16.0, 16.5, 0)), 3, 0.85)
-		_block(Vector3(6.5, 4.5, 11.0), xf * _at(Vector3(-16.5, 7.6, 0)))
+		_block(Vector3(10.0, 1.0, 11.6), xf * _at(Vector3(-18.9, 9.2, 0)))
+		_block(Vector3(6.0, 3.4, 7.0), xf * _at(Vector3(-26.6, 9.9, 0)))
 	else:
-		# Gestufte Kommandobrücke, Brückenflügel, Glasfenster, Radarmast und geneigter Schornstein
-		add_box.call(Vector3(10.0, 4.2, 13.0), MeshKit.at(Vector3(6.5, 11.7, 0)), 2, 0.88)
-		add_box.call(Vector3(8.2, 3.2, 11.6), MeshKit.at(Vector3(6.2, 15.2, 0)), 2, 0.9)
-		add_box.call(Vector3(6.6, 2.4, 15.4), MeshKit.at(Vector3(5.6, 17.8, 0)), 2, 0.92)
-		add_box.call(Vector3(0.4, 1.35, 13.8), MeshKit.at(Vector3(2.25, 18.0, 0)), 8, 0.95)
-		add_box.call(Vector3(0.6, 6.5, 0.6), MeshKit.at(Vector3(5.5, 22.0, 0)), 3, 0.85)
-		add_box.call(Vector3(0.3, 0.3, 4.6), MeshKit.at(Vector3(5.5, 23.6, 0)), 3, 0.85)
-		# Geneigter Schiffsschornstein mit dunkler Kappe
-		add_box.call(Vector3(3.2, 6.2, 2.6), MeshKit.at(Vector3(11.8, 17.6, 0), Vector3(0, 0, -10)), 1, 0.84)
-		add_box.call(Vector3(3.35, 1.4, 2.75), MeshKit.at(Vector3(11.3, 20.4, 0), Vector3(0, 0, -10)), 4, 0.82)
-	var mesh := st.commit()
-	mesh.surface_set_material(0, Models.material({"lack": "3b4c54", "lack2": "782418", "weiss": "b4ac9c", "rost": "5e3120", "stahl": "4a4d4c"}))
-	var mi := MeshInstance3D.new()
-	mi.mesh = mesh
-	mi.transform = xf
-	add_child(mi)
+		_block(Vector3(10.6, 9.0, 12.6), xf * _at(Vector3(6.9, 14.2, 0)))
 	# Container als Deckladung auf dem Frachter
 	for cx in [-4.0, 4.0]:
 		var deck_c := Models.node("container", xf * _at(Vector3(cx, 10.9, -4.0 if is_bow else -4.6), Vector3(0, 90 if is_bow else 84, 0)), {"lack": "7c3a24" if cx < 0 else "3b5660"})

@@ -10,4 +10,4 @@ run schrottstapel wrack tanklaster reifenstapel huette wachturm wrack1 wrack2 & 
 run kugeltank halle flutlicht mauer schornstein ofen & run presse pressplatte kran magnet foerderband wuerfel bus zaun &
 run haus0 haus1 haus2 tankstelle kirche strommast truemmer & run extra1 extra2 extra3 extra4 extra5 extra6 &
 run ausbau_dach1 ausbau_dach2 ausbau_dach3 ausbau_rohre1 ausbau_rohre2 ausbau_rohre3 ausbau_ramme1 ausbau_ramme2 ausbau_ramme3 ausbau_motor1 ausbau_motor2 ausbau_turbo1 ausbau_turbo2 ausbau_dorn werkstatt &
-run tafel0 tafel0_k tafel1 tafel1_k kaktus0 kaktus1 busch & run tafel2 tafel2_k bogen0 bogen0_k bogen1 bogen1_k & wait
+run tafel0 tafel0_k tafel1 tafel1_k kaktus0 kaktus1 busch & run schiff_bug & run schiff_heck & run tafel2 tafel2_k bogen0 bogen0_k bogen1 bogen1_k & wait

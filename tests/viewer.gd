@@ -9,7 +9,7 @@ func _initialize() -> void:
 	root3.add_child(load("res://scripts/arena.gd").sunlight())
 	var fm := PlaneMesh.new()
 	fm.size = Vector2(300, 300)
-	fm.material = load("res://scripts/arena.gd").sand()
+	fm.material = load("res://scripts/arena.gd").sand(Color(0.62, 0.55, 0.5))
 	var g := MeshInstance3D.new()
 	g.mesh = fm
 	root3.add_child(g)

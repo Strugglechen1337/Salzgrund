@@ -20,7 +20,7 @@ const LOOK := {
 	"beton": ["8b8378", 0.0, 0.92, 0.0, 0.12, 0.25, 0.2, 0.3, 0.0],
 	"asphalt": ["3b3936", 0.0, 0.9, 0.0, 0.0, 0.3, 0.14, 0.35, 0.0],
 	"licht": ["ffd68a", 0.0, 0.3, 0.0, 0.0, 0.0, 0.0, 0.5, 2.6],
-	"rueck": ["ff2a14", 0.0, 0.3, 0.0, 0.0, 0.1, 0.0, 0.5, 1.1],
+	"rueck": ["e01206", 0.0, 0.3, 0.0, 0.0, 0.1, 0.0, 0.5, 0.75],
 	"gras": ["a88a52", 0.0, 0.95, 0.0, 0.0, 0.0, 0.0, 0.5, 0.0],
 	"warn": ["c78a1e", 0.0, 0.5, 0.9, 0.6, 0.3, 0.07, 0.55, 0.0],
 	"putz": ["b7a27f", 0.0, 0.94, 0.45, 0.0, 0.3, 0.12, 0.22, 0.0],
@@ -63,6 +63,7 @@ static var _grain: Texture2D
 ## Rot: grobe Wolken, Grün: feines Korn, Blau: Abstand zum Zellrand (Risse und Löcher).
 static var _earth := Color("ada083")
 static var _fill := 1.0
+static var _sky := {}  # Himmel der Arena für die Spiegelungen auf den Wagen
 
 
 static func grain() -> Texture2D:
@@ -116,6 +117,9 @@ static func material(paint := {}, half := Vector3.ZERO, keep := true) -> ShaderM
 	m.set_shader_parameter("raw", paint.get("raw", 0.0))
 	m.set_shader_parameter("earth", _earth)
 	m.set_shader_parameter("fill", _fill)
+	if half != Vector3.ZERO:
+		for k in _sky:
+			m.set_shader_parameter(k, _sky[k])
 	if keep:
 		_mats[key] = m
 	return m
@@ -128,6 +132,14 @@ static func tint(earth: Color, fill := 1.0) -> void:
 	for m: ShaderMaterial in _mats.values():
 		m.set_shader_parameter("earth", earth)
 		m.set_shader_parameter("fill", fill)
+
+
+static func mirror(look: Dictionary) -> void:
+	_sky = {"sky": load("res://assets/himmel/%s.webp" % look.photo), "sky_tone": look.tone, "sky_low": look.low, "sky_gain": look.gain * (1.0 - 0.3 * look.night)}
+	for m: ShaderMaterial in _mats.values():
+		if m.shader == _surface:
+			for k in _sky:
+				m.set_shader_parameter(k, _sky[k])
 
 
 static func photo(pic: String, paint := {}) -> StandardMaterial3D:
@@ -167,6 +179,8 @@ static func parts(name: String) -> Array:
 static func mesh(name: String, paint := {}) -> Mesh:
 	var key := name + str(paint)
 	if not _meshes.has(key):
+		if name in ["wrack", "wrack1", "wrack2", "schrottstapel", "wuerfel"] and not paint.has("raw"):
+			paint = paint.merged({"raw": 0.3})  # liegt seit Jahren draußen
 		var m: Mesh = parts(name)[0][1].duplicate()
 		m.surface_set_material(0, photo(OWN[name], paint) if OWN.has(name) else material(paint))
 		_meshes[key] = m

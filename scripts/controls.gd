@@ -2,12 +2,13 @@ class_name Controls
 extends Control
 ## Tastatur, Controller und Touch. Die Touch-Flächen erscheinen nur, wenn wirklich getippt wird.
 
+## Der rechte Zeigefinger bleibt am Gas: Alles, was man dabei abfeuert, liegt beim Daumen oder links.
 const PAD := {
 	"gas": [["axis", JOY_AXIS_TRIGGER_RIGHT, 1.0]], "back": [["axis", JOY_AXIS_TRIGGER_LEFT, 1.0]],
 	"left": [["axis", JOY_AXIS_LEFT_X, -1.0], ["btn", JOY_BUTTON_DPAD_LEFT]], "right": [["axis", JOY_AXIS_LEFT_X, 1.0], ["btn", JOY_BUTTON_DPAD_RIGHT]],
-	"drift": [["btn", JOY_BUTTON_B]], "gun": [["btn", JOY_BUTTON_RIGHT_SHOULDER]], "weapon": [["btn", JOY_BUTTON_X]],
-	"alt": [["btn", JOY_BUTTON_Y]], "special": [["btn", JOY_BUTTON_LEFT_STICK], ["btn", JOY_BUTTON_DPAD_UP]], "turbo": [["btn", JOY_BUTTON_A]],
-	"swap": [["btn", JOY_BUTTON_LEFT_SHOULDER]], "look": [["btn", JOY_BUTTON_RIGHT_STICK]], "chat": [["btn", JOY_BUTTON_DPAD_DOWN]], "pause": [["btn", JOY_BUTTON_START]], "mute": [["btn", JOY_BUTTON_BACK]], "ptt": [],
+	"drift": [["btn", JOY_BUTTON_B]], "gun": [["btn", JOY_BUTTON_X]], "weapon": [["btn", JOY_BUTTON_LEFT_SHOULDER]],
+	"alt": [["btn", JOY_BUTTON_Y]], "special": [["btn", JOY_BUTTON_DPAD_UP], ["btn", JOY_BUTTON_LEFT_STICK]], "turbo": [["btn", JOY_BUTTON_A]],
+	"swap": [["btn", JOY_BUTTON_RIGHT_SHOULDER]], "look": [["btn", JOY_BUTTON_RIGHT_STICK]], "chat": [["btn", JOY_BUTTON_DPAD_DOWN]], "pause": [["btn", JOY_BUTTON_START]], "mute": [["btn", JOY_BUTTON_BACK]], "ptt": [],
 }
 const KEYS := {
 	"gas": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "drift": [KEY_SPACE],
@@ -19,8 +20,10 @@ const REBINDABLE: Array[Array] = [
 	["alt", "Alternativschuss"], ["special", "Spezialwaffe"], ["swap", "Waffe wechseln"],
 	["look", "Rückspiegel"], ["chat", "Chat"], ["mute", "Mikrofon stumm"], ["ptt", "Push-to-Talk"],
 ]
+const PAD_FIXED: Array[String] = ["left", "right", "pause"]  # Lenken und Pause bleiben, wo jeder sie sucht
+const PAD_HELP: Array[Array] = [["gas", "Gas"], ["back", "Bremse"], ["turbo", "Turbo"], ["drift", "Drift"], ["gun", "MG"], ["weapon", "Waffe"],
+	["alt", "Alternativschuss"], ["special", "Spezial"], ["swap", "Wechsel"], ["", "Rechter Stick Kamera"], ["chat", "Chat"], ["mute", "Mikro"]]
 const HELP := {
-	"pad": "RT Gas · LT Bremse · A Turbo · B Drift · RB MG · X Waffe · Y Alternativschuss · ▲ Spezial · LB Wechsel · Rechter Stick Kamera · ▼ Chat · Select Mikro",
 	"keys": "WASD Fahren · Umschalt Turbo · Leertaste Drift · Maus/J MG · Rechtsklick/K Waffe · L Alternativschuss · F Spezial · E Wechsel · C Rückspiegel · T Chat · M/V Mikro",
 	"touch": "Links lenken und Gas geben, rechts schießen",
 }
@@ -35,6 +38,7 @@ static var deadzone := 0.18
 static var steer_sens := 1.0
 static var mouse_cam := false
 static var custom_keys := {}  # action -> physical_keycode
+static var custom_pad := {}  # action -> [Art, Nummer, Richtung] oder [] für unbelegt
 
 var device := "keys"
 var hud: Control  # liefert die Symbole der geladenen Waffen
@@ -72,6 +76,69 @@ static func key_label(action: String) -> String:
 		_: return OS.get_keycode_string(code)
 
 
+static func pad_inputs(action: String) -> Array:
+	if custom_pad.has(action):
+		return [custom_pad[action]] if not custom_pad[action].is_empty() else []
+	return PAD.get(action, [])
+
+
+## Aufschrift einer Controller-Taste; Handhelds beschriften die Schultertasten mit L1 bis R2.
+static func pad_name(p: Array) -> String:
+	var hand := OS.has_feature("mobile")
+	if p[0] == "axis":
+		match int(p[1]):
+			JOY_AXIS_TRIGGER_RIGHT: return "R2" if hand else "RT"
+			JOY_AXIS_TRIGGER_LEFT: return "L2" if hand else "LT"
+			JOY_AXIS_RIGHT_Y: return "RS ↓" if p[2] > 0.0 else "RS ↑"
+		return "Stick"
+	match int(p[1]):
+		JOY_BUTTON_A: return "A"
+		JOY_BUTTON_B: return "B"
+		JOY_BUTTON_X: return "X"
+		JOY_BUTTON_Y: return "Y"
+		JOY_BUTTON_LEFT_SHOULDER: return "L1" if hand else "LB"
+		JOY_BUTTON_RIGHT_SHOULDER: return "R1" if hand else "RB"
+		JOY_BUTTON_LEFT_STICK: return "L3" if hand else "LS"
+		JOY_BUTTON_RIGHT_STICK: return "R3" if hand else "RS"
+		JOY_BUTTON_DPAD_UP: return "▲"
+		JOY_BUTTON_DPAD_DOWN: return "▼"
+		JOY_BUTTON_DPAD_LEFT: return "◀"
+		JOY_BUTTON_DPAD_RIGHT: return "▶"
+		JOY_BUTTON_BACK: return "Select"
+		JOY_BUTTON_START: return "Start"
+	return Lang.t("Taste %d") % int(p[1])
+
+
+static func pad_label(action: String) -> String:
+	var p := pad_inputs(action)
+	return "–" if p.is_empty() else pad_name(p[0])
+
+
+static func help(kind: String) -> String:
+	if kind != "pad":
+		return Lang.t(HELP[kind])
+	var out := []
+	for q in PAD_HELP:
+		if q[0] == "":
+			out.append(Lang.t(q[1]))
+		elif not pad_inputs(q[0]).is_empty():
+			out.append(pad_label(q[0]) + " " + Lang.t(q[1]))
+	return " · ".join(out)
+
+
+## Neue Controller-Taste; lag dort schon etwas, tauschen die beiden ihre Plätze.
+static func rebind_pad(action: String, input: Array) -> void:
+	var old := pad_inputs(action)
+	for other: String in PAD:
+		if other == action or other in PAD_FIXED:
+			continue
+		var kept := pad_inputs(other).filter(func(p: Array) -> bool: return not (p[0] == input[0] and int(p[1]) == int(input[1]) and signf(p[2] if p.size() > 2 else 0.0) == signf(input[2] if input.size() > 2 else 0.0)))
+		if kept.size() < pad_inputs(other).size():
+			custom_pad[other] = kept[0] if not kept.is_empty() else (old[0] if not old.is_empty() else [])
+	custom_pad[action] = input
+	apply_bindings()
+
+
 static func apply_bindings() -> void:
 	for a in KEYS:
 		if InputMap.has_action(a):
@@ -86,7 +153,7 @@ static func apply_bindings() -> void:
 				var e := InputEventKey.new()
 				e.physical_keycode = k
 				InputMap.action_add_event(a, e)
-		for p in PAD[a]:
+		for p in pad_inputs(a):
 			if p[0] == "btn":
 				var e := InputEventJoypadButton.new()
 				e.device = -1
@@ -111,6 +178,7 @@ static func rebind(action: String, keycode: int) -> void:
 
 static func reset_bindings() -> void:
 	custom_keys.clear()
+	custom_pad.clear()
 	apply_bindings()
 
 
@@ -175,9 +243,9 @@ func _input(e: InputEvent) -> void:
 		chat_pressed.emit()
 		get_viewport().set_input_as_handled()
 	elif hud and hud.game and hud.game.is_spectating():
-		if e.is_action_pressed("left") or e.is_action_pressed("swap"):
+		if e.is_action_pressed("left") or e.is_action_pressed("weapon"):
 			spec_step.emit(-1)
-		elif e.is_action_pressed("right") or e.is_action_pressed("gun"):
+		elif e.is_action_pressed("right") or e.is_action_pressed("swap") or e.is_action_pressed("gun"):
 			spec_step.emit(1)
 	if mouse_cam and e is InputEventMouseMotion and device == "keys":
 		_mouse_yaw = clampf(_mouse_yaw - e.relative.x * 0.0035, -1.1, 1.1)
