@@ -11,6 +11,7 @@ var lines: Array[Dictionary] = []
 var talk: Array[Dictionary] = []
 var kills: Array[Dictionary] = []
 var numbers: Array[Dictionary] = []
+var hits: Array[Dictionary] = []  # Schadensrichtungs-Bögen: {p, life, power}
 var big := {"t": "", "c": Color.WHITE, "life": 0.0}
 var mult := 1.0
 var mult_t := 0.0
@@ -42,6 +43,10 @@ func _ready() -> void:
 	game.banner.connect(func(t: String, c: Color) -> void: big = {"t": t, "c": c, "life": 2.6})
 	game.killed.connect(_killed)
 	game.combo_shown.connect(_combo)
+	game.hit_from.connect(func(pos: Vector3, amount: float) -> void:
+		hits.append({"p": pos, "life": 1.1, "power": clampf(amount / 28.0, 0.35, 1.0)})
+		if hits.size() > 6:
+			hits.pop_front())
 	Net.chatted.connect(func(who: String, text: String, id: int) -> void:
 		talk.append({"who": who, "t": text, "c": Ui.MUTED if id == 0 else (Ui.AMBER if id == Net.my_id() else Color("8fd4ff")), "life": 9.0})
 		if talk.size() > 5:
@@ -52,6 +57,7 @@ func reset() -> void:
 	lines.clear()
 	kills.clear()
 	numbers.clear()
+	hits.clear()
 	talk.clear()
 	big.life = 0.0
 	mult_t = 0.0
@@ -100,6 +106,10 @@ func _process(dt: float) -> void:
 		n.p += Vector3.UP * dt * 2.2 * n.life
 		if n.life <= 0.0:
 			numbers.erase(n)
+	for h in hits.duplicate():
+		h.life -= dt
+		if h.life <= 0.0:
+			hits.erase(h)
 	big.life = maxf(0.0, big.life - dt)
 	mult_t = maxf(0.0, mult_t - dt)
 	hit_t = maxf(0.0, hit_t - dt)
@@ -147,23 +157,32 @@ func _draw() -> void:
 	_names(v)
 	_radar(v)
 	_top()
+	_boss_bar()
 	_kill_list()
+	if Net.online and not Net.is_host() and Net.ping_ms > 0:
+		var pc := Ui.GREEN if Net.ping_ms < 55 else (Ui.AMBER if Net.ping_ms < 110 else Ui.RUST)
+		_text(Vector2(size.x - 184 - inset.y, 204), "%d ms" % Net.ping_ms, 13, Color(pc, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, 160)
 	if v and v.state == Vehicle.ALIVE:
 		_car(v)
 		_slots(v)
 		_reticle(v)
+		_damage_arcs(v)
 		_warnings(v)
 		if not touch:
 			_speedo(v)
 	elif v and game.running and not game.over:
 		var t := "Ausgeschieden, du schaust zu"
+		var w: Vehicle = game.watching()
 		if v.state == Vehicle.WRECK:
 			t = "Dein Wagen brennt aus"
 		elif game.limit > 0.0:
 			t = "Weiter in %d" % maxi(1, ceili(v.back_at - game.time))
 		elif game.mode == "wellen":
 			t = "Zur nächsten Welle bist du wieder dabei"
-		_text(Vector2(0, size.y * 0.8), t, 26, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		elif w and w != v:
+			var hint := "LB/RB" if controls.device == "pad" else "%s/%s" % [Controls.key_label("left"), Controls.key_label("right")]
+			t = "Zuschauen: %s  ·  Wechseln: %s" % [w.pname, hint]
+		_text(Vector2(0, size.y * 0.8), t, 24, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var y := 214.0
 	for l in lines:
 		_text(Vector2(26 + inset.x, y), l.t, 19, Color(l.c, clampf(l.life, 0, 1)))
@@ -240,9 +259,17 @@ func _car(v: Vehicle) -> void:
 	var t := -h * 0.5
 	var b := h * 0.5
 	var z := v.zones
-	for y in [t * 0.62, b * 0.6]:
-		for x in [-w - 1.0, w - 6.0]:
-			draw_rect(Rect2(c + Vector2(x, y - 9), Vector2(7, 18)), Color("0d0c0b"))
+	# Räder: 0 vorn links, 1 vorn rechts, 2 hinten links, 3 hinten rechts; fehlendes Rad blinkt rot
+	var wheel_coords := [Vector2(-w - 1.0, t * 0.62 - 9), Vector2(w - 6.0, t * 0.62 - 9), Vector2(-w - 1.0, b * 0.6 - 9), Vector2(w - 6.0, b * 0.6 - 9)]
+	for wi in 4:
+		var wr := Rect2(c + wheel_coords[wi], Vector2(7, 18))
+		if v.bare == wi:
+			var blink := 0.5 + 0.5 * sin(sweep * 4.5)
+			draw_rect(wr, Color(Ui.RUST, 0.35 + 0.55 * blink), false, 2.0)
+			draw_line(wr.position, wr.end, Color(Ui.RUST, 0.6 + 0.4 * blink), 2.0)
+			draw_line(Vector2(wr.end.x, wr.position.y), Vector2(wr.position.x, wr.end.y), Color(Ui.RUST, 0.6 + 0.4 * blink), 2.0)
+		else:
+			draw_rect(wr, Color("0d0c0b"))
 	var iw := w * 0.55
 	var parts := [
 		[z.x, [Vector2(-w * 0.8, t), Vector2(w * 0.8, t), Vector2(w, t + 14), Vector2(iw, t * 0.36), Vector2(-iw, t * 0.36), Vector2(-w, t + 14)]],
@@ -305,16 +332,16 @@ func _speedo(v: Vehicle) -> void:
 	draw_circle(c, r + 6, Color(0.1, 0.09, 0.08, 0.82))
 	draw_arc(c, r + 6, 0, TAU, 60, Color("7a6c58"), 4, true)
 	draw_arc(c, r + 1, 0, TAU, 60, Color("17130f"), 5, true)
-	for i in 17:
-		var a := a0 + span * i / 16.0
+	for i in 21:
+		var a := a0 + span * i / 20.0
 		var d := Vector2.from_angle(a)
 		var main := i % 4 == 0
-		draw_line(c + d * (r - 6), c + d * (r - (18 if main else 12)), Color(Ui.RUST if i >= 13 else Ui.SAND, 0.95 if main else 0.5), 3.0 if main else 1.5, true)
+		draw_line(c + d * (r - 6), c + d * (r - (18 if main else 12)), Color(Ui.RUST if i >= 16 else Ui.SAND, 0.95 if main else 0.5), 3.0 if main else 1.5, true)
 		if main:
 			_text(c + d * (r - 31) + Vector2(-20, 5), str(i * 10), 13, Ui.MUTED, HORIZONTAL_ALIGNMENT_CENTER, 40)
 	if v.turbo > 0.01:
 		draw_arc(c, r - 2, a0, a0 + span * v.turbo, 40, Color("bdf0ff") if v.turbo_on else Color("4ab4dc"), 5, true)
-	var n := Vector2.from_angle(a0 + span * clampf(needle / 160.0, 0.0, 1.05))
+	var n := Vector2.from_angle(a0 + span * clampf(needle / 200.0, 0.0, 1.04))
 	draw_line(c - n * 12, c + n * (r - 16), Ui.RUST, 4, true)
 	draw_circle(c, 9, Color("8d867a"))
 	draw_circle(c, 5, Color("2c2a27"))
@@ -366,11 +393,58 @@ func _slots(v: Vehicle) -> void:
 		_text(r.position + Vector2(h, h * 0.46 + (10 if touch else 6)), ammo, 24 if not touch else 21, Ui.SAND if filled else Color("6e6557"), HORIZONTAL_ALIGNMENT_RIGHT, w - h - 12)
 		if not touch:
 			_text(r.position + Vector2(8, h - 8), name_, _fit(name_, 12, w - 14), Color(Ui.SAND if on else Ui.MUTED, 0.95), HORIZONTAL_ALIGNMENT_CENTER, w - 16)
-			if on and v.cd_wpn > 0.0 and v.sim:
-				draw_rect(Rect2(r.position + Vector2(8, h - 5), Vector2((w - 16) * clampf(v.cd_wpn / 1.5, 0, 1), 3)), Ui.AMBER)
+			var badge := ""
+			if i == 3:
+				badge = "▲" if controls.device == "pad" else Controls.key_label("special")
+			elif on:
+				badge = "X" if controls.device == "pad" else "RMB"
+			elif filled and i < 3:
+				badge = "LB" if controls.device == "pad" else Controls.key_label("swap")
+			if badge != "":
+				_text(r.position + Vector2(6, 14), badge, 11, Color(Ui.AMBER if on or i == 3 else Ui.MUTED, 0.8))
+			if on and v.cd_wpn > 0.0 and i < v.slots.size():
+				var max_cd := maxf(0.15, float(Data.WEAPONS[v.slots[i][0]].cd))
+				draw_rect(Rect2(r.position + Vector2(8, h - 5), Vector2((w - 16) * clampf(v.cd_wpn / max_cd, 0, 1), 3)), Ui.AMBER)
 	if v.slots.size() > 0 and Data.WEAPONS[v.slots[v.slot][0]].alt != "" and not touch:
 		var d: Dictionary = Data.WEAPONS[v.slots[v.slot][0]]
-		_text(Vector2(0, y - 10), "Alternativ: %s (%d)" % [d.alt, d.cost], 14, Color(Ui.MUTED, 0.9 if v.slots[v.slot][1] >= d.cost else 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		var kname := "Y" if controls.device == "pad" else Controls.key_label("alt")
+		var txt := "Alternativ [%s]: %s (%d)" % [kname, d.alt, d.cost]
+		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 22.0
+		var ok: bool = v.slots[v.slot][1] >= d.cost
+		draw_rect(Rect2((size.x - tw) * 0.5, y - 27, tw, 22), Color(0.06, 0.05, 0.04, 0.72))
+		_text(Vector2(0, y - 11), txt, 14, Color(Ui.SAND if ok else Ui.MUTED, 0.95 if ok else 0.55), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+## Richtungsbögen um die Bildmitte zeigen, aus welcher Richtung Treffer kamen.
+func _damage_arcs(v: Vehicle) -> void:
+	if hits.is_empty():
+		return
+	var center := size * 0.5
+	var rad := minf(size.x, size.y) * 0.24
+	var f := v.forward()
+	f.y = 0
+	var base_ang := atan2(f.x, -f.z)
+	for h in hits:
+		var d: Vector3 = h.p - v.global_position
+		if Vector2(d.x, d.z).length() < 0.8:
+			continue
+		var dir_ang := atan2(d.x, -d.z) - base_ang - PI * 0.5
+		var pwr: float = float(h.power)
+		var a := clampf(float(h.life) * 1.4, 0.0, 1.0) * pwr
+		draw_arc(center, rad, dir_ang - 0.34, dir_ang + 0.34, 16, Color(1.0, 0.22, 0.12, a * 0.9), 7.0 + 4.0 * pwr, true)
+
+
+## Lebensbalken für den Boss-Laster im Überfall.
+func _boss_bar() -> void:
+	var boss: Vehicle = game.active_boss()
+	if boss == null:
+		return
+	var w := minf(420.0, size.x * 0.45)
+	var x := (size.x - w) * 0.5
+	var y := 180.0 if touch else 58.0
+	draw_rect(Rect2(x - 8, y - 4, w + 16, 40), Color(0.08, 0.05, 0.04, 0.82))
+	_text(Vector2(x, y + 13), "BOSS: %s" % boss.pname, 15, Ui.RUST.lightened(0.15), HORIZONTAL_ALIGNMENT_CENTER, w)
+	_bar(Rect2(x, y + 18, w, 12), clampf(boss.armor / boss.armor_max, 0.0, 1.0), Ui.RUST, 0.0, 10)
 
 
 func _reticle(v: Vehicle) -> void:
@@ -461,6 +535,15 @@ func _radar(v: Vehicle) -> void:
 		return
 	var f2 := v.forward()
 	var ang2 := atan2(f2.x, -f2.z)
+	if game.mode == "zone":
+		var zd := _map(v, ang2, r, game.zone_pos).limit_length(r - 8.0)
+		var zr: float = float(game.ZONE_R) * (r / 90.0)
+		draw_circle(c + zd, zr, Color(Ui.AMBER, 0.18))
+		draw_arc(c + zd, zr, 0, TAU, 24, Ui.AMBER, 2.0, true)
+	elif game.mode == "kanister":
+		var kd := _map(v, ang2, r, game.canister_pos).limit_length(r - 7.0)
+		draw_circle(c + kd, 7.0, Color("ff9a2e"))
+		draw_arc(c + kd, 9.0, 0, TAU, 16, Color.WHITE, 1.8, true)
 	for p in game.pickups.values():
 		var d := _map(v, ang2, r, p.pos)
 		if d.length() < r - 5.0:
@@ -469,8 +552,9 @@ func _radar(v: Vehicle) -> void:
 		if o == v or o.state == Vehicle.DEAD or (o.fog_t > 0.0 and o.team != v.team):
 			continue
 		var d := _map(v, ang2, r, o.global_position).limit_length(r - 7.0)
-		draw_circle(c + d, 6.0, Color("17130f"))
-		draw_circle(c + d, 4.5, Color("8d867a") if o.state == Vehicle.WRECK else (Ui.GREEN if o.team == v.team else Color("ff4a2a")))
+		var rad := 7.5 if o.boss else 4.5
+		draw_circle(c + d, rad + 1.5, Color("17130f"))
+		draw_circle(c + d, rad, Color("8d867a") if o.state == Vehicle.WRECK else (Color("ff2010") if o.boss else (Ui.GREEN if o.team == v.team else Color("ff4a2a"))))
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -10), c + Vector2(7, 8), c + Vector2(0, 4), c + Vector2(-7, 8)]), Ui.AMBER)
 
 
@@ -521,9 +605,11 @@ func _kill_list() -> void:
 
 func _top() -> void:
 	var t := ""
-	if game.mode == "wellen":
+	if game.mode == "probe":
+		t = "PROBEFAHRT  ·  PAUSE FÜR WERKSTATT"
+	elif game.mode == "wellen":
 		t = "WELLE %d  ·  NOCH %d GEGNER" % [game.wave, game.alive(2)]
-	elif game.limit > 0.0:
+	elif game.mode in ["zone", "kanister"] or game.limit > 0.0:
 		t = _standing()
 	elif game.mode == "banden":
 		t = "%s %d  :  %d %s" % [Net.GANGS[0].to_upper(), game.alive(0), game.alive(1), Net.GANGS[1].to_upper()]
@@ -541,6 +627,22 @@ func _top() -> void:
 func _standing() -> String:
 	var left := maxi(0, ceili(game.limit - game.time))
 	var clock := "%d:%02d" % [left / 60, left % 60]
+	if game.mode in ["zone", "kanister"]:
+		var m: Vehicle = game.me()
+		var my_s := int(game.score(m.team)) if m else 0
+		var top_v: Vehicle = null
+		var top_s := -1.0
+		for v: Vehicle in game.vehicles.values():
+			if v != m and game.score(v.team) > top_s:
+				top_s = game.score(v.team)
+				top_v = v
+		var tag := ""
+		if game.mode == "kanister":
+			var holder: Vehicle = game.vehicles.get(game.canister_by)
+			tag = "SPRIT: %s  ·  " % (holder.pname.to_upper() if holder else "FREI")
+		elif game.zone_owner == -2:
+			tag = "ZONE UMKÄMPFT  ·  "
+		return "%s%s  ·  DU %d/%d%s" % [tag, clock, my_s, int(game.OBJ_GOAL), "  ·  %s %d" % [top_v.pname.to_upper(), int(top_s)] if top_v else ""]
 	if game.mode == "banden":
 		return "%s %d  :  %d %s  ·  %s" % [Net.GANGS[0].to_upper(), int(game.score(0)), int(game.score(1)), Net.GANGS[1].to_upper(), clock]
 	var ladder: bool = game.mode == "leiter"

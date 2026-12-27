@@ -77,6 +77,7 @@ func _ready() -> void:
 	game.ended.connect(_ended)
 	controls.pause_pressed.connect(_pause)
 	controls.chat_pressed.connect(_talk)
+	controls.spec_step.connect(game.step_spec)
 	Net.begin.connect(_begin)
 	Net.left.connect(_net_left)
 	Net.lobby_changed.connect(_fill_lobby)
@@ -110,10 +111,23 @@ func _load() -> void:
 		Garage.spent = clampi(int(c.get_value("werkstatt", "verbaut", 0)), 0, Garage.scrap)
 		for i in Data.VEHICLES.size():
 			Garage.ups[i] = Garage.tidy_ups(c.get_value("ausbau", Data.VEHICLES[i].name, []))
+			Garage.tunes[i] = clampi(int(c.get_value("abstimmung", Data.VEHICLES[i].name, 0)), 0, Data.TUNES.size() - 1)
 		Garage.rounds = maxi(0, int(c.get_value("werkstatt", "runden", 0)))
 		Garage.wins = maxi(0, int(c.get_value("werkstatt", "siege", 0)))
 		Garage.kills = maxi(0, int(c.get_value("werkstatt", "abschuesse", 0)))
 		Garage.best_wave = maxi(0, int(c.get_value("werkstatt", "welle", 0)))
+		Garage.total_damage = maxi(0, int(c.get_value("werkstatt", "schaden", 0)))
+		Garage.best_combo = maxi(1, int(c.get_value("werkstatt", "kombo", 1)))
+		Garage.bosses_slain = maxi(0, int(c.get_value("werkstatt", "bosse", 0)))
+		var aw: Variant = c.get_value("werkstatt", "arenen", {})
+		if aw is Dictionary:
+			Garage.arena_wins = aw
+		var cr: Variant = c.get_value("werkstatt", "wagen", {})
+		if cr is Dictionary:
+			Garage.car_rounds = cr
+		var un: Variant = c.get_value("werkstatt", "meilensteine", {})
+		if un is Dictionary:
+			Garage.unlocked = un
 		for k in [["paint", Garage.PAINTS], ["extra", Garage.EXTRAS]]:
 			var i := clampi(int(c.get_value("me", k[0], 0)), 0, k[1].size() - 1)
 			Net.me[k[0]] = i if Garage.open(k[1], i) else 0
@@ -128,6 +142,16 @@ func _load() -> void:
 		Sfx.music = float(c.get_value("me", "music", 0.6))
 		Voice.volume = clampf(float(c.get_value("me", "stimmen", 1.0)), 0.0, 1.0)
 		Voice.muted = bool(c.get_value("me", "stumm", false))
+		Voice.ptt = bool(c.get_value("me", "ptt", false))
+		Voice.gate_scale = clampf(float(c.get_value("me", "gate", 1.0)), 0.3, 2.5)
+		Controls.vibration = bool(c.get_value("steuerung", "vibration", true))
+		Controls.deadzone = clampf(float(c.get_value("steuerung", "totzone", 0.18)), 0.05, 0.4)
+		Controls.steer_sens = clampf(float(c.get_value("steuerung", "lenkung", 1.0)), 0.5, 1.6)
+		Controls.mouse_cam = bool(c.get_value("steuerung", "mauskam", false))
+		var ck: Variant = c.get_value("steuerung", "tasten", {})
+		if ck is Dictionary:
+			Controls.custom_keys = ck
+			Controls.apply_bindings()
 		var ear := str(c.get_value("me", "mikrofon", "Default"))
 		if ear != "Default" and ear in AudioServer.get_input_device_list():
 			AudioServer.input_device = ear
@@ -164,10 +188,11 @@ func _save() -> void:
 	c.set_value("me", "kind", Net.me.kind)
 	c.set_value("me", "paint", Net.me.paint)
 	c.set_value("me", "extra", Net.me.extra)
-	for k in [["schrott", Garage.scrap], ["verbaut", Garage.spent], ["runden", Garage.rounds], ["siege", Garage.wins], ["abschuesse", Garage.kills], ["welle", Garage.best_wave]]:
+	for k in [["schrott", Garage.scrap], ["verbaut", Garage.spent], ["runden", Garage.rounds], ["siege", Garage.wins], ["abschuesse", Garage.kills], ["welle", Garage.best_wave], ["schaden", Garage.total_damage], ["kombo", Garage.best_combo], ["bosse", Garage.bosses_slain], ["arenen", Garage.arena_wins], ["wagen", Garage.car_rounds], ["meilensteine", Garage.unlocked]]:
 		c.set_value("werkstatt", k[0], k[1])
 	for i in Data.VEHICLES.size():
 		c.set_value("ausbau", Data.VEHICLES[i].name, Garage.ups[i])
+		c.set_value("abstimmung", Data.VEHICLES[i].name, Garage.tunes[i])
 	if not Net.online or Net.is_host():
 		for k in ["mode", "arena", "bots", "diff", "tuning", "back"]:
 			c.set_value("regeln", k, Net.settings.get(k))
@@ -175,9 +200,16 @@ func _save() -> void:
 	c.set_value("me", "music", Sfx.music)
 	c.set_value("me", "stimmen", Voice.volume)
 	c.set_value("me", "stumm", Voice.muted)
+	c.set_value("me", "ptt", Voice.ptt)
+	c.set_value("me", "gate", Voice.gate_scale)
 	c.set_value("me", "mikrofon", AudioServer.input_device)
 	c.set_value("me", "grafik", Arena.quality)
 	c.set_value("me", "vollbild", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
+	c.set_value("steuerung", "vibration", Controls.vibration)
+	c.set_value("steuerung", "totzone", Controls.deadzone)
+	c.set_value("steuerung", "lenkung", Controls.steer_sens)
+	c.set_value("steuerung", "mauskam", Controls.mouse_cam)
+	c.set_value("steuerung", "tasten", Controls.custom_keys)
 	c.save(CFG)
 
 
@@ -289,6 +321,7 @@ func _page(width := 440, card := true, place := "hof") -> VBoxContainer:
 	page_back = Callable()
 	leave_button = null
 	at_home = false
+	Voice.testing = false
 	if is_instance_valid(workshop):
 		workshop.free()
 	workshop = null
@@ -506,6 +539,7 @@ func _home() -> void:
 	box.add_child(b)
 	box.add_child(Ui.button("Netzwerkspiel", _network, 0, "krone"))
 	box.add_child(Ui.button("Werkstatt", _workshop, 0, "reparatur"))
+	box.add_child(Ui.button("Karriere & Arsenal", _handbook, 0, "stern"))
 	box.add_child(Ui.button("Einstellungen", _options, 0, "lader"))
 	if not OS.has_feature("mobile"):
 		box.add_child(Ui.button("Beenden", func() -> void: get_tree().quit()))
@@ -539,8 +573,8 @@ func _match_options(box: Container, bots_text: String) -> void:
 		box.add_child(place)
 	var later := []  # Liste, weil Lambdas Zuweisungen von außen nicht sehen
 	var fits := func() -> void:
-		# Die Leiter läuft immer weiter, beim Überfall geht es zur nächsten Welle zurück ins Spiel
-		var free: bool = Net.settings.mode in ["gefecht", "banden"]
+		# Leiter läuft immer weiter, Überfall belebt zur nächsten Welle, Zielmodi haben Zeitlimit
+		var free: bool = Net.settings.mode in ["gefecht", "banden", "zone", "kanister"]
 		later[0].disabled = not free
 		later[0].modulate.a = 1.0 if free else 0.4
 	var kind := _option(place, "Modus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
@@ -930,12 +964,35 @@ func _fill_lobby() -> void:
 		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(_ear(id))
 		row.add_child(n)
+		if Net.settings.mode == "banden":
+			var t_idx: int = int(p.get("team", 0))
+			var t_col := Ui.AMBER if t_idx == 0 else Color("58c4ff")
+			if id == Net.my_id():
+				var tb := Ui.button(Net.GANGS[t_idx].substr(0, 6), func() -> void:
+					Net.me.team = 1 - int(Net.me.get("team", 0))
+					Net.changed_me())
+				tb.custom_minimum_size = Vector2(78, 30)
+				tb.add_theme_font_size_override("font_size", 13)
+				tb.add_theme_color_override("font_color", t_col)
+				row.add_child(tb)
+			else:
+				row.add_child(Ui.label(Net.GANGS[t_idx].substr(0, 6), 14, t_col))
+		if p.get("shop", false):
+			row.add_child(Ui.icon("pinsel", 16, Ui.AMBER))
 		row.add_child(Ui.label(Data.VEHICLES[p.kind].name, 16, Ui.MUTED))
 		var built_up := Garage.total(p.get("ups", []))
 		if built_up > 0:
 			row.add_child(Ui.icon("reparatur", 16, Ui.AMBER))
 			row.add_child(Ui.label(str(built_up), 16, Ui.AMBER if Net.settings.get("tuning", true) else Ui.MUTED))
+		if Net.is_host() and id != 1 and Net.pings.has(id):
+			row.add_child(Ui.label("%dms" % Net.pings[id], 13, Ui.MUTED))
 		row.add_child(Ui.icon("krone" if id == 1 else "ok", 22, Ui.AMBER if id == 1 else (Ui.GREEN if p.ready else Color(1, 1, 1, 0.12))))
+		if Net.is_host() and id != 1 and not is_instance_valid(workshop):
+			var kb := Ui.button("✕", func() -> void: Net.kick(id), 34)
+			kb.custom_minimum_size = Vector2(34, 30)
+			kb.add_theme_font_size_override("font_size", 14)
+			kb.tooltip_text = "Aus Lobby entfernen"
+			row.add_child(kb)
 		lobby_list.add_child(plate)
 	if is_instance_valid(info):
 		var place: int = Net.settings.get("arena", -1)
@@ -994,15 +1051,100 @@ func _options() -> void:
 		Arena.quality = i
 		_graphics()
 		_save())
-	_option(box, "Mikrofon", ["Offen im Netzwerkspiel", "Stumm"], int(Voice.muted), func(i: int) -> void:
-		if Voice.muted != (i == 1):
+	_option(box, "Mikrofon", ["Offen im Netzwerkspiel", "Push-to-Talk (%s)" % Controls.key_label("ptt"), "Stumm"], 2 if Voice.muted else (1 if Voice.ptt else 0), func(i: int) -> void:
+		Voice.ptt = i == 1
+		var want_mute := i == 2
+		if Voice.muted != want_mute:
 			Voice.toggle()
 		_save())
+	var gate_row := HBoxContainer.new()
+	var gl := Ui.label("Schwelle", 18, Ui.MUTED)
+	gl.custom_minimum_size.x = 120
+	gate_row.add_child(gl)
+	var gsl := HSlider.new()
+	gsl.min_value = 0.3
+	gsl.max_value = 2.5
+	gsl.step = 0.1
+	gsl.value = Voice.gate_scale
+	gsl.custom_minimum_size.y = 32
+	gsl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gsl.value_changed.connect(func(v: float) -> void:
+		Voice.gate_scale = v
+		_save())
+	gate_row.add_child(gsl)
+	box.add_child(gate_row)
+	# Live-Pegeltest für das eigene Mikrofon
+	var mic_row := HBoxContainer.new()
+	var ml := Ui.label("Pegeltest", 18, Ui.MUTED)
+	ml.custom_minimum_size.x = 120
+	mic_row.add_child(ml)
+	var meter := ProgressBar.new()
+	meter.max_value = 1.0
+	meter.show_percentage = false
+	meter.custom_minimum_size = Vector2(0, 18)
+	meter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	meter.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mic_row.add_child(meter)
+	var test_btn: Button
+	test_btn = Ui.button("Test", func() -> void:
+		Voice.testing = not Voice.testing
+		test_btn.text = "Stopp" if Voice.testing else "Test", 86)
+	test_btn.custom_minimum_size.y = 36
+	test_btn.add_theme_font_size_override("font_size", 15)
+	mic_row.add_child(test_btn)
+	var mt := Timer.new()
+	mt.wait_time = 0.06
+	mt.autostart = true
+	mt.timeout.connect(func() -> void:
+		meter.value = clampf(Voice.level * 6.0, 0.0, 1.0)
+		meter.modulate = Ui.GREEN if Voice.talking else Ui.SAND)
+	meter.add_child(mt)
+	box.add_child(mic_row)
 	var ears := AudioServer.get_input_device_list()
 	if ears.size() > 2 and not OS.has_feature("mobile"):
 		_option(box, "Aufnahme", Array(ears).map(func(n: String) -> String: return "Standardgerät" if n == "Default" else n.substr(0, 40)), maxi(0, ears.find(AudioServer.input_device)), func(i: int) -> void:
 			AudioServer.input_device = ears[i]
 			_save())
+	# Steuerung & Kamera
+	box.add_child(Ui.label("Steuerung & Kamera", 18, Ui.AMBER))
+	var vib := CheckButton.new()
+	vib.text = "Vibration (Handy / Controller)"
+	vib.button_pressed = Controls.vibration
+	vib.toggled.connect(func(on: bool) -> void:
+		Controls.vibration = on
+		_save())
+	box.add_child(vib)
+	if not OS.has_feature("mobile"):
+		var mcam := CheckButton.new()
+		mcam.text = "Maus schwenkt Kamera"
+		mcam.button_pressed = Controls.mouse_cam
+		mcam.toggled.connect(func(on: bool) -> void:
+			Controls.mouse_cam = on
+			_save())
+		box.add_child(mcam)
+	for sl_cfg in [["Lenkstärke", "steer_sens", 0.5, 1.6, 0.05], ["Stick-Totzone", "deadzone", 0.05, 0.4, 0.02]]:
+		var r := HBoxContainer.new()
+		var lbl := Ui.label(sl_cfg[0], 18, Ui.MUTED)
+		lbl.custom_minimum_size.x = 120
+		r.add_child(lbl)
+		var s := HSlider.new()
+		s.min_value = sl_cfg[2]
+		s.max_value = sl_cfg[3]
+		s.step = sl_cfg[4]
+		s.value = Controls.steer_sens if sl_cfg[1] == "steer_sens" else Controls.deadzone
+		s.custom_minimum_size.y = 32
+		s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		s.value_changed.connect(func(v: float) -> void:
+			if sl_cfg[1] == "steer_sens":
+				Controls.steer_sens = v
+			else:
+				Controls.deadzone = v
+				Controls.apply_bindings()
+			_save())
+		r.add_child(s)
+		box.add_child(r)
+	if not OS.has_feature("mobile"):
+		box.add_child(Ui.button("Tastenbelegung ändern", _keybinds))
 	for h in [["Controller", "pad"], ["Tastatur und Maus", "keys"], ["Touch", "touch"]]:
 		box.add_child(Ui.label(h[0], 18, Ui.AMBER))
 		var l := Ui.label(Controls.HELP[h[1]], 16, Ui.SAND)
@@ -1015,6 +1157,186 @@ func _options() -> void:
 	var b := Ui.button("Zurück", _home)
 	page.add_child(b)
 	_focus(b)
+
+
+## Frei belegbare Tasten für Tastaturspieler.
+func _keybinds() -> void:
+	var box := _page(560, false)
+	page_back = _options
+	_head(box, "TASTEN")
+	var waiting_for := [""]
+	var hint := Ui.label("Wähle eine Aktion und drücke die gewünschte Taste.", 15, Ui.MUTED)
+	box.add_child(hint)
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.follow_focus = true
+	box.add_child(roll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 5)
+	roll.add_child(list)
+	var btns := {}
+	for pair: Array in Controls.REBINDABLE:
+		var act: String = pair[0]
+		var row := HBoxContainer.new()
+		var l := Ui.label(pair[1], 17, Ui.SAND)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		var b := Ui.button(Controls.key_label(act), func() -> void:
+			waiting_for[0] = act
+			hint.text = "Drücke jetzt eine Taste für „%s“ (Esc bricht ab) …" % pair[1]
+			hint.add_theme_color_override("font_color", Ui.AMBER), 160)
+		b.custom_minimum_size.y = 40
+		b.add_theme_font_size_override("font_size", 16)
+		btns[act] = b
+		row.add_child(b)
+		list.add_child(row)
+	# Tastendruck abfangen, solange auf eine neue Belegung gewartet wird
+	var cb := func(e: InputEvent) -> void:
+		if waiting_for[0] == "" or not (e is InputEventKey) or not e.pressed or e.echo:
+			return
+		get_viewport().set_input_as_handled()
+		var act: String = waiting_for[0]
+		waiting_for[0] = ""
+		if e.physical_keycode != KEY_ESCAPE:
+			Controls.rebind(act, e.physical_keycode)
+			btns[act].text = Controls.key_label(act)
+			_save()
+		hint.text = "Wähle eine Aktion und drücke die gewünschte Taste."
+		hint.add_theme_color_override("font_color", Ui.MUTED)
+	# Über einen kleinen Hilfsknoten mit _input abgreifen
+	var trap := Node.new()
+	trap.set_script(_key_trap_script())
+	trap.set("on_key", cb)
+	screen.add_child(trap)
+	var low := HBoxContainer.new()
+	low.add_theme_constant_override("separation", 8)
+	var rst := Ui.button("Standard", func() -> void:
+		Controls.reset_bindings()
+		for a in btns:
+			btns[a].text = Controls.key_label(a)
+		_save())
+	rst.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var back := Ui.button("Zurück", _options)
+	back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	low.add_child(rst)
+	low.add_child(back)
+	box.add_child(low)
+	_focus(back)
+
+
+static var _trap_script: GDScript
+static func _key_trap_script() -> GDScript:
+	if _trap_script == null:
+		_trap_script = GDScript.new()
+		_trap_script.source_code = "extends Node\nvar on_key: Callable\nfunc _input(e: InputEvent) -> void:\n\tif on_key.is_valid():\n\t\ton_key.call(e)\n"
+		_trap_script.reload()
+	return _trap_script
+
+
+## Karriere-Statistiken, Meilensteine und kompaktes Waffen-/Regel-Handbuch.
+func _handbook(tab_idx := 0) -> void:
+	var box := _page(640, false)
+	_head(box, "KARRIERE" if tab_idx == 0 else "ARSENAL")
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 8)
+	for i in 2:
+		var b := Ui.button(["Karriere & Meilensteine", "Arsenal & Regeln"][i], func() -> void: _handbook(i), 0, ["krone", "rakete"][i])
+		b.custom_minimum_size.y = 44
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 17)
+		if i == tab_idx:
+			b.add_theme_stylebox_override("normal", Ui.plate(Color("5c3413"), Ui.AMBER, false, 10, 0.3))
+		tabs.add_child(b)
+	box.add_child(tabs)
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.follow_focus = true
+	box.add_child(roll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	roll.add_child(list)
+	if tab_idx == 0:
+		var fav := "–"
+		var fav_n := 0
+		for cname in Garage.car_rounds:
+			if int(Garage.car_rounds[cname]) > fav_n:
+				fav_n = int(Garage.car_rounds[cname])
+				fav = "%s (%d)" % [cname, fav_n]
+		var stats_grid := GridContainer.new()
+		stats_grid.columns = 2
+		stats_grid.add_theme_constant_override("h_separation", 24)
+		for row in [
+			["Runden / Siege", "%d / %d" % [Garage.rounds, Garage.wins]],
+			["Abschüsse", str(Garage.kills)],
+			["Gesamtschaden", str(Garage.total_damage)],
+			["Beste Waffenkombo", "%d-fach" % Garage.best_combo],
+			["Beste Überfall-Welle", str(Garage.best_wave)],
+			["Bosse bezwungen", str(Garage.bosses_slain)],
+			["Lieblingswagen", fav],
+			["Schrott gesamt", str(Garage.scrap)],
+		]:
+			stats_grid.add_child(Ui.label(row[0], 16, Ui.MUTED))
+			stats_grid.add_child(Ui.label(row[1], 17, Ui.AMBER))
+		list.add_child(stats_grid)
+		list.add_child(Ui.label("Siege nach Arena", 18, Ui.AMBER))
+		var ar_text := ", ".join(Data.ARENAS.map(func(a: Dictionary) -> String: return "%s: %d" % [a.name, int(Garage.arena_wins.get(a.id, 0))]))
+		var al := Ui.label(ar_text, 15, Ui.SAND)
+		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		al.custom_minimum_size.x = 590
+		list.add_child(al)
+		list.add_child(Ui.label("Meilensteine (schalten Aufkleber im Lack-Editor frei)", 18, Ui.AMBER))
+		for m in Garage.MILESTONES:
+			var done: bool = Garage.unlocked.get(m.id, false)
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			row.add_child(Ui.icon(m.sticker, 24, Ui.GREEN if done else Ui.MUTED))
+			var col := VBoxContainer.new()
+			col.add_child(Ui.label(m.name + ("  ✓" if done else ""), 16, Ui.GREEN if done else Ui.SAND))
+			col.add_child(Ui.label(m.text, 13, Ui.MUTED))
+			row.add_child(col)
+			list.add_child(row)
+	else:
+		list.add_child(Ui.label("Kampfmechaniken", 18, Ui.AMBER))
+		for tip in [
+			"• Waffenkombo (bis 4×): Triffst du denselben Gegner kurz hintereinander mit verschiedenen Waffen, wächst der Schaden und lädt deinen Turbo auf.",
+			"• Wrack-Finisher: Ausgefallene Wagen brennen kurz aus – zerlegst du das Wrack komplett, wirft es drei Fundstücke ab.",
+			"• Zonen-Schaden & Räder: Treffer am Motor bremsen dich, dauerhafter Schaden an einer Ecke reißt das Rad ab. Eine Reparatur bringt es zurück.",
+			"• Drift & Turbo: Driften lädt den Turbo deutlich schneller. In der Werkstatt kannst du Ausbauten jederzeit ohne Verlust zurücksetzen.",
+		]:
+			var tl := Ui.label(tip, 14, Ui.SAND)
+			tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tl.custom_minimum_size.x = 590
+			list.add_child(tl)
+		list.add_child(Ui.label("Waffen zum Aufsammeln", 18, Ui.AMBER))
+		for w_id in Data.WEAPON_DROPS:
+			var w: Dictionary = Data.WEAPONS[w_id]
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			row.add_child(Ui.icon(w.icon, 24, w.color))
+			var alt_txt := " · Alt: %s (%d)" % [w.alt, w.cost] if w.alt != "" else ""
+			var wl := Ui.label("%s  —  Schaden %.0f, Munition %d/%d%s" % [w.name, w.dmg, w.ammo, w.max, alt_txt], 14, Ui.SAND)
+			wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			wl.custom_minimum_size.x = 540
+			row.add_child(wl)
+			list.add_child(row)
+		list.add_child(Ui.label("Power-ups", 18, Ui.AMBER))
+		for pid in Data.POWERS:
+			var p: Array = Data.POWERS[pid]
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", 10)
+			row.add_child(Ui.icon(p[1], 24, p[2]))
+			var pl := Ui.label("%s  —  %s" % [p[0], Data.POWER_TEXT.get(pid, "")], 14, Ui.SAND)
+			pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			pl.custom_minimum_size.x = 540
+			row.add_child(pl)
+			list.add_child(row)
+	var back := Ui.button("Zurück", _home)
+	box.add_child(back)
+	_focus(back)
 
 
 ## Nennt alle, deren freie Werke im Spiel stecken. Die CC-BY-Wagen verlangen das ausdrücklich.
@@ -1133,12 +1455,79 @@ func _pause() -> void:
 	var box := _dialog("PAUSE")
 	if Net.online:
 		box.add_child(Ui.label("Im Netzwerk läuft das Spiel weiter.", 16, Ui.MUTED))
+		# Direktes Stummschalten für sich und einzelne Mitspieler im laufenden Gefecht
+		var mrow := HBoxContainer.new()
+		mrow.add_child(Ui.label("Sprachchat", 17, Ui.AMBER))
+		_mic(mrow)
+		box.add_child(mrow)
+		for id in Net.players:
+			if id == Net.my_id():
+				continue
+			var prow := HBoxContainer.new()
+			prow.add_theme_constant_override("separation", 8)
+			prow.add_child(_ear(id))
+			var pl := Ui.label(Net.players[id].name, 16, Ui.SAND)
+			pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			prow.add_child(pl)
+			box.add_child(prow)
 	else:
 		game.process_mode = Node.PROCESS_MODE_DISABLED
 	var b := Ui.button("Weiter", _resume)
 	box.add_child(b)
-	box.add_child(Ui.button("Spiel verlassen", _quit_match))
+	box.add_child(Ui.button("Einstellungen", _pause_options, 0, "lader"))
+	var leave_txt := "Zurück zur Werkstatt" if game.mode == "probe" else "Spiel verlassen"
+	box.add_child(Ui.button(leave_txt, _quit_match))
 	_focus(b)
+
+
+## Schnelle Audio-/Grafik-/Steuerungseinstellungen direkt aus dem Pause-Menü.
+func _pause_options() -> void:
+	var box := _dialog("EINSTELLUNGEN")
+	for s in [["Effekte", "volume"], ["Musik", "music"], ["Mitspieler", ""]]:
+		var row := HBoxContainer.new()
+		var l := Ui.label(s[0], 17, Ui.MUTED)
+		l.custom_minimum_size.x = 120
+		row.add_child(l)
+		var sl := HSlider.new()
+		sl.max_value = 1.0
+		sl.step = 0.05
+		sl.value = Sfx.get(s[1]) if s[1] != "" else Voice.volume
+		sl.custom_minimum_size.y = 32
+		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		sl.value_changed.connect(func(v: float) -> void:
+			if s[1] == "":
+				Voice.volume = v
+			else:
+				Sfx.set(s[1], v)
+			_save())
+		row.add_child(sl)
+		box.add_child(row)
+	_option(box, "Grafik", ["Schnell", "Ausgewogen", "Schön"], Arena.quality, func(i: int) -> void:
+		Arena.quality = i
+		_graphics()
+		_save())
+	var vib := CheckButton.new()
+	vib.text = "Vibration"
+	vib.button_pressed = Controls.vibration
+	vib.toggled.connect(func(on: bool) -> void:
+		Controls.vibration = on
+		_save())
+	box.add_child(vib)
+	if not OS.has_feature("mobile"):
+		var mcam := CheckButton.new()
+		mcam.text = "Maus schwenkt Kamera"
+		mcam.button_pressed = Controls.mouse_cam
+		mcam.toggled.connect(func(on: bool) -> void:
+			Controls.mouse_cam = on
+			_save())
+		box.add_child(mcam)
+	var back := Ui.button("Zurück", func() -> void:
+		if is_instance_valid(popup):
+			popup.queue_free()
+			popup = null
+		_pause())
+	box.add_child(back)
+	_focus(back)
 
 
 func _resume() -> void:
@@ -1150,12 +1539,16 @@ func _resume() -> void:
 
 
 func _quit_match() -> void:
+	var was_probe: bool = game.mode == "probe"
 	_resume()
 	if Net.online:
 		Net.leave()
 		return
 	_leave_game()
-	_home()
+	if was_probe:
+		_workshop()
+	else:
+		_home()
 
 
 func _leave_game() -> void:
@@ -1166,10 +1559,14 @@ func _leave_game() -> void:
 
 
 func _ended(title: String, won: bool) -> void:
+	if game.mode == "probe":
+		return
 	reward = []
 	var mine: Array = game.tally.get(game.local_vid, [])
 	if mine.size() == 6:
-		reward = Garage.earn(mine, won, game.wave, game.difficulty)
+		var arena_id: String = Data.ARENAS[clampi(int(game.cfg.get("arena", 0)), 0, Data.ARENAS.size() - 1)].id
+		var my_v: Vehicle = game.me()
+		reward = Garage.earn(mine, won, game.wave, game.difficulty, game.mode, arena_id, my_v.kind if my_v else -1, game.boss_killed)
 		_save()
 	await get_tree().create_timer(2.4).timeout
 	if not game.active or not game.over:

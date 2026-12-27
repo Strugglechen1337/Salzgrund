@@ -10,18 +10,21 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND9"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND10"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
-var players := {}  # Peer -> {name, kind, ready, sys}
-var me := {"name": "Spieler", "kind": 1, "paint": 0, "extra": 0, "ready": false, "sys": "pc"}
+var players := {}  # Peer -> {name, kind, ready, sys, team, shop, tune}
+var me := {"name": "Spieler", "kind": 1, "paint": 0, "extra": 0, "ready": false, "sys": "pc", "team": 0, "shop": false}
 var chat_log: Array[Dictionary] = []
 var _spoke := {}  # Peer -> Zeitpunkte der letzten Nachrichten
 var settings := {"mode": "gefecht", "bots": 3, "diff": 1, "arena": -1, "tuning": true, "back": 5}  # Arena -1: Zufall, tuning: Ausbauten zählen, back: Data.COMEBACK
 var _last_arena := -1
 var online := false
 var in_match := false
+var ping_ms := 0  # eigener Ping zum Gastgeber
+var pings := {}  # Peer -> ms (Gastgeber)
+var _ping_t := 0.0
 var _answer: PacketPeerUDP
 var _probe: PacketPeerUDP
 var _sweep := 0
@@ -56,7 +59,7 @@ func _ready() -> void:
 
 ## Eigene Angaben samt Ausbau des gewählten Wagens.
 func mine() -> Dictionary:
-	return me.merged({"ups": Garage.ups[me.kind].duplicate(), "skin": Livery.skins[me.kind].duplicate(true)}, true)
+	return me.merged({"ups": Garage.ups[me.kind].duplicate(), "tune": Garage.tunes[me.kind], "skin": Livery.skins[me.kind].duplicate(true)}, true)
 
 
 ## Das gemalte Bild reist nur, wenn es sich geändert hat; der Gastgeber legt es dem Spielstart bei.
@@ -175,6 +178,9 @@ func leave(reason := "") -> void:
 	online = false
 	in_match = false
 	players = {}
+	pings.clear()
+	ping_ms = 0
+	me.shop = false
 	internet.close()
 	if _answer:
 		_answer.close()
@@ -241,10 +247,26 @@ func _update_me(info: Dictionary) -> void:
 		_push()
 
 
+func kick(id: int) -> void:
+	if not online or not multiplayer.is_server() or id == 1 or not players.has(id):
+		return
+	var who: String = players[id].name
+	_deny.rpc_id(id, "Der Gastgeber hat dich aus der Lobby entfernt.")
+	players.erase(id)
+	arts.erase(id)
+	pings.erase(id)
+	_push()
+	_chat.rpc(0, "", "%s wurde entfernt." % who)
+	_kick_later(id, 0.4)
+
+
 func _clean(info: Dictionary) -> Dictionary:
 	return {"name": str(info.get("name", "?")).strip_escapes().strip_edges().substr(0, 16), "kind": clampi(int(info.get("kind", 0)), 0, Data.VEHICLES.size() - 1),
 		"paint": clampi(int(info.get("paint", 0)), 0, Garage.PAINTS.size() - 1), "extra": clampi(int(info.get("extra", 0)), 0, Garage.EXTRAS.size() - 1),
-		"ups": Garage.tidy_ups(info.get("ups")), "skin": Livery.tidy(info.get("skin"), clampi(int(info.get("kind", 0)), 0, Data.VEHICLES.size() - 1)), "ready": bool(info.get("ready", false)), "sys": "handy" if str(info.get("sys", "pc")) == "handy" else "pc"}
+		"ups": Garage.tidy_ups(info.get("ups")), "tune": clampi(int(info.get("tune", 0)), 0, Data.TUNES.size() - 1),
+		"skin": Livery.tidy(info.get("skin"), clampi(int(info.get("kind", 0)), 0, Data.VEHICLES.size() - 1)), "ready": bool(info.get("ready", false)),
+		"team": clampi(int(info.get("team", 0)), 0, 1), "shop": bool(info.get("shop", false)),
+		"sys": "handy" if str(info.get("sys", "pc")) == "handy" else "pc"}
 
 
 func changed_me() -> void:
@@ -279,6 +301,7 @@ func _gone(id: int) -> void:
 	var was: Dictionary = players.get(id, {})
 	players.erase(id)
 	arts.erase(id)
+	pings.erase(id)
 	_spoke.erase(id)
 	# Abgewiesene Fremde waren nie in der Lobby
 	if online and multiplayer.is_server() and not was.is_empty():
@@ -335,12 +358,17 @@ func start_match() -> void:
 	var names := Data.BOT_NAMES.duplicate()
 	names.shuffle()
 	var list := players if online else {1: _clean(mine())}
-	var tuned: bool = settings.get("tuning", true)
+	var tuned: bool = settings.get("tuning", true) and settings.mode != "leiter"
 	var level := 0.0
 	var mode: String = settings.mode
+	var team_counts := [0, 0]
 	for id in list:
+		var chosen_team: int = int(list[id].get("team", roster.size() % 2)) if mode == "banden" else 0
+		if mode == "banden":
+			team_counts[chosen_team] += 1
 		roster.append({"vid": roster.size(), "peer": id, "kind": list[id].kind, "paint": list[id].paint, "extra": list[id].extra, "name": list[id].name, "skin": list[id].skin,
-			"art": (Livery.arts[list[id].kind] if id == 1 else arts.get(id, PackedByteArray())) if list[id].skin.on else PackedByteArray(), "ups": list[id].ups if tuned else Garage.none(), "team": 0})
+			"art": (Livery.arts[list[id].kind] if id == 1 else arts.get(id, PackedByteArray())) if list[id].skin.on else PackedByteArray(),
+			"ups": list[id].ups if tuned else Garage.none(), "tune": int(list[id].get("tune", 0)) if tuned else 0, "team": chosen_team})
 		level += Garage.total(roster[-1].ups) / float(list.size())
 	var bots: int = clampi(settings.bots, 0, 8 - roster.size())
 	if roster.size() + bots < 2 and mode != "wellen":
@@ -349,17 +377,40 @@ func start_match() -> void:
 		# Allein gegen eine ganze Bande wäre witzlos: bis zu drei Wagen fahren zusammen
 		bots = maxi(0, 3 - roster.size())
 	for i in bots:
-		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(), "paint": randi() % Garage.PAINTS.size() if randf() < 0.6 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.5 else 0, "name": names[i], "team": 0,
-			"ups": Garage.random_ups(roundi(level * [0.6, 0.95, 1.2][settings.diff] * randf_range(0.8, 1.2)))})
+		var bteam := 0
+		if mode == "banden":
+			bteam = 0 if team_counts[0] <= team_counts[1] else 1
+			team_counts[bteam] += 1
+		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(), "paint": randi() % Garage.PAINTS.size() if randf() < 0.6 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.5 else 0, "name": names[i], "team": bteam,
+			"ups": Garage.random_ups(roundi(level * [0.6, 0.95, 1.2][settings.diff] * randf_range(0.8, 1.2))) if tuned else Garage.none(), "tune": randi() % Data.TUNES.size() if tuned and randf() < 0.4 else 0})
 	for i in roster.size():
-		roster[i].team = 1 if mode == "wellen" else (i % 2 if mode == "banden" else i)
+		if mode == "wellen":
+			roster[i].team = 1
+		elif mode != "banden":
+			roster[i].team = i
 	in_match = true
 	# Zufall: nie zweimal dieselbe hintereinander
 	var where: int = settings.arena
 	if where < 0:
 		where = (_last_arena + 1 + randi() % (Data.ARENAS.size() - 1)) % Data.ARENAS.size() if _last_arena >= 0 else randi() % Data.ARENAS.size()
 	_last_arena = where
-	_begin.rpc({"arena": where, "mode": mode, "diff": settings.diff, "back": {"wellen": 0, "leiter": 10}.get(mode, int(settings.get("back", 0))), "seed": randi() % 100000, "level": level, "roster": roster})
+	var back_min: int = {"wellen": 0, "leiter": 10}.get(mode, int(settings.get("back", 0)))
+	if mode in ["zone", "kanister"] and back_min <= 0:
+		back_min = 5
+	_begin.rpc({"arena": where, "mode": mode, "diff": settings.diff, "back": back_min, "seed": randi() % 100000, "level": level, "roster": roster})
+
+
+## Solo-Probefahrt direkt aus der Werkstatt: eigenes Auto samt aktuellem Ausbau gegen Ziel-Attrappen.
+func start_probe() -> void:
+	var info := _clean(mine())
+	var roster: Array[Dictionary] = [
+		{"vid": 0, "peer": my_id(), "kind": info.kind, "paint": info.paint, "extra": info.extra, "name": info.name, "skin": info.skin,
+			"art": Livery.arts[info.kind] if info.skin.on else PackedByteArray(), "ups": info.ups, "tune": info.tune, "team": 0},
+		{"vid": 1, "peer": 0, "kind": 1, "paint": 0, "extra": 0, "name": "Zielwagen 1", "ups": Garage.none(), "tune": 0, "team": 1},
+		{"vid": 2, "peer": 0, "kind": 3, "paint": 1, "extra": 0, "name": "Zielwagen 2", "ups": Garage.none(), "tune": 0, "team": 2},
+	]
+	var where: int = settings.arena if settings.arena >= 0 else 0
+	_begin({"arena": where, "mode": "probe", "diff": 0, "back": 99, "seed": 42, "level": 0.0, "roster": roster})
 
 
 @rpc("authority", "call_local", "reliable")
@@ -385,7 +436,30 @@ func stop_search() -> void:
 	_probe = null
 
 
+@rpc("any_peer", "call_remote", "unreliable")
+func _ping(sent_at: int) -> void:
+	if multiplayer.is_server():
+		_pong.rpc_id(multiplayer.get_remote_sender_id(), sent_at)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _pong(sent_at: int) -> void:
+	ping_ms = clampi(Time.get_ticks_msec() - sent_at, 0, 999)
+	_report_ping.rpc_id(1, ping_ms)
+
+
+@rpc("any_peer", "call_remote", "unreliable")
+func _report_ping(ms: int) -> void:
+	if multiplayer.is_server():
+		pings[multiplayer.get_remote_sender_id()] = clampi(ms, 0, 999)
+
+
 func _process(dt: float) -> void:
+	if online and not multiplayer.is_server() and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+		_ping_t -= dt
+		if _ping_t <= 0.0:
+			_ping_t = 2.0
+			_ping.rpc_id(1, Time.get_ticks_msec())
 	if online and _join_t > 0.0 and players.is_empty():
 		_join_t -= dt
 		if _join_t <= 0.0:

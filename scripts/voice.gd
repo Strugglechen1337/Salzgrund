@@ -13,6 +13,10 @@ enum { OFF, ASKING, ON, DENIED }
 
 var loading := {}  # Mitspieler, die gerade die Arena laden (gehört der Runde), bekommen so lange nichts
 var muted := false  # eigener Schalter, bleibt gespeichert
+var ptt := false  # Push-to-Talk statt Spracherkennung
+var ptt_held := false
+var gate_scale := 1.0  # Empfindlichkeit der Spracherkennung (kleiner = empfindlicher)
+var testing := false  # Mikrofon-Pegeltest in den Einstellungen
 var volume := 1.0
 var state := OFF
 var level := 0.0  # Pegel des eigenen Mikrofons, für die Anzeige
@@ -90,7 +94,7 @@ func anyone() -> bool:
 
 
 func _wanted() -> bool:
-	return Net.online and not muted and Net.players.has(Net.my_id()) and Net.players.size() > 1
+	return testing or (Net.online and not muted and Net.players.has(Net.my_id()) and Net.players.size() > 1)
 
 
 func _process(dt: float) -> void:
@@ -205,8 +209,10 @@ func _packet(x: PackedFloat32Array) -> void:
 	if _loud > 0.05:
 		var share := rms / _loud
 		_couple = share if share < _couple else minf(_couple * 1.02 + 0.0002, 0.6)
-	var gate := maxf(maxf(0.006, _floor * 3.0), _couple * _loud * 2.4)
-	if rms > gate:
+	var gate := maxf(maxf(0.006, _floor * 3.0), _couple * _loud * 2.4) * clampf(gate_scale, 0.3, 2.5)
+	if ptt:
+		_hang = 5 if ptt_held else 0
+	elif rms > gate:
 		_hang = 11
 	else:
 		_hang -= 1
@@ -217,6 +223,9 @@ func _packet(x: PackedFloat32Array) -> void:
 	var data := encode(x, gain)
 	var was := talking
 	talking = _hang > 0
+	if testing:
+		_before = data
+		return
 	if talking:
 		if not was and not _before.is_empty():
 			_send(_before)  # der Anlaut liegt oft noch unter der Schwelle

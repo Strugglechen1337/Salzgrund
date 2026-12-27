@@ -7,22 +7,34 @@ const PAD := {
 	"left": [["axis", JOY_AXIS_LEFT_X, -1.0], ["btn", JOY_BUTTON_DPAD_LEFT]], "right": [["axis", JOY_AXIS_LEFT_X, 1.0], ["btn", JOY_BUTTON_DPAD_RIGHT]],
 	"drift": [["btn", JOY_BUTTON_B]], "gun": [["btn", JOY_BUTTON_RIGHT_SHOULDER]], "weapon": [["btn", JOY_BUTTON_X]],
 	"alt": [["btn", JOY_BUTTON_Y]], "special": [["btn", JOY_BUTTON_LEFT_STICK], ["btn", JOY_BUTTON_DPAD_UP]], "turbo": [["btn", JOY_BUTTON_A]],
-	"swap": [["btn", JOY_BUTTON_LEFT_SHOULDER]], "look": [["btn", JOY_BUTTON_RIGHT_STICK]], "chat": [["btn", JOY_BUTTON_DPAD_DOWN]], "pause": [["btn", JOY_BUTTON_START]], "mute": [["btn", JOY_BUTTON_BACK]],
+	"swap": [["btn", JOY_BUTTON_LEFT_SHOULDER]], "look": [["btn", JOY_BUTTON_RIGHT_STICK]], "chat": [["btn", JOY_BUTTON_DPAD_DOWN]], "pause": [["btn", JOY_BUTTON_START]], "mute": [["btn", JOY_BUTTON_BACK]], "ptt": [],
 }
 const KEYS := {
 	"gas": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "drift": [KEY_SPACE],
-	"gun": [KEY_J], "weapon": [KEY_K], "alt": [KEY_L], "special": [KEY_F], "turbo": [KEY_SHIFT], "swap": [KEY_E, KEY_TAB], "look": [KEY_C], "chat": [KEY_T, KEY_ENTER], "pause": [KEY_ESCAPE], "mute": [KEY_M],
+	"gun": [KEY_J], "weapon": [KEY_K], "alt": [KEY_L], "special": [KEY_F], "turbo": [KEY_SHIFT], "swap": [KEY_E, KEY_TAB], "look": [KEY_C], "chat": [KEY_T, KEY_ENTER], "pause": [KEY_ESCAPE], "mute": [KEY_M], "ptt": [KEY_V],
 }
+const REBINDABLE: Array[Array] = [
+	["gas", "Gas"], ["back", "Bremse / Rückwärts"], ["left", "Links"], ["right", "Rechts"],
+	["turbo", "Turbo"], ["drift", "Drift"], ["gun", "Bord-MG"], ["weapon", "Waffe"],
+	["alt", "Alternativschuss"], ["special", "Spezialwaffe"], ["swap", "Waffe wechseln"],
+	["look", "Rückspiegel"], ["chat", "Chat"], ["mute", "Mikrofon stumm"], ["ptt", "Push-to-Talk"],
+]
 const HELP := {
-	"pad": "RT Gas · LT Bremse · A Turbo · B Drift · RB MG · X Waffe · Y Alternativschuss · ▲ Spezial · LB Wechsel · ▼ Chat · Select Mikro",
-	"keys": "WASD Fahren · Umschalt Turbo · Leertaste Drift · Maus/J MG · Rechtsklick/K Waffe · L Alternativschuss · F Spezial · E Wechsel · T Chat · M Mikro",
+	"pad": "RT Gas · LT Bremse · A Turbo · B Drift · RB MG · X Waffe · Y Alternativschuss · ▲ Spezial · LB Wechsel · Rechter Stick Kamera · ▼ Chat · Select Mikro",
+	"keys": "WASD Fahren · Umschalt Turbo · Leertaste Drift · Maus/J MG · Rechtsklick/K Waffe · L Alternativschuss · F Spezial · E Wechsel · C Rückspiegel · T Chat · M/V Mikro",
 	"touch": "Links lenken und Gas geben, rechts schießen",
 }
 
 signal pause_pressed
 signal device_changed(device: String)
-
 signal chat_pressed
+signal spec_step(dir: int)
+
+static var vibration := true
+static var deadzone := 0.18
+static var steer_sens := 1.0
+static var mouse_cam := false
+static var custom_keys := {}  # action -> physical_keycode
 
 var device := "keys"
 var hud: Control  # liefert die Symbole der geladenen Waffen
@@ -31,22 +43,45 @@ var stick_base := Vector2.ZERO
 var stick := Vector2.ZERO
 var held := {}  # Finger -> Knopfname
 var tapped_swap := false
+var cam_yaw := 0.0
+var _mouse_yaw := 0.0
 
 
-func _init() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+static func rumble(ms: int) -> void:
+	if vibration:
+		Input.vibrate_handheld(ms)
+
+
+static func key_label(action: String) -> String:
+	var code: int = custom_keys.get(action, KEYS[action][0] if KEYS.has(action) and not KEYS[action].is_empty() else 0)
+	match code:
+		KEY_SPACE: return "Leer"
+		KEY_SHIFT: return "Umschalt"
+		KEY_CTRL: return "Strg"
+		KEY_TAB: return "Tab"
+		KEY_ENTER: return "Enter"
+		KEY_ESCAPE: return "Esc"
+		_: return OS.get_keycode_string(code)
+
+
+static func apply_bindings() -> void:
 	for a in KEYS:
 		if InputMap.has_action(a):
-			continue
-		InputMap.add_action(a, 0.18)
-		for k in KEYS[a]:
+			InputMap.erase_action(a)
+		InputMap.add_action(a, deadzone)
+		if custom_keys.has(a) and int(custom_keys[a]) > 0:
 			var e := InputEventKey.new()
-			e.physical_keycode = k
+			e.physical_keycode = int(custom_keys[a])
 			InputMap.action_add_event(a, e)
+		else:
+			for k in KEYS[a]:
+				var e := InputEventKey.new()
+				e.physical_keycode = k
+				InputMap.action_add_event(a, e)
 		for p in PAD[a]:
 			if p[0] == "btn":
 				var e := InputEventJoypadButton.new()
-				e.device = -1  # jeder Controller zählt, egal welche Nummer das Gerät ihm gibt
+				e.device = -1
 				e.button_index = p[1]
 				InputMap.action_add_event(a, e)
 			else:
@@ -55,6 +90,25 @@ func _init() -> void:
 				e.axis = p[1]
 				e.axis_value = p[2]
 				InputMap.action_add_event(a, e)
+	for m in [["gun", MOUSE_BUTTON_LEFT], ["weapon", MOUSE_BUTTON_RIGHT], ["alt", MOUSE_BUTTON_MIDDLE]]:
+		var e := InputEventMouseButton.new()
+		e.button_index = m[1]
+		InputMap.action_add_event(m[0], e)
+
+
+static func rebind(action: String, keycode: int) -> void:
+	custom_keys[action] = keycode
+	apply_bindings()
+
+
+static func reset_bindings() -> void:
+	custom_keys.clear()
+	apply_bindings()
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	apply_bindings()
 	# Die Engine kennt fürs Menü nur das Steuerkreuz: Bestätigen und Zurück gehören auf A und B
 	for q in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
 		var e := InputEventJoypadButton.new()
@@ -62,10 +116,6 @@ func _init() -> void:
 		e.button_index = q[1]
 		if not InputMap.action_has_event(q[0], e):
 			InputMap.action_add_event(q[0], e)
-	for m in [["gun", MOUSE_BUTTON_LEFT], ["weapon", MOUSE_BUTTON_RIGHT], ["alt", MOUSE_BUTTON_MIDDLE]]:
-		var e := InputEventMouseButton.new()
-		e.button_index = m[1]
-		InputMap.action_add_event(m[0], e)
 
 
 func _ready() -> void:
@@ -116,6 +166,13 @@ func _input(e: InputEvent) -> void:
 	elif e.is_action_pressed("chat") and Net.online:
 		chat_pressed.emit()
 		get_viewport().set_input_as_handled()
+	elif hud and hud.game and hud.game.is_spectating():
+		if e.is_action_pressed("left") or e.is_action_pressed("swap"):
+			spec_step.emit(-1)
+		elif e.is_action_pressed("right") or e.is_action_pressed("gun"):
+			spec_step.emit(1)
+	if mouse_cam and e is InputEventMouseMotion and device == "keys":
+		_mouse_yaw = clampf(_mouse_yaw - e.relative.x * 0.0035, -1.1, 1.1)
 	if e is InputEventScreenTouch:
 		_touch(e.index, e.position, e.pressed)
 	elif e is InputEventScreenDrag and e.index == stick_id:
@@ -153,7 +210,7 @@ func _touch(id: int, p: Vector2, down: bool) -> void:
 			if n == "swap":
 				tapped_swap = true
 			if n == "special" or n == "weapon":
-				Input.vibrate_handheld(18)
+				rumble(18)
 			return
 
 
@@ -167,9 +224,9 @@ func read() -> Dictionary:
 		return out
 	out.throttle = Input.get_action_strength("gas") - Input.get_action_strength("back")
 	var x := Input.get_action_strength("right") - Input.get_action_strength("left")
-	out.steer = signf(x) * pow(absf(x), 1.4)
+	out.steer = clampf(signf(x) * pow(absf(x), 1.4) * steer_sens, -1.0, 1.0)
 	if stick_id >= 0:
-		out.steer = signf(stick.x) * pow(absf(stick.x), 1.3)
+		out.steer = clampf(signf(stick.x) * pow(absf(stick.x), 1.3) * steer_sens, -1.0, 1.0)
 		out.throttle = -1.0 if stick.y > 0.55 else 1.0
 	elif device == "touch" and _on("turbo"):
 		out.throttle = 1.0
@@ -181,6 +238,21 @@ func read() -> Dictionary:
 	out.swap = Input.is_action_just_pressed("swap") or tapped_swap
 	tapped_swap = false
 	return out
+
+
+func look_yaw(dt: float) -> float:
+	if not is_visible_in_tree():
+		cam_yaw = 0.0
+		_mouse_yaw = 0.0
+		return 0.0
+	var want := _mouse_yaw if mouse_cam else 0.0
+	_mouse_yaw = lerpf(_mouse_yaw, 0.0, 1.0 - exp(-2.2 * dt))
+	if not Input.get_connected_joypads().is_empty():
+		var rx := Input.get_joy_axis(Input.get_connected_joypads()[0], JOY_AXIS_RIGHT_X)
+		if absf(rx) > deadzone:
+			want = -rx * 1.15
+	cam_yaw = lerpf(cam_yaw, want, 1.0 - exp(-10.0 * dt))
+	return cam_yaw
 
 
 func looking_back() -> bool:
@@ -232,5 +304,6 @@ func _button(p: Vector2, r: float, icon: String, col: Color, on: bool) -> void:
 
 
 func _process(_dt: float) -> void:
+	Voice.ptt_held = Input.is_action_pressed("ptt")
 	if device == "touch" and is_visible_in_tree() and Engine.get_process_frames() % 10 == 0:
 		queue_redraw()
