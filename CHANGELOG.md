@@ -9,8 +9,9 @@
 - Neue Geräusche aus echten Aufnahmen: Schüsse, Explosionen, Blech, Glas, Holz, Stein und Wind, meist in mehreren Fassungen
 - Neue Autowracks in allen Arenen, verrostet und ausgebrannt
 - Mehr zu zerlegen: Betonsperren, Holzkisten, Munitionskisten, Stromerzeuger und abgestellte Wagen unter Planen
-- Kamera bleibt nicht mehr in Felswänden stecken
 - Mitwirkende und Lizenzen in den Einstellungen
+- Behoben: Kamera steckt nicht mehr in Felswänden, Bauten oder fremden Wagen
+- Behoben: Auf dem Schrottplatz und in der Raffinerie konnte man durch Zaun und Mauer fahren
 
 Alle Mitspieler brauchen 0.4.0. Dein Schrott und dein Ausbau bleiben erhalten.
 

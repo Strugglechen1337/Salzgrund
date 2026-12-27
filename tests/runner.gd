@@ -86,9 +86,24 @@ func _process(_dt: float) -> void:
 	var now := Time.get_ticks_msec()
 	if main.game.running and last_ms > 0:
 		shown += 1
+		_lens()
 		if now - last_ms > 50:
 			hitches.append("%.1f s: %d ms" % [main.game.time, now - last_ms])
 	last_ms = now
+
+
+## Steckt die Linse in Bauten oder in einem Wagen?
+var inside := [0, 0]
+func _lens() -> void:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var ball := SphereShape3D.new()
+	ball.radius = 0.2
+	q.shape = ball
+	q.transform.origin = main.game.cam.global_position
+	for i in 2:
+		q.collision_mask = i + 1
+		if not main.game.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+			inside[i] += 1
 
 
 ## Wie lange ein Wagen am selben Fleck (11 m) bleibt
@@ -209,6 +224,7 @@ func _report(why: String) -> void:
 	var n := maxf(1.0, stats.samples)
 	if DisplayServer.get_name() != "headless":
 		print("RUCKLER %d von %d Bildern: %s" % [hitches.size(), shown, ", ".join(hitches.slice(0, 30))])
+	print("KAMERA in Bauten %d, in Wagen %d von %d Bildern" % [inside[0], inside[1], shown])
 	print("FEST längstens %.1f s, über 6 s: %d mal" % [longest, spells])
 	print("ENDE %s | Dauer %.0f s | Luft %.1f %% | Stillstand %.1f %% | Schnitt %.0f, Spitze %.0f km/h" % [why, main.game.time, 100.0 * stats.air / n, 100.0 * stats.stuck / n, stats.sum / n * 3.6, stats.max * 3.6])
 	print("Geschosse: ", ", ".join(used.keys()))

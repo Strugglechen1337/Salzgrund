@@ -58,6 +58,8 @@ var skid_next := 0
 var kick := 0.0
 var cam_blocked := 0.0
 var cam_push := Vector3.ZERO
+var lens := SphereShape3D.new()
+var cam_over := 0.0  # wie weit die Kamera gerade über einen fremden Wagen gehoben ist
 var cam_roll := 0.0
 var tally := {}  # vid -> [Abschüsse, Schaden, Eingesteckt, Fundstücke, beste Kette, Strecke], zählt der Gastgeber
 var heat := 0.0  # wie heftig gerade gekämpft wird, steuert die Musik
@@ -963,6 +965,17 @@ func _storm(dt: float) -> void:
 
 # --- Kamera und Anzeige ------------------------------------------------------
 
+
+func _touches(p: Vector3, radius: float, mask: int, but: Vehicle) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	lens.radius = radius
+	q.shape = lens
+	q.transform.origin = p
+	q.collision_mask = mask
+	q.exclude = [but.get_rid()]
+	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
 func _process(dt: float) -> void:
 	if not active or cam == null:
 		return
@@ -1035,7 +1048,7 @@ func _process(dt: float) -> void:
 		want.y += maxf(0.0, 6.6 - want.distance_to(here.origin)) * 0.6
 	var pace := 3.2 if countdown > 0.0 else 7.5
 	want.y = maxf(want.y, arena.height(want.x, want.z) + 1.4)
-	var at := (cam.global_position - cam_push).lerp(want, 1.0 - exp(-pace * dt))
+	var at := (cam.global_position - cam_push - Vector3.UP * cam_over).lerp(want, 1.0 - exp(-pace * dt))
 	# Nie in den eigenen Wagen hinein
 	var gap := at - here.origin
 	var least := 4.1 + big
@@ -1052,7 +1065,7 @@ func _process(dt: float) -> void:
 		# Ein Fels dicht vor der Linse füllt das Bild, auch wenn eine Seite frei ist
 		if not wall and block.position.distance_to(at) < 4.0:
 			wall = not arms.ray(top + right * 0.4, at + right * 0.4, 1).is_empty() and not arms.ray(top - right * 0.4, at - right * 0.4, 1).is_empty()
-	if wall or cam_blocked > 0.18:
+	if wall or cam_blocked > 0.18 or cam_blocked > 0.0 and _touches(at, 0.4, 1, v):
 		at = block.position + (top - at).normalized() * 0.4
 		# Eingeklemmt zwischen zwei Wänden: lieber von oben auf den Wagen schauen als aus der Nähe auf den Fels
 		var tight := 1.0 - smoothstep(2.0, 4.5, Vector2(at.x - here.origin.x, at.z - here.origin.z).length())
@@ -1064,7 +1077,15 @@ func _process(dt: float) -> void:
 		if not near.is_empty():
 			push -= d * (2.4 - near.position.distance_to(at))
 	cam_push = cam_push.lerp(push, 1.0 - exp(-12.0 * dt))
+	# Beim Ausweichen nicht in das nächste Hindernis geraten
+	var past := arms.ray(at, at + cam_push, 1)
+	if not past.is_empty():
+		cam_push *= maxf(0.0, past.position.distance_to(at) - 0.4) / maxf(cam_push.length(), 0.01)
 	at += cam_push
+	# Kommt ein anderer Wagen der Linse nahe, schaut sie über ihn hinweg
+	var over := _touches(at, 1.3, 2, v) or cam_over > 0.05 and _touches(at + Vector3.UP * cam_over, 1.3, 2, v)
+	cam_over = lerpf(cam_over, clampf(under - 3.2, 0.0, 1.9) if over else 0.0, 1.0 - exp((-16.0 if over else -3.0) * dt))
+	at.y += cam_over
 	cam.global_position = at
 	var look := here.origin + f * lerpf(1.2, 8.0, smoothstep(1.5, 5.0, Vector2(at.x - here.origin.x, at.z - here.origin.z).length())) + Vector3.UP * 0.7
 	if cam.global_position.distance_to(look) > 1.0:
