@@ -115,6 +115,12 @@ var paint := 0
 var extra := 0
 # Ausbau und was er bewirkt
 var ups: Array = []
+var tune := 0
+var boss := false
+var carrier := false
+var dmg_mult := 1.0
+var ram_mult := 1.0
+var turbo_mult := 1.0
 var kit: MeshInstance3D
 var skin := {}
 var top_v := 30.0
@@ -127,6 +133,8 @@ var flame_fx: Node3D
 var flame_on := false
 var spike_fx: MeshInstance3D
 var drone_fx: Node3D
+var team_fx: Node3D
+var carry_fx: Node3D
 var dust: CPUParticles3D
 var under: MeshInstance3D
 var jet: CPUParticles3D
@@ -134,6 +142,7 @@ var smoke: CPUParticles3D
 var flames: AudioStreamPlayer3D
 var motor: AudioStreamPlayer3D
 var beam: SpotLight3D
+var jet_light: OmniLight3D
 var skid_t := 0.0
 
 
@@ -149,16 +158,22 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	sim = simulate
 	skin = info.get("skin", {})
 	ups = Garage.tidy_ups(info.get("ups"))
-	top_v = Data.top_speed(kind) * (1.0 + 0.03 * ups[Garage.MOTOR])
-	pull_v = Data.acceleration(kind) * (1.0 + 0.06 * ups[Garage.MOTOR])
-	turn_v = Data.turn_rate(kind) * (1.0 + 0.04 * ups[Garage.FAHRWERK])
+	tune = clampi(int(info.get("tune", 0)), 0, Data.TUNES.size() - 1)
+	boss = bool(info.get("boss", false))
+	var td: Dictionary = Data.TUNES[tune]
+	dmg_mult = td.dmg
+	ram_mult = td.ram
+	turbo_mult = td.turbo
+	top_v = Data.top_speed(kind) * (1.0 + 0.03 * ups[Garage.MOTOR]) * td.speed * (0.9 if boss else 1.0)
+	pull_v = Data.acceleration(kind) * (1.0 + 0.06 * ups[Garage.MOTOR]) * td.speed
+	turn_v = Data.turn_rate(kind) * (1.0 + 0.04 * ups[Garage.FAHRWERK]) * td.turn
 	hold_v = 1.0 + 0.05 * ups[Garage.FAHRWERK]
 	var d: Dictionary = Data.VEHICLES[kind]
-	var s: Vector3 = d.size
-	armor_max = Data.max_armor(kind) * (1.0 + 0.07 * ups[Garage.PANZER])
+	var s: Vector3 = d.size * (1.28 if boss else 1.0)
+	armor_max = Data.max_armor(kind) * (1.0 + 0.07 * ups[Garage.PANZER]) * td.armor * (3.4 if boss else 1.0)
 	armor = armor_max
 	arm_up()
-	mass = d.mass
+	mass = d.mass * (1.6 if boss else 1.0)
 	collision_layer = 2
 	collision_mask = 3
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
@@ -179,12 +194,14 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	anchors = [Vector3(-s.x * 0.45, 0, -s.z * 0.38), Vector3(s.x * 0.45, 0, -s.z * 0.38), Vector3(-s.x * 0.45, 0, s.z * 0.38), Vector3(s.x * 0.45, 0, s.z * 0.38)]
 	var built := VehicleBuilder.build(kind, paint, extra, ups, skin, info.get("art", PackedByteArray()))
 	visual = built.root
+	if boss:
+		visual.scale = Vector3.ONE * 1.28
 	body = built.body
 	parts = built.parts
 	kit = built.kit
 	wheels = built.wheels
 	steer_count = built.steer
-	wheel_r = built.radius
+	wheel_r = built.radius * (1.28 if boss else 1.0)
 	hubs_at.assign(wheels.map(func(w: Node3D) -> Vector3: return w.position))
 	add_child(visual)
 	if not sim:
@@ -240,6 +257,14 @@ func _make_fx(s: Vector3) -> void:
 	jet.position = Vector3(0, -s.y * 0.15, s.z * 0.5 + 0.15)
 	jet.emitting = false
 	add_child(jet)
+	if not (game.arena and game.arena.mobile):
+		jet_light = OmniLight3D.new()
+		jet_light.light_color = Color("6db8ff")
+		jet_light.light_energy = 2.8
+		jet_light.omni_range = 7.5
+		jet_light.position = jet.position + Vector3(0, 0.25, 0.8)
+		jet_light.visible = false
+		add_child(jet_light)
 	smoke = Fx.parts(18, 1.5, 1.5, [Color(0.06, 0.055, 0.05, 0.0), Color(0.07, 0.065, 0.06, 0.6), Color(0.2, 0.19, 0.18, 0)], false)
 	smoke.direction = Vector3.UP
 	smoke.gravity = Vector3(0, 2.5, 0)
@@ -266,6 +291,34 @@ func _make_fx(s: Vector3) -> void:
 	motor.unit_size = 7.0
 	motor.max_distance = 80.0
 	add_child(motor)
+	if game.mode == "banden" or boss:
+		_make_marker(s)
+
+
+## Deutliche Erkennung am Wagen: Bandenfahne im Team-Modus, roter Signalmast am Boss-Laster.
+func _make_marker(s: Vector3) -> void:
+	team_fx = Node3D.new()
+	var col := Color("ff3d1e") if boss else (Ui.AMBER if team == 0 else Color("58c4ff"))
+	var k := MeshKit.new()
+	var h := 2.4 if boss else 1.75
+	k.rod(Vector3(0, 0, 0), Vector3(0, h, 0), 0.04, Color("2a2825"), 6)
+	var pole := MeshInstance3D.new()
+	pole.mesh = k.commit()
+	team_fx.add_child(pole)
+	var flag := MeshInstance3D.new()
+	var q := BoxMesh.new()
+	q.size = Vector3(0.08, 0.48 if boss else 0.36, 0.95 if boss else 0.72)
+	var fm := StandardMaterial3D.new()
+	fm.albedo_color = col
+	fm.emission_enabled = true
+	fm.emission = col
+	fm.emission_energy_multiplier = 1.6 if boss else 1.1
+	q.material = fm
+	flag.mesh = q
+	flag.position = Vector3(0, h - 0.22, 0.42)
+	team_fx.add_child(flag)
+	team_fx.position = Vector3(-s.x * 0.36, s.y * 0.42, s.z * 0.36) / (1.28 if boss else 1.0)
+	visual.add_child(team_fx)
 
 
 func forward() -> Vector3:
@@ -281,6 +334,8 @@ func flags() -> int:
 	for i in FLAGS.size():
 		if get(FLAGS[i][0]) > 0.0:
 			f |= 4 << i
+	if carrier:
+		f |= 4 << FLAGS.size()
 	return f
 
 
@@ -293,6 +348,7 @@ func apply_flags(f: int) -> void:
 			set(n, 0.0)
 		elif get(n) <= 0.0:
 			set(n, FLAGS[i][1])
+	carrier = (f & (4 << FLAGS.size())) != 0
 
 
 func pack_zones() -> int:
@@ -427,14 +483,14 @@ func _suspension(dt: float) -> void:
 		var vs := linear_velocity.dot(side)
 		# Ein zerschossener Motor zieht schlechter, platte Reifen kosten Tempo und Halt
 		var ill := smoothstep(0.55, 1.0, engine_hurt())
-		var top := top_v * (0.25 if snare_t > 0.0 else 1.0) * (0.62 if flat_t > 0.0 else 1.0) * (1.0 - 0.12 * ill) * (0.8 if bare >= 0 else 1.0)
+		var top := top_v * (0.25 if snare_t > 0.0 else 1.0) * (0.62 if flat_t > 0.0 else 1.0) * (1.0 - 0.12 * ill) * (0.8 if bare >= 0 else 1.0) * (0.86 if carrier else 1.0)
 		if th < 0.0:
 			top *= 0.5
 		var acc := pull_v * (1.0 - 0.28 * ill)
 		turbo_on = can_drive and (((bits & 32) != 0 and turbo > 0.02) or nitro_t > 0.0) and th >= 0.0 and snare_t <= 0.0
 		if turbo_on:
 			if nitro_t <= 0.0:
-				turbo = maxf(0.0, turbo - 0.33 * dt / (1.0 + 0.09 * ups[Garage.TURBO]))
+				turbo = maxf(0.0, turbo - 0.33 * dt / ((1.0 + 0.09 * ups[Garage.TURBO]) * turbo_mult))
 			top *= 1.55
 			acc *= 2.3
 			th = 1.0
@@ -634,7 +690,7 @@ func _on_body(other: Node) -> void:
 	if rel < 5.0 or mine < 2.0:
 		return
 	ram_cd = 0.5
-	var dmg: float = (rel - 3.5) * 1.1 * clampf(mass / o.mass, 0.5, 2.0) * (1.0 + 0.14 * ups[Garage.RAMME])
+	var dmg: float = (rel - 3.5) * 1.1 * clampf(mass / o.mass, 0.5, 2.0) * (1.0 + 0.14 * ups[Garage.RAMME]) * ram_mult
 	game.ev("crash", [vid, (global_position + o.global_position) * 0.5, rel])
 	if o.spike_t > 0.0 and o.team != team:
 		game.damage(self, dmg * 1.4, o.vid, 90, -dir * mass * 3.0, o.global_position)
@@ -785,6 +841,8 @@ func _process(dt: float) -> void:
 	shield_fx.visible = shield_t > 0.0
 	fire_fx.visible = burn_t > 0.0 or state == WRECK or armor < armor_max * 0.18
 	jet.emitting = turbo_on
+	if jet_light:
+		jet_light.visible = turbo_on and state == ALIVE and not fog
 	var spit := flame_t > 0.0 or beam_t > 0.0
 	if spit != flame_on:
 		flame_on = spit
@@ -866,6 +924,26 @@ func _extras(dt: float) -> void:
 		drone_fx.visible = drone_t > 0.0
 		var a := Time.get_ticks_msec() * 0.0022
 		drone_fx.position = Vector3(cos(a) * 1.5, s.y * 0.5 + 2.2 + sin(a * 2.3) * 0.15, sin(a) * 1.5)
+	if carrier and carry_fx == null:
+		carry_fx = Node3D.new()
+		var box := MeshInstance3D.new()
+		var m := BoxMesh.new()
+		m.size = Vector3(0.55, 0.72, 0.34)
+		var mat := StandardMaterial3D.new()
+		mat.albedo_color = Color("ff7a1e")
+		mat.emission_enabled = true
+		mat.emission = Color("ff9a2e")
+		mat.emission_energy_multiplier = 2.4
+		m.material = mat
+		box.mesh = m
+		carry_fx.add_child(box)
+		carry_fx.add_child(Fx.beacon(Color("ff9a2e")))
+		add_child(carry_fx)
+	if carry_fx:
+		carry_fx.visible = carrier and state == ALIVE
+		var t := Time.get_ticks_msec() * 0.003
+		carry_fx.position = Vector3(0, s.y * 0.5 + 1.55 + sin(t) * 0.15, 0)
+		carry_fx.rotation.y = t
 
 
 ## Woher das Mündungsfeuer der Gewehre kommt: mit Dachgeschütz vom Dach.
@@ -935,7 +1013,15 @@ func give(type: int) -> void:
 	if slots.size() < 3:
 		slots.append([type, w.ammo])
 	else:
-		slots[slot] = [type, w.ammo]
+		# Nicht blind die gerade aktive Waffe löschen: den Platz mit dem kleinsten Munitionsanteil ersetzen
+		var victim := slot
+		var least := 2.0
+		for i in slots.size():
+			var ratio := float(slots[i][1]) / maxf(1.0, float(Data.WEAPONS[slots[i][0]].max))
+			if ratio < least:
+				least = ratio
+				victim = i
+		slots[victim] = [type, w.ammo]
 
 
 func use_ammo(n: int) -> void:

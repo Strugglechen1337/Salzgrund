@@ -47,21 +47,26 @@ static func furnish(stage: Node3D) -> void:
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	e.ambient_light_color = Color("8fa3bd")
 	e.ambient_light_energy = 0.32
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = 1.05
-	e.tonemap_white = 5.0
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	e.tonemap_exposure = 1.08
+	e.tonemap_white = 6.0
 	e.glow_enabled = true
-	e.glow_intensity = 0.7
+	e.glow_intensity = 0.65
 	e.glow_bloom = 0.05
 	e.fog_enabled = true
 	e.fog_light_color = Color("39332c")
 	e.fog_density = 0.012
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.08
+	e.adjustment_contrast = 1.06
 	if RenderingServer.get_current_rendering_method() == "forward_plus":
 		e.ssao_enabled = Arena.quality > 0
-		e.ssao_radius = 1.2
-		e.ssao_intensity = 2.4
+		e.ssao_radius = 1.3
+		e.ssao_intensity = 2.5
+		e.ssil_enabled = Arena.quality > 1
+		e.ssil_radius = 3.5
+		e.ssil_intensity = 0.85
+		e.ssr_enabled = Arena.quality > 1
+		e.ssr_max_steps = 32
 	# Spiegelung für Lack und Chrom: ein gemalter Hallenhimmel mit hellen Lampenfeldern
 	var sky := Sky.new()
 	var sm := ShaderMaterial.new()
@@ -78,7 +83,7 @@ void sky(){
 }"""
 	sm.shader = sh
 	sky.sky_material = sm
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	sky.radiance_size = Sky.RADIANCE_SIZE_256 if RenderingServer.get_current_rendering_method() == "forward_plus" else Sky.RADIANCE_SIZE_128
 	e.sky = sky
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	var we := WorldEnvironment.new()
@@ -150,9 +155,17 @@ func open(left: VBoxContainer) -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	get_parent().move_child(self, 0)
+	Net.me.shop = true
+	Net.changed_me()
 	_right_side()
 	_fill()
 	new_model()
+
+
+func _exit_tree() -> void:
+	if Net.me.get("shop", false):
+		Net.me.shop = false
+		Net.changed_me()
 
 
 func holding() -> bool:
@@ -223,6 +236,12 @@ func _fill() -> void:
 		low.add_child(_wide(Ui.button("Fertig", _done, 0, "ok")))
 	else:
 		low.add_child(_wide(Ui.button("Zur Lobby" if Net.online else "Zurück", back)))
+		if not Net.online:
+			var pb := Ui.button("Probefahrt", func() -> void:
+				_store()
+				Net.start_probe(), 0, "motor")
+			pb.add_theme_font_size_override("font_size", 18)
+			low.add_child(_wide(pb))
 		if Net.is_host():
 			low.add_child(_wide(Ui.button("Nächste Runde" if Garage.rounds > 0 else "Losfahren", Net.start_match, 0, "flamme")))
 		else:
@@ -285,6 +304,26 @@ func _upgrades() -> void:
 	var l := Ui.label("Schrott gibt es für jede Runde, für Schaden, Abschüsse und Siege. Jede Verbesserung sieht man dem Wagen an.", 14, Ui.MUTED)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(l)
+	# Abstimmung (Build-Entscheidung mit echtem Gegengewicht)
+	var tune_opt: OptionButton = main._option(body, "Abstimmung", Data.TUNES.map(func(t: Dictionary) -> String: return t.name), Garage.tunes[k], func(idx: int) -> void:
+		Garage.tunes[k] = idx
+		_store()
+		_fill())
+	tune_opt.custom_minimum_size.y = 40
+	var tnote := Ui.label(Data.TUNES[Garage.tunes[k]].text, 13, Ui.AMBER)
+	tnote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(tnote)
+	if Garage.total(Garage.ups[k]) > 0:
+		var rb := Ui.button("Ausbau zurücksetzen (Schrott zurück)", func() -> void:
+			var got := Garage.refund(k)
+			if got > 0:
+				Sfx.ui("blech", -5.0)
+				main._show_model()
+				_store()
+				_fill())
+		rb.custom_minimum_size.y = 40
+		rb.add_theme_font_size_override("font_size", 15)
+		body.add_child(rb)
 
 
 func _buy(i: int) -> void:
@@ -552,8 +591,10 @@ func _brushes() -> void:
 	size_row.add_child(_wide(s))
 	body.add_child(size_row)
 	if tool == 2:
+		var all_sticks := _all_stickers()
+		stick = clampi(stick, 0, all_sticks.size() - 1)
 		var g := _grid(9)
-		for i in STICKERS.size():
+		for i in all_sticks.size():
 			var b := Ui.button("", func() -> void:
 				stick = i
 				for c in g.get_children():
@@ -561,7 +602,7 @@ func _brushes() -> void:
 			b.custom_minimum_size.y = 44
 			b.draw.connect(func() -> void:
 				var q := minf(b.size.x, b.size.y) - 16
-				b.draw_texture_rect(Data.icon(STICKERS[i]), Rect2((b.size - Vector2(q, q)) * 0.5, Vector2(q, q)), false, ink.lightened(0.25) if ink.v < 0.3 else ink)
+				b.draw_texture_rect(Data.icon(all_sticks[i]), Rect2((b.size - Vector2(q, q)) * 0.5, Vector2(q, q)), false, ink.lightened(0.25) if ink.v < 0.3 else ink)
 				if stick == i:
 					b.draw_rect(Rect2(Vector2.ZERO, b.size).grow(-2), Ui.AMBER, false, 3.0))
 			g.add_child(_wide(b))
@@ -635,6 +676,14 @@ func _hit(at: Vector2) -> Dictionary:
 	return cam.get_world_3d().direct_space_state.intersect_ray(q)
 
 
+func _all_stickers() -> Array[String]:
+	var out: Array[String] = STICKERS.duplicate()
+	for s in Garage.milestone_stickers():
+		if not s in out:
+			out.append(s)
+	return out
+
+
 ## Einen Punkt bemalen. Liefert false, wenn dort kein Wagen ist.
 func _touch(at: Vector2) -> bool:
 	var h := _hit(at)
@@ -643,12 +692,13 @@ func _touch(at: Vector2) -> bool:
 	var p: Vector3 = main.model.to_local(h.position)
 	var n: Vector3 = main.model.global_basis.inverse() * h.normal
 	var k: int = Net.me.kind
+	var all_sticks := _all_stickers()
 	for side in 2 if mirror else 1:
 		if side == 1:
 			p.x = -p.x
 			n.x = -n.x
 		if tool == 2:
-			var pic := Data.icon(STICKERS[stick]).get_image()
+			var pic := Data.icon(all_sticks[clampi(stick, 0, all_sticks.size() - 1)]).get_image()
 			if pic.is_compressed():
 				pic.decompress()
 			Livery.sticker(im, pic, k, p, n, brush, ink, stick_turn)

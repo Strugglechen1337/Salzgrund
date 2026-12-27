@@ -6,9 +6,13 @@ signal feed(text: String, color: Color)
 signal banner(text: String, color: Color)
 signal killed(killer: Vehicle, victim: Vehicle, weapon: int)
 signal combo_shown(mult: float, damage: float, vid: int)
+signal hit_from(pos: Vector3, amount: float)
 
 const STORM_LONG := 34.0
 const COMEBACK := 2.5  # Sekunden vom Totalschaden bis zum Wiedereinstieg
+const OBJ_GOAL := 100.0
+const ZONE_R := 11.5
+const BOSS_NAMES: Array[String] = ["EISENFRESSER", "ROSTKÖNIG", "SALZBRECHER"]
 
 var active := false
 var running := false
@@ -70,6 +74,17 @@ var tally := {}  # vid -> [Abschüsse, Schaden, Eingesteckt, Fundstücke, beste 
 var heat := 0.0  # wie heftig gerade gekämpft wird, steuert die Musik
 var told_at := 0
 var count_shown := 0
+var spec_vid := -1  # wem man nach dem Ausscheiden zuschaut
+var boss_killed := false
+# Zielmodi: König der Düne (zone) und Sprit-Raub (kanister)
+var obj_scores := {}  # team -> Punkte bis OBJ_GOAL
+var zone_pos := Vector3.ZERO
+var zone_owner := -1
+var zone_t := 0.0
+var zone_fx: Node3D
+var canister_pos := Vector3.ZERO
+var canister_by := -1
+var canister_fx: Node3D
 
 
 func host() -> bool:
@@ -204,7 +219,20 @@ func start(c: Dictionary) -> void:
 			waiting[info.peer] = true
 	if host():
 		for i in arena.pickup_spots.size():
-			_spawn_pickup(_roll(), arena.pickup_spots[i], i, randf() < 0.2)
+			_spawn_pickup(_roll(), arena.pickup_spots[i], i, randf() < 0.2 and mode != "probe")
+		if mode == "probe":
+			# Direkt vor dem eigenen Wagen liegen Beispiel-Waffen zum sofortigen Testen
+			var v0: Vehicle = vehicles.get(local_vid)
+			if v0:
+				var sample := [Data.SPUER, Data.SCHROT, Data.SAEGE, Data.FLAMME, Data.SCHIENE, Data.HAFT, Data.P_SPEZIAL, Data.P_NITRO]
+				for i in sample.size():
+					var p := v0.global_position + v0.forward() * (14.0 + i * 7.0) + v0.global_basis.x * ((i % 2) * 5.0 - 2.5)
+					_spawn_pickup(sample[i], arms.floor_at(p) + Vector3.UP * 1.2, -1, false)
+		elif mode == "zone":
+			zone_t = 0.0
+			_move_zone()
+		elif mode == "kanister":
+			_drop_canister(arms.floor_at(Vector3.ZERO) + Vector3.UP * 1.2)
 
 
 ## Generalprobe hinter dem Ladebild: Jeder Effekt und jedes Geschoss wird einmal gezeichnet, damit die Grafikkarte
@@ -354,8 +382,19 @@ func clear() -> void:
 	flash = 0.0
 	heat = 0.0
 	local_swaps = 0
+	spec_vid = -1
+	boss_killed = false
+	obj_scores = {}
+	zone_pos = Vector3.ZERO
+	zone_owner = -1
+	zone_t = 0.0
+	zone_fx = null
+	canister_pos = Vector3.ZERO
+	canister_by = -1
+	canister_fx = null
 	Sfx.engine_off()
 	Sfx.set_storm(0.0)
+	Livery.trim_cache()
 
 
 func _add_vehicle(info: Dictionary, spawn: int) -> void:
@@ -379,6 +418,51 @@ func _add_vehicle(info: Dictionary, spawn: int) -> void:
 
 func me() -> Vehicle:
 	return vehicles.get(local_vid)
+
+
+func is_spectating() -> bool:
+	var m := me()
+	return active and (m == null or m.state == Vehicle.DEAD)
+
+
+func watching() -> Vehicle:
+	var m := me()
+	if m and m.state != Vehicle.DEAD:
+		return m
+	var cur: Vehicle = vehicles.get(spec_vid)
+	if cur and cur.state == Vehicle.ALIVE:
+		return cur
+	for o: Vehicle in vehicles.values():
+		if o.state == Vehicle.ALIVE and is_friend(o):
+			spec_vid = o.vid
+			return o
+	for o: Vehicle in vehicles.values():
+		if o.state == Vehicle.ALIVE:
+			spec_vid = o.vid
+			return o
+	return null
+
+
+func step_spec(dir: int) -> void:
+	var list: Array[Vehicle] = []
+	for o: Vehicle in vehicles.values():
+		if o.state == Vehicle.ALIVE:
+			list.append(o)
+	if list.is_empty():
+		return
+	var idx := 0
+	for i in list.size():
+		if list[i].vid == spec_vid:
+			idx = i
+			break
+	spec_vid = list[posmod(idx + dir, list.size())].vid
+
+
+func active_boss() -> Vehicle:
+	for v: Vehicle in vehicles.values():
+		if v.boss and v.state == Vehicle.ALIVE:
+			return v
+	return null
 
 
 func is_friend(v: Vehicle) -> bool:
@@ -509,7 +593,7 @@ func _send_snap() -> void:
 	for v: Vehicle in vehicles.values():
 		if v.state == Vehicle.DEAD:
 			continue
-		chunk.append([v.vid, v.global_position, v.quaternion, v.linear_velocity, v.armor, v.flags(), v.slot, v.slots, v.special, v.target, v.steer, v.wreck_t, v.turbo, v.pack_zones(), v.bare])
+		chunk.append([v.vid, v.global_position, v.quaternion, v.linear_velocity, v.armor, v.flags(), v.slot, v.slots, v.special, v.target, v.steer, v.wreck_t, v.turbo, v.pack_zones(), v.bare, v.cd_wpn])
 		if chunk.size() == 4:
 			_spread(chunk)
 			chunk = []
@@ -521,13 +605,23 @@ func _send_snap() -> void:
 func _spread(chunk: Array) -> void:
 	for id in multiplayer.get_peers():
 		if not waiting.has(id):
-			_snap.rpc_id(id, chunk)
+			_snap.rpc_id(id, chunk, time, obj_scores, zone_owner)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
-func _snap(chunk: Array) -> void:
+func _snap(chunk: Array, host_time := -1.0, scores_in := {}, z_own := -1) -> void:
 	if not active:
 		return
+	if host_time >= 0.0 and running:
+		# Sanfter Zeitabgleich gegen Drift, damit Gefahren (Presse/Kran) und Restzeit synchron bleiben
+		if absf(time - host_time) > 0.35:
+			time = host_time
+		else:
+			time = lerpf(time, host_time, 0.25)
+	if not scores_in.is_empty():
+		obj_scores = scores_in
+	if mode == "zone":
+		zone_owner = z_own
 	for s in chunk:
 		var v: Vehicle = vehicles.get(s[0])
 		if v == null:
@@ -548,6 +642,14 @@ func _snap(chunk: Array) -> void:
 		v.turbo = s[12]
 		v.unpack_zones(s[13])
 		v.bare = clampi(s[14], -1, 3)
+		if s.size() > 15:
+			v.cd_wpn = s[15]
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _hurt_dir(pos: Vector3, amount: float) -> void:
+	if active:
+		hit_from.emit(pos, amount)
 
 
 # --- Schaden (nur Gastgeber) -------------------------------------------------
@@ -578,7 +680,7 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 	if a and a.boost_t > 0.0:
 		amount *= 2.0
 	if a and weapon < 90:
-		amount *= 1.0 + (0.09 * a.ups[Garage.DACH] if weapon in [Data.MG, Data.DREH, Data.TURM] else 0.06 * a.ups[Garage.ROHRE])
+		amount *= (1.0 + (0.09 * a.ups[Garage.DACH] if weapon in [Data.MG, Data.DREH, Data.TURM] else 0.06 * a.ups[Garage.ROHRE])) * a.dmg_mult
 	if a and a.peer == 0 and weapon != Arsenal.BURN:
 		amount *= [0.5, 0.75, 1.0][difficulty]
 	# Lange Runden spitzen sich zu: ab zwei Minuten wächst jeder Schaden
@@ -605,6 +707,11 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 		amount *= 0.12
 	if v.state == Vehicle.ALIVE:
 		v.hurt_zone(amount, from)
+		if from.is_finite() and amount >= 1.5 and v.peer != 0:
+			if v.vid == local_vid:
+				hit_from.emit(from, amount)
+			elif Net.online and v.peer in multiplayer.get_peers():
+				_hurt_dir.rpc_id(v.peer, from, amount)
 		_note(v.vid, 2, minf(amount, v.armor))
 		if a and a != v:
 			_note(by, 1, minf(amount, v.armor))
@@ -615,8 +722,13 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 			v.armor = 0.0
 			v.wreck_t = 7.0 if limit <= 0.0 else 3.0
 			v.wreck_hp = 35.0
+			if v.boss:
+				boss_killed = true
+				ev("say", ["BOSS ZERSTÖRT! %s geht in Flammen auf!" % v.pname])
+			if mode == "kanister" and canister_by == v.vid:
+				_drop_canister(arms.floor_at(v.global_position) + Vector3.UP * 1.2)
 			ev("state", [v.vid, Vehicle.WRECK, by, weapon])
-			if mode == "leiter" and a and a != v and a.rung < Data.LADDER.size() and (weapon == Data.LADDER[a.rung] or weapon == Arsenal.BURN):
+			if mode == "leiter" and a and a != v and a.rung < Data.LADDER.size() and weapon in [Data.LADDER[a.rung], Arsenal.BURN, Arsenal.AROUND, Arsenal.RAM]:
 				if a.rung == Data.LADDER.size() - 1:
 					a.rung += 1
 					_finish("%s hat die Leiter geschafft!" % a.pname, a.team)
@@ -692,6 +804,15 @@ func _rules(dt: float) -> void:
 				ev("state", [v.vid, Vehicle.DEAD, -1, -1])
 	if not running or over:
 		return
+	if mode == "probe":
+		# Probefahrt endet nie von selbst; zerstörte Zielwagen kehren rasch zurück
+		for v: Vehicle in vehicles.values():
+			if v.state == Vehicle.DEAD:
+				due[v.vid] = due.get(v.vid, 1.8) - dt
+				if due[v.vid] <= 0.0:
+					due.erase(v.vid)
+					ev("back", [v.vid, _free_spawn(v)])
+		return
 	if limit > 0.0:
 		for v: Vehicle in vehicles.values():
 			if v.state == Vehicle.DEAD:
@@ -710,6 +831,16 @@ func _rules(dt: float) -> void:
 			var v: Vehicle = vehicles.values().pick_random()
 			var p := v.global_position + v.linear_velocity * 1.0 + Vector3(randf_range(-13, 13), 1, randf_range(-13, 13))
 			arms.strike(arms.floor_at(p), 4.5, 1.1, 22.0, -1, Arsenal.BOLT)
+	if mode == "zone":
+		_zone_tick(dt)
+		if limit > 0.0 and time >= limit and not over:
+			_settle()
+		return
+	if mode == "kanister":
+		_canister_tick(dt)
+		if limit > 0.0 and time >= limit and not over:
+			_settle()
+		return
 	if mode == "wellen":
 		if alive(1) == 0 and not _any_wreck():
 			_finish("Alle Wagen verloren. Ihr habt Welle %d erreicht." % wave, -1)
@@ -736,13 +867,73 @@ func _rules(dt: float) -> void:
 			_finish("%s gewinnt!" % (Net.GANGS[w.team] if mode == "banden" else w.pname), w.team)
 
 
-## Punkte je Seite: Sprossen auf der Leiter, sonst Abschüsse. Bei Gleichstand zählt der ausgeteilte Schaden.
+## Punkte je Seite: Zielpunkte in Zone/Sprit-Raub, Sprossen auf der Leiter, sonst Abschüsse.
 func score(team: int) -> float:
+	if mode in ["zone", "kanister"]:
+		return float(obj_scores.get(team, 0.0))
 	var sum := 0.0
 	for v: Vehicle in vehicles.values():
 		if v.team == team:
 			sum += (v.rung if mode == "leiter" else v.kills) + minf(0.9, (tally[v.vid][1] if tally.has(v.vid) else 0.0) / 100000.0)
 	return sum
+
+
+func _move_zone() -> void:
+	var spot := Vector3.ZERO
+	if nav:
+		spot = nav.random_spot()
+	elif not arena.pickup_spots.is_empty():
+		spot = arena.pickup_spots.pick_random()
+	spot = arms.floor_at(spot) + Vector3.UP * 0.25
+	zone_t = 35.0
+	ev("zone", [spot])
+
+
+func _zone_tick(dt: float) -> void:
+	zone_t -= dt
+	if zone_t <= 0.0:
+		_move_zone()
+		ev("say", ["Die Zone wandert!"])
+	var inside := {}
+	for v: Vehicle in vehicles.values():
+		if v.state == Vehicle.ALIVE and Vector2(v.global_position.x - zone_pos.x, v.global_position.z - zone_pos.z).length() <= ZONE_R:
+			inside[v.team] = v
+	if inside.size() == 1:
+		var t: int = inside.keys()[0]
+		zone_owner = t
+		obj_scores[t] = float(obj_scores.get(t, 0.0)) + 4.0 * dt
+		if obj_scores[t] >= OBJ_GOAL:
+			var w: Vehicle = inside[t]
+			_finish("%s ist König der Düne!" % w.pname, t)
+	else:
+		zone_owner = -2 if inside.size() > 1 else -1
+
+
+func _drop_canister(pos: Vector3) -> void:
+	if canister_by >= 0 and vehicles.has(canister_by):
+		vehicles[canister_by].carrier = false
+	canister_by = -1
+	ev("canister", [pos, -1])
+
+
+func _canister_tick(dt: float) -> void:
+	if canister_by < 0:
+		for v: Vehicle in vehicles.values():
+			if v.state == Vehicle.ALIVE and v.global_position.distance_to(canister_pos) < 3.6:
+				canister_by = v.vid
+				v.carrier = true
+				ev("canister", [v.global_position, v.vid])
+				ev("say", ["%s hat den Spritkanister geschnappt!" % v.pname])
+				break
+	else:
+		var holder: Vehicle = vehicles.get(canister_by)
+		if holder == null or holder.state != Vehicle.ALIVE:
+			_drop_canister(arms.floor_at(canister_pos) + Vector3.UP * 1.2)
+			return
+		canister_pos = holder.global_position
+		obj_scores[holder.team] = float(obj_scores.get(holder.team, 0.0)) + 2.5 * dt
+		if obj_scores[holder.team] >= OBJ_GOAL:
+			_finish("%s bringt den Sprit durch!" % holder.pname, holder.team)
 
 
 func _settle() -> void:
@@ -798,15 +989,24 @@ func _next_wave() -> void:
 	for v: Vehicle in vehicles.values():
 		if v.team == 1:
 			players += 1
-	var n := mini(maxi(2, players - 1) + (wave + 1) / 2, 7)
+	var next_n := wave + 1
+	var is_boss := next_n % 4 == 0
+	var n := mini(maxi(2, players - 1) + next_n / 2, 7)
+	if is_boss:
+		n = clampi(n - 1, 2, 4)  # Boss + Eskorte
 	var mates := vehicles.values().map(func(v: Vehicle) -> String: return v.pname if v.team == 1 else "")
 	var names := Data.BOT_NAMES.filter(func(x: String) -> bool: return not x in mates)
 	names.shuffle()
+	if is_boss:
+		next_id += 1
+		infos.append({"vid": 1000 + next_id, "peer": 0, "kind": 3, "paint": 7, "extra": 3,
+			"name": BOSS_NAMES[(next_n / 4 - 1) % BOSS_NAMES.size()], "team": 2, "boss": true,
+			"ups": Garage.random_ups(mini(35, 16 + next_n * 2)), "tune": 1})
 	for i in n:
 		next_id += 1
 		infos.append({"vid": 1000 + next_id, "peer": 0, "kind": randi() % Data.VEHICLES.size(), "paint": randi() % Garage.PAINTS.size() if randf() < 0.5 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.4 else 0, "name": names[i], "team": 2,
 			"ups": Garage.random_ups(roundi(cfg.get("level", 0.0) * 0.6 + wave * 0.7))})
-	ev("wave", [wave + 1, infos])
+	ev("wave", [next_n, infos])
 
 
 func _finish(title: String, team: int) -> void:
@@ -846,14 +1046,74 @@ func e_wave(n: int, infos: Array) -> void:
 			# Verschnaufpause: Wer die Welle überstanden hat, wird geflickt
 			v.mend(0.45)
 			v.special = mini(v.special + 1, 3)
+	var has_boss := false
 	for i in infos.size():
 		_add_vehicle(infos[i], i * 3 + 2 + n)
 		# Die ersten Wellen fahren halb zerfallene Kisten, später kommt schwereres Blech
 		var foe: Vehicle = vehicles[infos[i].vid]
-		foe.armor_max *= clampf(0.36 + 0.08 * n, 0.4, 1.15)
-		foe.armor = foe.armor_max
-	banner.emit("WELLE %d" % n, Ui.AMBER)
-	Sfx.ui("sirene", -4.0)
+		if foe.boss:
+			has_boss = true
+		else:
+			foe.armor_max *= clampf(0.36 + 0.08 * n, 0.4, 1.15)
+			foe.armor = foe.armor_max
+	banner.emit("BOSS-WELLE %d" % n if has_boss else "WELLE %d" % n, Ui.RUST if has_boss else Ui.AMBER)
+	Sfx.ui("sirene", -2.0 if has_boss else -4.0)
+
+
+func e_zone(pos: Vector3) -> void:
+	zone_pos = pos
+	zone_owner = -1
+	if not is_instance_valid(zone_fx):
+		zone_fx = Node3D.new()
+		var ring := MeshInstance3D.new()
+		var t := TorusMesh.new()
+		t.inner_radius = ZONE_R - 0.55
+		t.outer_radius = ZONE_R + 0.25
+		t.rings = 48
+		t.ring_segments = 12
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Ui.AMBER
+		m.emission_enabled = true
+		m.emission = Ui.AMBER
+		m.emission_energy_multiplier = 2.2
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		t.material = m
+		ring.mesh = t
+		ring.name = "ring"
+		zone_fx.add_child(ring)
+		zone_fx.add_child(Fx.beacon(Ui.AMBER))
+		add_child(zone_fx)
+	zone_fx.global_position = pos + Vector3.UP * 0.25
+	Sfx.ui("fund", -4.0)
+
+
+func e_canister(pos: Vector3, by: int) -> void:
+	if canister_by >= 0 and vehicles.has(canister_by):
+		vehicles[canister_by].carrier = false
+	canister_pos = pos
+	canister_by = by
+	if by >= 0 and vehicles.has(by):
+		vehicles[by].carrier = true
+	if not is_instance_valid(canister_fx):
+		canister_fx = Node3D.new()
+		var box := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(0.85, 1.15, 0.55)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color("ff7a1e")
+		m.emission_enabled = true
+		m.emission = Color("ff9a2e")
+		m.emission_energy_multiplier = 2.5
+		b.material = m
+		box.mesh = b
+		canister_fx.add_child(box)
+		canister_fx.add_child(Fx.beacon(Color("ff9a2e")))
+		add_child(canister_fx)
+	canister_fx.visible = by < 0
+	canister_fx.global_position = pos
+	if by == local_vid:
+		banner.emit("SPRIT GESCHNAPPT!", Ui.AMBER)
+		Sfx.ui("fund", -2.0)
 
 
 ## Repariert zurück auf die Strecke.
@@ -918,7 +1178,7 @@ func e_crash(vid: int, pos: Vector3, strength: float) -> void:
 	var v := me()
 	if v and (vid == local_vid or v.global_position.distance_to(pos) < 5.0):
 		shake = maxf(shake, clampf(strength / 32.0, 0.15, 0.9))
-		Input.vibrate_handheld(35)
+		Controls.rumble(35)
 
 
 func e_combo(by: int, vid: int, mult: float, dmg: float) -> void:
@@ -1121,15 +1381,17 @@ func _process(dt: float) -> void:
 	flash = maxf(0.0, flash - dt * 4.0)
 	heat = maxf(0.0, heat - dt * 0.07)
 	Sfx.tension = heat
-	var v := me()
-	if v == null or v.state == Vehicle.DEAD:
-		for o: Vehicle in vehicles.values():
-			if o.state == Vehicle.ALIVE:
-				v = o
-				if is_friend(o):
-					break
+	var v := watching()
 	if v == null or v.state == Vehicle.DEAD:
 		return
+	if is_instance_valid(zone_fx) and mode == "zone":
+		var rm: StandardMaterial3D = zone_fx.get_node("ring").mesh.material
+		var zc := Ui.AMBER if zone_owner == -1 else (Ui.RUST if zone_owner == -2 else (Ui.GREEN if me() and zone_owner == me().team else Color("ff5a3a")))
+		rm.albedo_color = zc
+		rm.emission = zc
+	if is_instance_valid(canister_fx) and canister_fx.visible:
+		canister_fx.rotation.y += dt * 2.2
+		canister_fx.position.y = canister_pos.y + sin(Time.get_ticks_msec() * 0.004) * 0.25
 	if v.vid == local_vid and v.state == Vehicle.ALIVE:
 		Sfx.drive(v.kind, clampf(absf(v.speed_fwd()) / Data.FAST, 0.0, 1.3), absf(v.throttle), v.turbo_on, v.drifting and (not v.sim or v.grounded > 1))
 	else:
@@ -1146,8 +1408,12 @@ func _process(dt: float) -> void:
 		cam_who = v.vid
 	cam_dir = cam_dir.lerp(f, 1.0 - exp(-5.0 * dt)).normalized()
 	f = cam_dir
-	if controls and controls.looking_back():
-		f = -f
+	if controls:
+		var yaw: float = controls.look_yaw(dt)
+		if absf(yaw) > 0.01:
+			f = f.rotated(Vector3.UP, yaw)
+		if controls.looking_back():
+			f = -f
 	var big: float = Data.VEHICLES[v.kind].size.z / 4.3
 	# Unter einer Decke bleibt die Kamera darunter, sonst landet sie im Stockwerk darüber
 	var roof := arms.ray(here.origin, here.origin + Vector3.UP * 9.0, 1)

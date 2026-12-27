@@ -75,9 +75,33 @@ const ARENAS: Array[Dictionary] = [
 	{"id": "stadt", "name": "Versandete Stadt", "text": "Die Dünen haben die Häuser halb verschluckt, und der nächste Sturm kommt bald."},
 	{"id": "canyon", "name": "Roter Canyon", "text": "Tafelberge, Felsbögen und Staubpisten. Wer oben auf dem Plateau steht, hat das Sagen."},
 ]
-const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "wellen": "Überfall (gemeinsam)"}
+const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "zone": "König der Düne", "kanister": "Sprit-Raub", "wellen": "Überfall (gemeinsam)"}
 ## Waffenleiter: Jeder Abschuss mit der aktuellen Waffe bringt die nächste, der Abschuss mit der letzten gewinnt.
-const LADDER := [DREH, SPUER, SCHROT, SCHIENE, BLITZ, HAFT, FLAMME, ROHR]
+const LADDER := [DREH, SPUER, SCHROT, SCHIENE, BLITZ, HAFT, FLAMME, SAEGE]
+## Fahrzeug-Abstimmungen in der Werkstatt: spürbare Stärken mit echtem Gegengewicht
+const TUNES: Array[Dictionary] = [
+	{"name": "Ausgewogen", "text": "Serienbalance ohne Abstriche.", "speed": 1.0, "armor": 1.0, "dmg": 1.0, "ram": 1.0, "turn": 1.0, "turbo": 1.0},
+	{"name": "Rammbock", "text": "+14 % Panzerung, +25 % Ramme, -8 % Tempo", "speed": 0.92, "armor": 1.14, "dmg": 1.0, "ram": 1.25, "turn": 0.95, "turbo": 1.0},
+	{"name": "Leichtbau", "text": "+9 % Tempo, +12 % Lenkung, -12 % Panzerung", "speed": 1.09, "armor": 0.88, "dmg": 1.0, "ram": 0.88, "turn": 1.12, "turbo": 1.08},
+	{"name": "Waffenträger", "text": "+12 % Waffenschaden, -15 % Turbolaufzeit", "speed": 0.98, "armor": 1.0, "dmg": 1.12, "ram": 1.0, "turn": 1.0, "turbo": 0.85},
+]
+## Kurze Beschreibungen der Power-ups für das Handbuch
+const POWER_TEXT := {
+	P_SPEZIAL: "Gibt eine zusätzliche Ladung der fahrzeugeigenen Spezialwaffe.",
+	P_FLICK: "Repariert 40 % Panzerung, glättet Zonen und bringt ein verlorenes Rad zurück.",
+	P_VOLL: "Stellt die gesamte Panzerung wieder her, löscht Feuer und flickt platte Reifen.",
+	P_SCHILD: "Stahlmantel reduziert 8 Sekunden lang 88 % allen eingehenden Schadens.",
+	P_WUT: "Verdoppelt 10 Sekunden lang den eigenen Schaden.",
+	P_NEBEL: "Macht den Wagen 10 Sekunden lang für Gegner fast unsichtbar und löst Zielerfassung.",
+	P_NITRO: "6 Sekunden kostenloser Dauer-Turbo ohne Verbrauch.",
+	P_STACHEL: "Stachelpanzer: 2,6× eigener Rammschaden und wirft feindliche Rammstöße zurück.",
+	P_STOER: "Störimpuls: legt Gegner im Umkreis lahm, löscht Schilde und vernichtet Lenkraketen.",
+	P_MAGNET: "Zieht Fundstücke aus bis zu 14 Metern Entfernung direkt zum Wagen.",
+	P_LADER: "Halbiert nahezu die Nachladezeiten aller Waffen für 10 Sekunden.",
+	P_LUFT: "Ruft einen Luftschlag auf die bis zu drei nächsten Gegner.",
+	P_ZAPFER: "Heilt 12 Sekunden lang 35 % des selbst ausgeteilten Schadens als Panzerung.",
+	P_DROHNE: "Eine Reparaturdrohne begleitet den Wagen und flickt ihn 12 Sekunden lang.",
+}
 ## Nach dem Totalschaden: 0 heißt zuschauen, sonst Minuten, in denen man immer wieder einsteigt
 const COMEBACK := {0: "Zuschauen", 3: "Weiterfahren, 3 Minuten", 5: "Weiterfahren, 5 Minuten", 8: "Weiterfahren, 8 Minuten"}
 

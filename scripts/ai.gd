@@ -11,10 +11,38 @@ const USE := {
 }
 
 
+## Fahrzeug-Persönlichkeit: [Flankenabstand, Rammfreude 0..1, Fluchtschwelle, Turbo-Schwelle]
+const STYLE: Array[Array] = [
+	[16.0, 0.1, 0.45, 0.45],  # 0 Wespe: flink, flankiert
+	[10.0, 0.35, 0.35, 0.55], # 1 Dromedar: ausgewogen
+	[4.0, 0.65, 0.30, 0.50],  # 2 Glutofen: Nahkampf für Feuersturm
+	[0.0, 0.95, 0.22, 0.42],  # 3 Amboss: schwerer Rammbock
+	[14.0, 0.75, 0.38, 0.35], # 4 Natter: schneller Rammstoß/Flanke
+	[15.0, 0.25, 0.42, 0.48], # 5 Kojote: beweglicher Jäger
+	[12.0, 0.40, 0.34, 0.52], # 6 Keiler: Breitseite auf mittlere Distanz
+]
+
+
 static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	var a: Dictionary = v.ai
 	if a.is_empty():
 		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}, "look_t": 0.0, "was": v.global_position, "flee": 0.0, "aim": Vector3.ZERO, "aim_t": 0.0, "mate": -1, "near": 99.0, "tries": 0})
+	if game.mode == "probe":
+		# Zielwagen in der Probefahrt drehen ruhig ihre Runden und schießen nicht zurück
+		a.t -= dt
+		if a.t <= 0.0 or v.global_position.distance_to(a.goal) < 12.0:
+			a.t = 5.0
+			a.goal = game.nav.random_spot() if game.nav else Vector3(randf_range(-50, 50), 0, randf_range(-50, 50))
+		var to_p: Vector3 = a.goal - v.global_position
+		to_p.y = 0
+		var fp := v.forward()
+		fp.y = 0
+		var ang_p := fp.normalized().signed_angle_to(to_p.normalized(), Vector3.UP) if to_p.length() > 1.0 else 0.0
+		v.steer = clampf(-ang_p * 1.4, -1.0, 1.0)
+		v.throttle = 0.55
+		v.bits = 0
+		return
+	var st: Array = STYLE[clampi(v.kind, 0, STYLE.size() - 1)]
 	a.wob += dt
 	a.t -= dt
 	a.chase += dt
@@ -46,8 +74,11 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	var goal: Vector3 = a.goal
 	if a.want == "foe" and foe != null:
 		goal = foe.global_position + foe.linear_velocity * 0.4
+		var flank: float = st[0]
 		if a.mate >= 0 and v.global_position.distance_to(goal) > 20.0:
 			goal += foe.global_basis.x * (18.0 if v.vid % 2 else -18.0)
+		elif flank > 8.0 and v.global_position.distance_to(goal) > 16.0 and st[1] < 0.5:
+			goal += foe.global_basis.x * (flank if v.vid % 2 else -flank)
 	# Die Schluchtecken sind Fallen: niemandem bis ganz hinein folgen
 	goal.x = clampf(goal.x, -EDGE, EDGE)
 	goal.z = clampf(goal.z, -EDGE, EDGE)
@@ -116,11 +147,12 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	else:
 		a.stuck = 0.0
 	_shoot(v, game, a, foe, dt)
-	if v.turbo > 0.55:
+	if v.turbo > st[3]:
 		a.turbo = true
 	elif v.turbo < 0.1:
 		a.turbo = false
-	if a.get("turbo", false) and absf(ang) < 0.25 and to.length() > 25.0 and avoid == 0.0 and a.back <= 0.0:
+	var ram_charge: bool = st[1] > 0.7 and a.want == "foe" and foe != null and dist < 35.0 and absf(ang) < 0.2
+	if a.get("turbo", false) and absf(ang) < 0.25 and (to.length() > 25.0 or ram_charge or v.carrier) and avoid == 0.0 and a.back <= 0.0:
 		v.bits |= 32
 	if absf(ang) > 0.9 and absf(ang) < 2.2 and v.speed_fwd() > 12.0 and avoid == 0.0:
 		v.bits |= 1
@@ -157,6 +189,10 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 			d *= 0.8 if not v.slots.is_empty() else 3.0
 		if not game.mode in ["gefecht", "leiter"]:
 			d *= _pressure(v, o, game)
+		if game.mode == "kanister" and o.carrier:
+			d *= 0.35
+		if o.boss:
+			d *= 0.65
 		if d < best:
 			best = d
 			a.foe = o.vid
@@ -177,13 +213,30 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 			a.mate = m.vid
 			break
 	# Nur wer eine Reparatur in Reichweite hat, weicht dem Kampf aus
+	var st: Array = STYLE[clampi(v.kind, 0, STYLE.size() - 1)]
 	var need_fix := false
-	if v.armor < v.armor_max * (0.6 if v.bare >= 0 else 0.35):
+	if v.armor < v.armor_max * (0.6 if v.bare >= 0 else float(st[2])):
 		for id in game.pickups:
 			var p: Dictionary = game.pickups[id]
 			if p.type in FIX and a.skip.get(id, 0.0) <= game.time and v.global_position.distance_to(p.pos) < 70.0:
 				need_fix = true
 				break
+	# Zielmodi: Zone erobern oder Kanister schnappen / verteidigen
+	if not need_fix and game.mode == "zone":
+		var zd := Vector2(v.global_position.x - game.zone_pos.x, v.global_position.z - game.zone_pos.z).length()
+		if zd > game.ZONE_R * 0.75 or game.zone_owner != v.team:
+			a.want = "roam"
+			a.goal = game.zone_pos + Vector3(randf_range(-4, 4), 0, randf_range(-4, 4))
+			return
+	elif not need_fix and game.mode == "kanister":
+		if v.carrier:
+			a.want = "roam"
+			a.goal = game.nav.random_spot() if game.nav else Vector3(randf_range(-75, 75), 0, randf_range(-75, 75))
+			return
+		elif game.canister_by < 0:
+			a.want = "roam"
+			a.goal = game.canister_pos
+			return
 	if need_fix or a.foe == -1 or game.mode != "leiter" and ((v.slots.is_empty() and best > 22.0) or (v.slots.size() < 2 and best > 32.0)):
 		var pick := INF
 		for id in game.pickups:
@@ -196,8 +249,8 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 				if not t in FIX or _weaker_mate(v, p.pos, game):
 					continue
 			var pos: Vector3 = p.pos
-			# Was auf dem Highway oder in der Schlucht liegt, ist nur auf gleicher Höhe erreichbar
-			if absf(pos.y - v.global_position.y) > 4.5 or maxf(absf(pos.x), absf(pos.z)) > EDGE + 3.0:
+			# Auch leicht erhöhte Rampen/Plateaus einbeziehen
+			if absf(pos.y - v.global_position.y) > 7.5 or maxf(absf(pos.x), absf(pos.z)) > EDGE + 3.0:
 				continue
 			var d := v.global_position.distance_to(pos) * w
 			if d < pick:

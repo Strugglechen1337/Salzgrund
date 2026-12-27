@@ -13,9 +13,12 @@ const WEAR := [["Neu", 0.05, 0.03, 0.1], ["Gebraucht", 0.8, 0.5, 0.3], ["Schrott
 const PATTERNS := ["Ohne", "Streifen", "Tarnung", "Balken", "Zweifarbig", "Flammen", "Tiger"]
 const SWATCHES: Array[String] = ["f2efe6", "9b9a94", "4a4c4e", "151617", "7a1712", "c8281c", "e2561a", "f0a01c", "f4d93a", "9ac43a", "2f6b35", "1d5a5e", "2f9ad0", "1f3f8f", "6b2f8f", "d84a8a"]
 
+const MAX_TEX := 32
+
 static var skins: Array[Dictionary] = []
 static var arts: Array[PackedByteArray] = []
 static var _tex := {}
+static var _tex_order: Array[int] = []
 
 
 static func _static_init() -> void:
@@ -79,7 +82,15 @@ static func texture(data: PackedByteArray) -> Texture2D:
 		if im:
 			im.generate_mipmaps()
 		_tex[key] = ImageTexture.create_from_image(im) if im else null
+		_tex_order.append(key)
+		while _tex_order.size() > MAX_TEX:
+			_tex.erase(_tex_order.pop_front())
 	return _tex[key]
+
+
+static func trim_cache() -> void:
+	while _tex_order.size() > 8:
+		_tex.erase(_tex_order.pop_front())
 
 
 static func low(kind: int) -> Vector3:

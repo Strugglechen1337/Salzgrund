@@ -47,14 +47,31 @@ const UPGRADES: Array[Dictionary] = [
 ]
 const COST: Array[int] = [40, 80, 140, 220, 320]
 const AWARDS := [["Vollstrecker", 0, 1.0], ["Abrissbirne", 1, 60.0], ["Kettenreaktion", 4, 3.0], ["Kugelfang", 2, 80.0], ["Sammler", 3, 3.0], ["Kilometerfresser", 5, 400.0]]
+## Meilensteine: schalten zusätzliche Aufkleber für den Lack-Editor frei
+const MILESTONES: Array[Dictionary] = [
+	{"id": "combo3", "name": "Kettenmeister", "text": "Eine 3-fach-Waffenkombo landen", "sticker": "wut"},
+	{"id": "boss", "name": "Boss-Bezwinger", "text": "Einen Boss-Laster im Überfall erledigen", "sticker": "stachel"},
+	{"id": "press", "name": "Schrottpresse", "text": "Einen Sieg auf dem Schrottplatz einfahren", "sticker": "welle"},
+	{"id": "zone", "name": "Dünenkönig", "text": "Eine Runde König der Düne gewinnen", "sticker": "magnet"},
+	{"id": "kanister", "name": "Sprit-Baron", "text": "Eine Runde Sprit-Raub gewinnen", "sticker": "haken"},
+	{"id": "leiter", "name": "Waffenmeister", "text": "Die Waffenleiter abschließen", "sticker": "saege"},
+	{"id": "kills50", "name": "Dauerbrenner", "text": "Insgesamt 50 Abschüsse erzielen", "sticker": "drohne"},
+]
 
 static var scrap := 0  # insgesamt gesammelt
 static var spent := 0  # davon in Ausbauten gesteckt
 static var ups: Array = Data.VEHICLES.map(func(_v: Dictionary) -> Array: return none())
+static var tunes: Array[int] = [0, 0, 0, 0, 0, 0, 0]  # gewählte Abstimmung je Wagen (Data.TUNES)
 static var rounds := 0
 static var wins := 0
 static var kills := 0
 static var best_wave := 0
+static var total_damage := 0
+static var best_combo := 1
+static var bosses_slain := 0
+static var arena_wins := {}  # arena_id -> Siege
+static var car_rounds := {}  # Wagenname -> gefahrene Runden
+static var unlocked := {}  # Meilenstein-id -> true
 
 
 static func none() -> Array:
@@ -99,6 +116,29 @@ static func buy(kind: int, what: int) -> bool:
 	return true
 
 
+## Alle Ausbauten eines Wagens zurückbauen und den investierten Schrott vollständig gutschreiben.
+static func refund(kind: int) -> int:
+	var back := 0
+	for i in ups[kind].size():
+		for lvl in int(ups[kind][i]):
+			back += COST[lvl]
+		ups[kind][i] = 0
+	spent = maxi(0, spent - back)
+	return back
+
+
+static func tune_of(kind: int) -> Dictionary:
+	return Data.TUNES[clampi(tunes[kind] if kind < tunes.size() else 0, 0, Data.TUNES.size() - 1)]
+
+
+static func milestone_stickers() -> Array[String]:
+	var out: Array[String] = []
+	for m in MILESTONES:
+		if unlocked.get(m.id, false) and not m.sticker in out:
+			out.append(m.sticker)
+	return out
+
+
 ## Ausbau für die KI: so viele Stufen, zufällig verteilt.
 static func random_ups(points: int) -> Array:
 	var out := none()
@@ -121,15 +161,16 @@ static func rank(list: Array) -> String:
 
 
 ## Werte für die Balken der Werkstatt, 0 bis 1.
-static func stats(kind: int, u: Array) -> Array:
+static func stats(kind: int, u: Array, tune_idx := -1) -> Array:
+	var t: Dictionary = Data.TUNES[clampi(tune_idx if tune_idx >= 0 else tunes[kind], 0, Data.TUNES.size() - 1)]
 	return [
-		["Tempo", Data.top_speed(kind) * (1.0 + 0.03 * u[MOTOR]) / 29.4],
-		["Antritt", Data.acceleration(kind) * (1.0 + 0.06 * u[MOTOR]) / 10.6],
-		["Panzerung", Data.max_armor(kind) * (1.0 + 0.07 * u[PANZER]) / 513.0],
-		["Lenkung", Data.turn_rate(kind) * (1.0 + 0.04 * u[FAHRWERK]) / 2.36],
-		["Feuerkraft", 0.5 * (1.0 + 0.09 * u[DACH] + 0.06 * u[ROHRE]) / 0.875],
-		["Rammkraft", pow(Data.VEHICLES[kind].mass / 3000.0, 0.45) * (1.0 + 0.14 * u[RAMME]) / 1.7],
-		["Turbo", 0.6 * (1.0 + 0.105 * u[TURBO]) / 0.915],
+		["Tempo", Data.top_speed(kind) * (1.0 + 0.03 * u[MOTOR]) * t.speed / 29.4],
+		["Antritt", Data.acceleration(kind) * (1.0 + 0.06 * u[MOTOR]) * t.speed / 10.6],
+		["Panzerung", Data.max_armor(kind) * (1.0 + 0.07 * u[PANZER]) * t.armor / 513.0],
+		["Lenkung", Data.turn_rate(kind) * (1.0 + 0.04 * u[FAHRWERK]) * t.turn / 2.36],
+		["Feuerkraft", 0.5 * (1.0 + 0.09 * u[DACH] + 0.06 * u[ROHRE]) * t.dmg / 0.875],
+		["Rammkraft", pow(Data.VEHICLES[kind].mass / 3000.0, 0.45) * (1.0 + 0.14 * u[RAMME]) * t.ram / 1.7],
+		["Turbo", 0.6 * (1.0 + 0.105 * u[TURBO]) * t.turbo / 0.915],
 	]
 
 
@@ -151,7 +192,7 @@ static func swatch(kind: int, paint: int) -> Array[Color]:
 
 
 ## row: Abschüsse, Schaden, Eingesteckt, Fundstücke, beste Kette, Strecke. Liefert [Schrott, neu Freigeschaltetes].
-static func earn(row: Array, won: bool, wave: int, diff: int) -> Array:
+static func earn(row: Array, won: bool, wave: int, diff: int, mode := "", arena_id := "", car_kind := -1, killed_boss := false) -> Array:
 	var got := roundi((20.0 + row[1] / 8.0 + row[0] * 25.0 + (50.0 if won else 0.0) + wave * 15.0) * [0.8, 1.0, 1.25][diff])
 	var fresh: Array[String] = []
 	for list: Array[Dictionary] in [PAINTS, EXTRAS]:
@@ -162,7 +203,30 @@ static func earn(row: Array, won: bool, wave: int, diff: int) -> Array:
 	rounds += 1
 	wins += int(won)
 	kills += int(row[0])
+	total_damage += int(row[1])
+	best_combo = maxi(best_combo, int(row[4]))
 	best_wave = maxi(best_wave, wave)
+	if killed_boss:
+		bosses_slain += 1
+	if won and arena_id != "":
+		arena_wins[arena_id] = int(arena_wins.get(arena_id, 0)) + 1
+	if car_kind >= 0 and car_kind < Data.VEHICLES.size():
+		var cname: String = Data.VEHICLES[car_kind].name
+		car_rounds[cname] = int(car_rounds.get(cname, 0)) + 1
+	# Meilensteine prüfen
+	var checks := {
+		"combo3": best_combo >= 3,
+		"boss": bosses_slain > 0,
+		"press": int(arena_wins.get("schrottplatz", 0)) > 0,
+		"zone": won and mode == "zone",
+		"kanister": won and mode == "kanister",
+		"leiter": won and mode == "leiter",
+		"kills50": kills >= 50,
+	}
+	for m in MILESTONES:
+		if checks.get(m.id, false) and not unlocked.get(m.id, false):
+			unlocked[m.id] = true
+			fresh.append("Meilenstein: " + m.name)
 	return [got, fresh]
 
 
