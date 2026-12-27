@@ -43,6 +43,8 @@ func _ready() -> void:
 			_track.call_deferred()
 		"stimme":
 			_codec.call_deferred()
+		"netz":
+			_web.call_deferred()
 		"seiten":
 			_pages()
 		"arena":
@@ -874,4 +876,18 @@ func _views() -> void:
 			continue
 		await _snap(_arg("name", "arena") + str(i))
 	print("FPS %d, Draw Calls %d" % [Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+	get_tree().quit()
+
+
+## Verschlüsselte Verbindung zur Update-Suche: dreimal fragen, Antwort und Dauer nennen.
+func _web() -> void:
+	for i in 3:
+		var r := HTTPRequest.new()
+		r.timeout = 12.0
+		add_child(r)
+		var t0 := Time.get_ticks_msec()
+		r.request(ReleaseUpdater.API_URL, ["User-Agent: Salzgrund-Updater"])
+		var a: Array = await r.request_completed
+		print("NETZ %d: Ergebnis %d, Antwort %d, %d Zeichen, %d ms" % [i, a[0], a[1], a[3].size(), Time.get_ticks_msec() - t0])
+		r.queue_free()
 	get_tree().quit()
