@@ -489,7 +489,7 @@ func _stage(place := "hof") -> void:
 	ground.position.y = -1.32
 	stage.add_child(ground)
 	var y := -1.3
-	for p in [["fahrbahn", Vector3(0.5, y + 0.03, 2), 8.0, {}], ["fahrbahn_bruch", Vector3(2.2, y + 0.02, 14), 8.0, {}], ["schrottstapel", Vector3(7.8, y, 6.5), 24.0, {"lack": "6f3a26", "lack2": "4d5a58"}], ["schrottstapel", Vector3(8.6, y, 11.5), -12.0, {"lack": "8a7a52", "lack2": "7d2f22"}],
+	for p in [["fahrbahn", Vector3(0.5, y + 0.03, 2), 8.0, {}], ["fahrbahn_bruch", Vector3(2.2, y + 0.02, 14), 8.0, {}], ["schrottstapel", Vector3(7.8, y, 6.5), 24.0, {"lack": "2f6f8f", "lack2": "a8321f"}], ["schrottstapel2", Vector3(8.6, y, 11.5), -12.0, {"lack": "3f7a58", "lack2": "d8d2c2"}],
 			["feuertonne", Vector3(5.0, y, 3.2), 0.0, {}], ["reifenstapel", Vector3(-4.6, y, 5.2), 50.0, {}], ["kolonne", Vector3(-26, y, 62), 30.0, {"lack": "7a7c76", "lack2": "8f3a22"}], ["tank", Vector3(-44, y, 64), 0.0, {"lack": "8a7f6c", "lack2": "7c3a24"}],
 			["mast", Vector3(20, y, 52), 35.0, {}], ["wachturm", Vector3(-13, y, 26), 160.0, {}], ["barrikade", Vector3(-7.5, y, 11), 30.0, {"lack": "6a6f62", "lack2": "7c3a24"}], ["nadel0", Vector3(30, y - 0.5, 70), 0.0, {}]]:
 		stage.add_child(Models.node(p[0], MeshKit.at(p[1], Vector3(0, p[2], 0)), p[3]))

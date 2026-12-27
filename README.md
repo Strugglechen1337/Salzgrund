@@ -46,8 +46,8 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 | ![Salzschlucht](docs/schlucht.jpg) **Salzschlucht:** Felswände, Brücken und Sandstürme | ![Raffinerie bei Nacht](docs/raffinerie.jpg) **Raffinerie bei Nacht:** Aus den Leitungen schießen Flammen |
 | ![Schrottplatz](docs/schrottplatz.jpg) **Schrottplatz:** Presse in der Mitte, Kran darüber | ![Versandete Stadt](docs/stadt.jpg) **Versandete Stadt:** Häuserkampf und Treibsand |
 | ![Roter Canyon](docs/canyon.jpg) **Roter Canyon:** Tafelberge, Felsbögen und ein Plateau, von dem man alles sieht | ![Schiffsfriedhof](docs/hafen.jpg) **Schiffsfriedhof:** Zerbrochener Rost-Frachter mit befahrbarem Rumpf und Hafenkränen |
-| ![Waffenleiter im Canyon](docs/leiter.jpg) **Waffenleiter:** ein Modus für alle Arenen, jeder Abschuss bringt die nächste Waffe | ![Konvoi in der Salzschlucht](docs/konvoi.jpg) **Konvoi & Bison:** den gepanzerten Konvoi-Tanklaster gemeinsam stoppen oder eskortieren |
-| ![Solo-Herausforderungen](docs/herausforderungen.jpg) **Herausforderungen:** sechs feste Szenarien mit Bonus-Schrott | ![Werkstatt](docs/werkstatt.jpg) **Werkstatt & Probefahrt:** Ausbau, Abstimmungen, 3 Lack-Plätze und direkte Testfahrt |
+| ![Sechs Schrottautos mit verwittertem Lack](docs/schrottautos.jpg) **Schrottautos:** sechs Wracks in neun Lackfarben | ![Waffenleiter](docs/leiter.jpg) **Waffenleiter:** ein Modus für alle Arenen, jeder Abschuss bringt die nächste Waffe |
+| ![Konvoi in der Salzschlucht](docs/konvoi.jpg) **Konvoi & Bison:** den gepanzerten Konvoi-Tanklaster gemeinsam stoppen oder eskortieren | ![Solo-Herausforderungen](docs/herausforderungen.jpg) **Herausforderungen:** sechs feste Szenarien mit Bonus-Schrott |
 
 ## Werkstatt
 
@@ -142,4 +142,4 @@ tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```
 
-Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen der ursprünglichen sieben Wagen, von Sketchfab; Bison und Skorpion wurden direkt in Blender für Salzgrund gebaut) und CC0 (Oberflächen, Felsen und Himmel von Poly Haven, Autowracks von Mint, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.
+Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen der ursprünglichen sieben Wagen, von Sketchfab; Bison und Skorpion wurden direkt in Blender für Salzgrund gebaut) und CC0 (Oberflächen, Felsen, Fassadenteile und Himmel von Poly Haven, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.

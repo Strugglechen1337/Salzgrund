@@ -30,8 +30,8 @@ const LOOK := {
 const PHOTO := {
 	"lack": [0, 1.6, 0.55, 0.25], "lack2": [0, 1.6, 0.55, 0.25], "weiss": [0, 1.6, 0.6, 0.3], "stahl": [2, 1.2, 0.8, 0.5],
 	"dunkel": [2, 1.0, 0.8, 0.5], "messing": [2, 0.9, 0.5, 0.3], "felge": [2, 0.8, 0.8, 0.4], "holz": [6, 1.6, 1.0, 1.0],
-	"rost": [1, 1.6, 1.0, 0.8], "stein": [8, 2.6, 1.0, 1.0], "beton": [3, 2.8, 1.0, 1.0], "asphalt": [3, 2.4, 0.8, 0.8],
-	"warn": [0, 1.4, 0.7, 0.3], "putz": [4, 3.2, 0.9, 1.0], "ziegel": [5, 2.0, 1.0, 1.0],
+	"rost": [1, 1.6, 1.0, 0.8], "stein": [8, 2.6, 1.0, 1.0], "beton": [3, 2.8, 0.5, 1.0], "asphalt": [3, 2.4, 0.8, 0.8],
+	"warn": [0, 1.4, 0.7, 0.3], "putz": [4, 3.0, 1.0, 1.0], "ziegel": [5, 2.0, 1.0, 1.0],
 }
 ## Fotografierte Modelle bringen eigene Bilder mit (assets/fotos)
 const OWN := {
@@ -72,6 +72,40 @@ static func grain() -> Texture2D:
 	return _grain
 
 
+const TRIM := {"rahmen": "e4dcc8", "gesims": "e4dcc8", "leiste": "b9ac94", "laden": "d8d8d4", "werk": "ffffff"}
+## Anstriche der Häuser: Putz, Sockel (accent), Markise und Farbtupfer (lack2), dazu die Holzteile
+const HOUSES := [
+	{"putz": "4f9a94", "accent": "2c5c60", "lack2": "b03a24", "rahmen": "efe6d0", "gesims": "efe6d0", "leiste": "e2d6bc", "laden": "f0b45a"},
+	{"putz": "d9a441", "accent": "8c3b22", "lack2": "2f6f8f", "rahmen": "2f5d57", "gesims": "f0e4c6", "leiste": "f0e4c6", "laden": "9fc4c0"},
+	{"putz": "c96f56", "accent": "6d2f2a", "lack2": "3f7a58", "rahmen": "f2ead8", "gesims": "f2ead8", "leiste": "e6d3b4", "laden": "e8e4da"},
+	{"putz": "8fae8b", "accent": "4a6350", "lack2": "c4622a", "rahmen": "f0ead6", "gesims": "7c3a26", "leiste": "e4dcc4", "laden": "d86a4a"},
+	{"putz": "e0d4b8", "accent": "3f6d86", "lack2": "a8321f", "rahmen": "3f6d86", "gesims": "3f6d86", "leiste": "cabb9a", "laden": "7fb0c4"},
+	{"putz": "d68f8a", "accent": "7a4a52", "lack2": "d0a028", "rahmen": "f4ecdc", "gesims": "f4ecdc", "leiste": "ecd9c2", "laden": "b8d0a8"},
+]
+
+
+## Anstrich eines Hauses Nr. i. band: Höhe des farbigen Sockels
+static func house(i: int, band := 0.0) -> Dictionary:
+	var out: Dictionary = HOUSES[posmod(i, HOUSES.size())].duplicate()
+	out["band"] = band
+	return out
+
+
+## Schrottwagen: Lack in den Farben alter Alltagswagen, mal mit fremder Haube (lack2)
+const JUNK := [
+	{"lack": "2f6f8f", "lack2": "b9b3a4"}, {"lack": "a8321f", "lack2": "a8321f"}, {"lack": "d0a028", "lack2": "3b4043"},
+	{"lack": "3f7a58", "lack2": "3f7a58"}, {"lack": "d8d2c2", "lack2": "9c3322"}, {"lack": "c4622a", "lack2": "c4622a"},
+	{"lack": "27406e", "lack2": "7f8a90"}, {"lack": "7fa9a6", "lack2": "7fa9a6"}, {"lack": "6b2233", "lack2": "c9b98c"},
+]
+
+
+## Material eines Schrottwagens Nr. i. burnt: ausgebrannt, der Lack ist ab
+static func junk(i: int, burnt := false) -> Dictionary:
+	var out: Dictionary = JUNK[posmod(i, JUNK.size())].duplicate()
+	out["schrott"] = 0.9 if burnt else 0.03 + 0.06 * (i % 4)
+	return out
+
+
 ## keep: aufheben und teilen; im Lack-Editor entsteht bei jedem Schieben ein neues.
 static func material(paint := {}, half := Vector3.ZERO, keep := true) -> ShaderMaterial:
 	var key := str(paint) + str(half)
@@ -99,8 +133,23 @@ static func material(paint := {}, half := Vector3.ZERO, keep := true) -> ShaderM
 		for i in 2:
 			a[i] = Vector4(f[2], f[1], w[1], w[2])
 			b[i].x = w[3]
+	var old: float = paint.get("schrott", 0.0)
+	if old > 0.0:
+		# Autolack mit Spiegelung wie bei den Wagen, aber ausgeblichen, verbeult und ohne Licht
+		if not paint.has("fern"):
+			half = Vector3(0.9, 0.72, 2.25)
+		for i in 3:
+			a[i] = Vector4(0.0, 0.36, 0.7, 0.42)
+			b[i].x = 0.12
+		b[16].w = 0.0
+		b[17].w = 0.0
+	elif paint.has("band"):
+		# Häuser: Schilder, Markisen und Brüstungen sollen Farbe zeigen, nicht nur Staub
+		for i in 3:
+			a[i] = Vector4(0.0, 0.7, 0.45, 0.15)
+			b[i].x = 0.10
 	var m := ShaderMaterial.new()
-	m.shader = _surface if half != Vector3.ZERO else _still
+	m.shader = _surface if half != Vector3.ZERO and old == 0.0 else _still
 	m.set_shader_parameter("grain", grain())
 	m.set_shader_parameter("base", base)
 	m.set_shader_parameter("look_a", a)
@@ -114,7 +163,11 @@ static func material(paint := {}, half := Vector3.ZERO, keep := true) -> ShaderM
 	m.set_shader_parameter("half_size", half)
 	m.set_shader_parameter("accent", Color(paint.get("accent", "1a1a1a")))
 	m.set_shader_parameter("pattern", paint.get("pattern", 0))
-	m.set_shader_parameter("raw", paint.get("raw", 0.0))
+	m.set_shader_parameter("band", paint.get("band", 0.0))
+	m.set_shader_parameter("raw", paint.get("raw", old))
+	if old > 0.0:
+		m.set_shader_parameter("low", paint.get("low", 0.72))
+		m.set_shader_parameter("zones", Vector4(0.15, 0.13, 0.11, 0.14))
 	m.set_shader_parameter("earth", _earth)
 	m.set_shader_parameter("fill", _fill)
 	if half != Vector3.ZERO:
@@ -123,6 +176,31 @@ static func material(paint := {}, half := Vector3.ZERO, keep := true) -> ShaderM
 	if keep:
 		_mats[key] = m
 	return m
+
+
+## Fenster, Türen, Gesimse, Rollläden und Feuertreppen (tools/blender/fassaden.py).
+## Anstrich: rahmen (Fenster und Türen), gesims (Dachgesims), leiste (Sockel und Bänder), laden (Rollläden), eisen
+static func trims(paint := {}) -> ShaderMaterial:
+	var cols := {}
+	for k in TRIM:
+		cols[k] = paint.get(k, TRIM[k])
+	var key := "zier" + str(cols)
+	if not _mats.has(key):
+		var tone: Array[Vector4] = []
+		# Lage im Stapel: Anstrich, ob das Bild auf Grau gebracht ist, Abblättern
+		for l in [["rahmen", true, 0.6], ["gesims", true, 0.5], ["leiste", true, 0.5], ["werk", false, 0.0], ["", false, 0.0], ["laden", false, 0.0], ["laden", false, 0.0], ["laden", false, 0.0], ["leiste", true, 0.3]]:
+			var c := Color(cols[l[0]] if l[0] else "ffffff").srgb_to_linear()
+			var g: float = 1.0 / 0.42 if l[1] else 1.0
+			tone.append(Vector4(c.r * g, c.g * g, c.b * g, l[2]))
+		var m := ShaderMaterial.new()
+		m.shader = load("res://shaders/fassade.gdshader")
+		m.set_shader_parameter("grain", grain())
+		m.set_shader_parameter("bild_f", load("res://assets/flaechen/fassade_f.webp"))
+		m.set_shader_parameter("bild_n", load("res://assets/flaechen/fassade_n.png"))
+		m.set_shader_parameter("tone", tone)
+		m.set_shader_parameter("earth", _earth)
+		_mats[key] = m
+	return _mats[key]
 
 
 ## Staubfarbe und Aufhellung der aktuellen Arena für alles Gebaute und alle Wagen.
@@ -137,7 +215,7 @@ static func tint(earth: Color, fill := 1.0) -> void:
 static func mirror(look: Dictionary) -> void:
 	_sky = {"sky": load("res://assets/himmel/%s.webp" % look.photo), "sky_tone": look.tone, "sky_low": look.low, "sky_gain": look.gain * (1.0 - 0.3 * look.night)}
 	for m: ShaderMaterial in _mats.values():
-		if m.shader == _surface:
+		if m.get_shader_parameter("half_size") is Vector3 and m.get_shader_parameter("half_size") != Vector3.ZERO:
 			for k in _sky:
 				m.set_shader_parameter(k, _sky[k])
 
@@ -179,8 +257,12 @@ static func parts(name: String) -> Array:
 static func mesh(name: String, paint := {}) -> Mesh:
 	var key := name + str(paint)
 	if not _meshes.has(key):
-		if name in ["wrack", "wrack1", "wrack2", "schrottstapel", "wuerfel"] and not paint.has("raw"):
-			paint = paint.merged({"raw": 0.3})  # liegt seit Jahren draußen
+		if name.begins_with("wrack") or name.begins_with("schrottstapel") or name == "wuerfel":
+			paint = junk(0).merged(paint, true)
+			if name.begins_with("schrottstapel"):
+				paint = paint.merged({"low": -2.0})
+			if name == "wrack4":
+				paint = paint.merged({"bild": "glutofen"})
 		var m: Mesh = parts(name)[0][1].duplicate()
 		m.surface_set_material(0, photo(OWN[name], paint) if OWN.has(name) else material(paint))
 		_meshes[key] = m
@@ -207,4 +289,10 @@ static func node(name: String, xf := Transform3D.IDENTITY, paint := {}) -> MeshI
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh(name, paint)
 	mi.transform = xf
+	for p in parts(name):
+		if p[0] == "zier":
+			var trim := MeshInstance3D.new()
+			trim.mesh = p[1]
+			trim.material_override = trims(paint)
+			mi.add_child(trim)
 	return mi

@@ -157,7 +157,7 @@ func _plateau() -> void:
 func _camp() -> void:
 	keep.append(Vector3(-86, 2, 15))
 	for t in [[Vector2(-95, -4), 80.0], [Vector2(-94, 11), 110.0]]:
-		_model("huette", _at(_ground(t[0].x, t[0].y), Vector3(0, t[1], 0)), {"lack": "8a5a44", "lack2": "6a7a74"}, [[Vector3(6.2, 3.4, 5.2), Vector3(0, 1.5, 0)]])
+		_model("huette", _at(_ground(t[0].x, t[0].y), Vector3(0, t[1], 0)), {"lack": "c4622a", "lack2": "3f8088"}, [[Vector3(6.2, 3.4, 5.2), Vector3(0, 1.5, 0)]])
 	var w := _ground(-82, -8)
 	add_child(Models.node("windpumpe", _at(w, Vector3(0, 60, 0))))
 	_block(Vector3(2.6, 9, 2.6), _at(w + Vector3(0, 4, 0)))

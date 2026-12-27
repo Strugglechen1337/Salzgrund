@@ -10,6 +10,8 @@ uniform vec3 base[22] : source_color;
 uniform vec4 look_a[22]; // Metall, Rauheit, Abrieb, Rost
 uniform vec4 look_b[22]; // Staub, Relief, Maßstab, Leuchten
 uniform vec3 half_size = vec3(0.0); // halbe Fahrzeugmaße, 0 = keine Schadenszonen
+uniform float band = 0.0; // Häuser: bis zu dieser Höhe ist der Putz in der zweiten Farbe (accent) gestrichen
+uniform float low = 0.0; // Schrottwagen: Mitte über dem Boden, ihr Ursprung liegt unten
 uniform vec3 accent : source_color = vec3(0.1);
 uniform int pattern = 0; // 1 Rennstreifen, 2 Tarnung, 3 Warnbalken, 4 zweifarbig, 5 Flammen, 6 Tiger, 7 Gold
 uniform vec3 earth : source_color = vec3(0.68, 0.61, 0.51); // Staub dieser Arena
@@ -139,13 +141,16 @@ void fragment() {
 	float chip = la.z > 0.0 ? smoothstep(0.0, 0.05, edge * 0.34 * la.z + field - lim) : 0.0;
 	float near_chip = la.z > 0.0 ? smoothstep(-0.12, 0.05, edge * 0.34 * la.z + field - lim - 0.02) : 0.0;
 	float run = texture(grain, vec2((op.x + op.z) * lb.z * 2.2, op.y * lb.z * 0.16)).r;
-	float rs = clamp(la.w * (near_chip * 0.8 + smoothstep(0.56, 0.78, run * 0.6 + a.r * 0.45) * 0.8 + (1.0 - ao) * 0.5) + burnt * smoothstep(0.35, 0.7, a.g) * 0.7 + raw_ * 0.55 * smoothstep(0.50, 0.66, a.r * 0.6 + b.g * 0.4), 0.0, 1.0);
+	float rs = clamp(la.w * (near_chip * 0.8 + smoothstep(0.56, 0.78, run * 0.6 + a.r * 0.45) * 0.8 * (1.0 - 0.85 * smoothstep(0.6, 0.9, abs(on.y))) + (1.0 - ao) * 0.5) + burnt * smoothstep(0.35, 0.7, a.g) * 0.7 + raw_ * 0.55 * smoothstep(0.50, 0.66, a.r * 0.6 + b.g * 0.4), 0.0, 1.0);
 	vec3 tint_ = base[id];
 	vec3 mark_ = accent;
 	if (half_size.x > 0.0 && id < 2) {
 		// Autolack satter: Die Filmkurve bleicht helle Farben sonst zu Pastell aus
 		tint_ = max(mix(vec3(dot(tint_, vec3(0.3, 0.55, 0.15))), tint_, 1.28), vec3(0.0)) * 0.80;
 		mark_ = max(mix(vec3(dot(mark_, vec3(0.3, 0.55, 0.15))), mark_, 1.28), vec3(0.0)) * 0.80;
+	}
+	if (id == 20 && op.y < band) {
+		tint_ = accent;
 	}
 	vec3 col = tint_ * (lc.x >= 0.0 ? 0.92 + 0.16 * a.g : 0.82 + 0.36 * (a.g * 0.65 + b.r * 0.35)) * cloth;
 	if (id == 11) {
@@ -219,6 +224,9 @@ void fragment() {
 			vec3 bf = textureGrad(stoff_f, vec3(face(op, k1) * 0.5, 5.0), face(px, k1) * 0.5, face(py, k1) * 0.5).rgb;
 			brick = base[21] * bf / 0.42;
 			col *= 0.80 + 0.32 * run;
+			// Wo die Farbe abgeplatzt ist, kommt grauer Putz zum Vorschein
+			col = mix(foto.rgb * vec3(0.80, 0.72, 0.60), col, smoothstep(0.25, 0.75, foto.a));
+			col *= 1.0 - 0.45 * smoothstep(0.035, 0.0, abs(op.y - band)) * step(0.01, band);
 		}
 	}
 	vec3 steel = id == 20 ? brick : vec3(0.30, 0.29, 0.28) * (id == 20 ? 1.0 : 0.7 + 0.6 * b.r);
@@ -237,7 +245,7 @@ void fragment() {
 		ao *= 1.0 - 0.4 * (1.0 - smoothstep(-0.1, 0.55, op.y));
 	} else {
 		// Wagen: Schweller und Räder tragen den Staub der Arena
-		float skirt = smoothstep(0.1, -0.95, op.y / max(half_size.y, 0.1) + (a.r - 0.5) * 0.9);
+		float skirt = smoothstep(0.1, -0.95, (op.y - low) / max(half_size.y, 0.1) + (a.r - 0.5) * 0.9);
 		d = max(d, skirt * 0.38 * (1.0 - lb.w));
 	}
 	col = mix(col, earth, d);

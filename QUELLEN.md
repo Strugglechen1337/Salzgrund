@@ -4,7 +4,7 @@ Salzgrund benutzt freie Werke anderer. Danke an alle, die sie teilen! Alles, was
 
 ## Wagen: CC BY 4.0
 
-[Namensnennung 4.0 International](https://creativecommons.org/licenses/by/4.0/deed.de). Die Modelle wurden verändert: auf Spielmaße gebracht, vereinfacht, in abreißbare Teile zerlegt, neu eingefärbt und um Waffen, Panzerung und Anbauten ergänzt (`tools/blender/wagen.py`, `tools/blender/cars.py`, `tools/wagen_bilder.py`).
+[Namensnennung 4.0 International](https://creativecommons.org/licenses/by/4.0/deed.de). Die Modelle wurden verändert: auf Spielmaße gebracht, vereinfacht, in abreißbare Teile zerlegt, neu eingefärbt und um Waffen, Panzerung und Anbauten ergänzt (`tools/blender/wagen.py`, `tools/blender/cars.py`, `tools/wagen_bilder.py`). Aus den Vorlagen von Wespe, Dromedar, Natter, Keiler und Glutofen sind auch die Schrottwagen und Schrottstapel in den Arenen gebaut (`tools/blender/wracks.py`).
 
 | Im Spiel | Vorlage | Urheber |
 |---|---|---|
@@ -20,13 +20,10 @@ Salzgrund benutzt freie Werke anderer. Danke an alle, die sie teilen! Alles, was
 
 [Poly Haven](https://polyhaven.com)
 
-- **Boden und Bauteile:** rocky_trail_02, mud_cracked_dry_03, coast_sand_01, cliff_side, asphalt_04, green_metal_rust, rusty_metal_02, metal_plate_02, concrete_wall_003, cracked_concrete_wall, red_brick, wood_planks_dirt, rusty_metal_04, rock_boulder_dry
+- **Boden und Bauteile:** rocky_trail_02, mud_cracked_dry_03, coast_sand_01, cliff_side, asphalt_04, green_metal_rust, rusty_metal_02, metal_plate_02, concrete_wall_003, peeling_painted_wall, red_brick, wood_planks_dirt, rusty_metal_04, rock_boulder_dry
 - **Himmel:** wasteland_clouds_puresky, kloofendal_48d_partly_cloudy_puresky, overcast_soil_puresky, quarry_04_puresky, rogland_clear_night
 - **Modelle:** boulder_01, namaqualand_boulder_03, namaqualand_boulder_04, old_tyre, Barrel_01, barrel_03, concrete_road_barrier_02, covered_car, metal_jerrycan, portable_generator, old_military_crate, wooden_crate_02, dead_tree_trunk_02
-
-## Autowracks in den Arenen: CC0
-
-[Low Poly Wrecked Car](https://mint.gg/free-3d-models/low-poly-wrecked-car) und [Low Poly Burnt Car Wreck](https://mint.gg/free-3d-models/low-poly-burnt-car-wreck) von [Mint](https://mint.gg), dort mit dem Mint Modeler (KI) erzeugt. Benutzt ist nur die Form, vereinfacht und mit den Oberflächen des Spiels belegt (`tools/blender/wasteland.py`).
+- **Häuser:** modular_urban_apartments_facade, modular_factory_facade, modular_fire_escape, rollershutter_door, rollershutter_window_01, rollershutter_window_03, exterior_aircon_unit, utility_box_01 (`tools/blender/fassaden.py`)
 
 ## Explosionen: CC0
 

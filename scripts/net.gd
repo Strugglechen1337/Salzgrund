@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND15"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND16"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 

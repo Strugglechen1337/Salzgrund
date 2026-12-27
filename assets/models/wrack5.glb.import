@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cqejfosvd8sjy"
-path="res://.godot/imported/wrack.glb-bc82e983097c6efcfa4444178d6db83b.scn"
+uid="uid://buphrth6bjtpp"
+path="res://.godot/imported/wrack5.glb-7faae1a3a9916e3ebf7c68c291abd6fc.scn"
 
 [deps]
 
-source_file="res://assets/models/wrack.glb"
-dest_files=["res://.godot/imported/wrack.glb-bc82e983097c6efcfa4444178d6db83b.scn"]
+source_file="res://assets/models/wrack5.glb"
+dest_files=["res://.godot/imported/wrack5.glb-7faae1a3a9916e3ebf7c68c291abd6fc.scn"]
 
 [params]
 

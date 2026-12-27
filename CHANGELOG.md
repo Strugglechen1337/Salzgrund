@@ -1,5 +1,17 @@
 # Änderungen
 
+## 1.2.0
+
+Schrottautos und Gebäude sind komplett neu: mehr Lack, mehr Farbe, mehr Details.
+
+- **Neue Schrottautos:** Sechs verschiedene Wracks statt zwei, in neun Lackfarben: offene Hauben, eingedrückte Dächer, gesplitterte Scheiben, blätternder Lack, und eines ist völlig ausgebrannt. Auch die Autostapel und die Schrottberge am Rand sind neu
+- **Neue Häuser:** Echte Fenster, Türen, Rollläden mit Graffiti, gestreifte Markisen, Zierleisten, Feuertreppen, Balkone und Klimageräte. Sechs Farbkombinationen, abblätternder Putz, richtige Bruchkanten
+- **Backsteinfabriken** mit Schornstein und Wasserturm stehen jetzt hinter der Stadt und der Raffinerie
+- **Mehr Farbe in allen Arenen:** Hallen, Hütten, Busse, Tankstelle und Kirche haben frischen, verwitterten Lack
+- **Versandete Stadt aufgeräumt:** Häuser stehen auf festen Fundamenten, und kein Strommast steckt mehr im Dach
+
+Alle Mitspieler brauchen 1.2.0. Dein Schrott, dein Ausbau, deine Meilensteine, Lackierungen und Tastenbelegungen bleiben erhalten.
+
 ## 1.1.0
 
 Schönere Arenen und Wagen, eine bessere Controller-Belegung und ein Knopf zum Beenden.

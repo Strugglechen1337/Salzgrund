@@ -666,10 +666,10 @@ func _model(name: String, xf: Transform3D, paint := {}, blocks := []) -> MeshIns
 	return mi
 
 
-## Autowrack: der Reihe nach verrostet, ausgebrannt, Limousine.
+## Schrottwagen: sechs Karosserien in neun Farben, jede sechste ausgebrannt.
 func _wreck(i: int, xf: Transform3D) -> void:
-	var look := {"lack": [["6d7f80", "4a2e22", "8a7a52"], ["8c8576", "3a2a24", "6f3a26"], ["7a4030", "50382a", "4d5a58"], ["5d6a4c", "42302a", "3e4650"]][i / 3 % 4][i % 3], "rost": "5e3b26"}
-	_model(["wrack1", "wrack2", "wrack"][i % 3], xf, look, [[Vector3(1.8, 1.8, 4.4), Vector3(0, 0.5, 0)]])
+	var kind := i % 6
+	_model("wrack%d" % kind, xf, Models.junk(i + i / 6 * 2, kind == 5), [[Vector3(1.8, 1.8, 4.4), Vector3(0, 0.5, 0)]])
 
 
 ## Auffahrt aus zwei Fahrbahnplatten: beginnt start Meter neben der Mitte in Höhe high und führt auf den Boden, Richtung yaw in Grad.

@@ -72,7 +72,7 @@ func _highway() -> void:
 			add_child(Models.node("pfeiler", _at(Vector3(p.x, top - 5.85, p.z))))
 			_block(Vector3(1.9, 6, 1.3), _at(Vector3(p.x, 2.4, p.z)))
 		add_child(Models.node("laterne", _at(Vector3(ROAD_X - 5.6 * s, height(ROAD_X, s * 58.0), s * 56.0), Vector3(0, 90.0 * s + 90.0, 5))))
-	add_child(Models.node("wrack2", _at(Vector3(ROAD_X + 2.8, ROAD_Y, 20.0), Vector3(0, 24, 0)), {"lack": "4a2e22"}))
+	add_child(Models.node("wrack2", _at(Vector3(ROAD_X + 2.8, ROAD_Y, 20.0), Vector3(0, 24, 0)), Models.junk(5)))
 	_block(Vector3(1.8, 1.4, 4.4), _at(Vector3(ROAD_X + 2.8, ROAD_Y + 0.7, 20.0), Vector3(0, 24, 0)))
 	pickup_spots.append_array([Vector3(ROAD_X, ROAD_Y + 1.2, -20), Vector3(ROAD_X - 2.5, ROAD_Y + 1.2, 22), Vector3(ROAD_X, 1.4, 0), Vector3(ROAD_X, 1.4, -21), Vector3(ROAD_X, 1.4, 21)])
 
@@ -112,13 +112,13 @@ func _refinery() -> void:
 
 func _scrapyard() -> void:
 	keep.append(Vector3(-46, 54, 25))
-	var cols := ["6f3a26", "4d5a58", "8a7a52", "3e4650", "7d2f22", "8c8576"]
+	var cols := ["a8321f", "2f6f8f", "d0a028", "3f7a58", "c4622a", "7fa9a6"]
 	var rows := [[-60, 44, 10], [-60, 52, -8], [-60, 60, 6], [-49, 40, 96], [-40, 40, 84], [-46, 54, 20], [-35, 50, 4], [-35, 58, -12], [-46, 68, 92], [-55, 70, 80]]
 	for i in rows.size():
 		var r: Array = rows[i]
 		var p := _ground(r[0], r[1])
 		var xf := _at(p, Vector3(0, r[2], 0))
-		add_child(Models.node("schrottstapel", xf, {"lack": cols[i % 6], "lack2": cols[(i * 2 + 1) % 6]}))
+		add_child(Models.node(["schrottstapel", "schrottstapel2"][i % 2], xf, {"lack": cols[i % 6], "lack2": cols[(i * 2 + 1) % 6], "weiss": cols[(i + 3) % 6], "warn": cols[(i * 5 + 2) % 6]}))
 		_block(Vector3(1.9, 2.8, 4.6), xf * Transform3D(Basis.IDENTITY, Vector3(0, 1.3, 0)))
 	var tp := _ground(-66, 72)
 	add_child(Models.node("wachturm", _at(tp, Vector3(0, -40, 0))))
@@ -139,7 +139,7 @@ func _camp() -> void:
 	keep.append(Vector3(85, 32, 17))
 	for t in [[Vector2(92, 24), -70.0], [Vector2(94, 38), -110.0], [Vector2(80, 44), 170.0]]:
 		var xf := _at(_ground(t[0].x, t[0].y), Vector3(0, t[1], 0))
-		add_child(Models.node("huette", xf, {"lack": "6a7a74", "lack2": "8c4a2c"}))
+		add_child(Models.node("huette", xf, {"lack": "3f8088", "lack2": "b5432a"}))
 		_block(Vector3(6.2, 3.4, 5.2), xf * Transform3D(Basis.IDENTITY, Vector3(0, 1.5, 0)))
 	var w := _ground(74, 24)
 	add_child(Models.node("windpumpe", _at(w, Vector3(0, 30, 0))))

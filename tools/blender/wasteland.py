@@ -205,119 +205,10 @@ def rack(k):
 
 # ------------------------------------------------------------ Schrott
 
-def crush(k, start, sy, seedv, amount=0.16):
-    """Alle Teile ab start zusammendrücken und verbeulen."""
-    off = Vector((seedv * 3.1, seedv * 1.7, 0))
-    for ob in k.parts[start:]:
-        for v in ob.data.vertices:
-            n = noise.noise_vector(v.co * 0.9 + off) * amount + noise.noise_vector(v.co * 2.6 + off) * amount * 0.4
-            v.co = Vector((v.co.x + n.x, v.co.y + n.y, max(0.0, v.co.z * (sy if v.co.z > 0.9 else 1.0) + (0.9 * (1 - sy) if v.co.z > 0.9 else 0) + n.z * 0.7)))
-
-
-def sedan(k, m="lack", seedv=1, sy=0.72, wheels=True):
-    """Ausgeschlachtete Limousine, Boden bei y = 0."""
-    n0 = len(k.parts)
-    rnd = random.Random(seedv)
-    b = cars.Body(k, [(-2.25, 0.74), (-1.9, 0.86), (0, 0.9), (1.9, 0.87), (2.25, 0.8)], [(-2.25, 0.3), (-1.8, 0.2), (1.8, 0.2), (2.25, 0.32)],
-                  [(-2.25, 0.62), (-1.0, 0.78), (2.25, 0.8)], [(-2.25, 0.66), (-2.0, 0.75), (-0.9, 0.88), (1.3, 0.9), (2.25, 0.86)], m)
-    b.wheel_y = 0.22
-    b.build((-1.4, 1.4), 0.42, 30)
-    ring = cars.cabin(k, (-0.85, 1.35), (-0.15, 0.85), 0.78, 0.62, 0.87, 1.36, m, b_post=(0.45,))
-    k.parts[-1]
-    for s in (-1, 1):
-        for z in (-1.4, 1.4):
-            if wheels and rnd.random() < 0.55:
-                k.lathe("felge", [(0.3, -0.09), (0.26, -0.08), (0.2, 0.0), (0.1, 0.03), (0, 0.03)], (s * 0.76, 0.28, z), (0, 0, 90), 18)
-        k.lathe("dunkel", [(0.1, 0), (0.09, 0.03), (0, -0.05)], (s * 0.58, 0.6, -2.24), (90, 0, 0), 14)
-    k.box("dunkel", (0.8, 0.14, 0.05), (0, 0.56, -2.25), bev=0.01)
-    crush(k, n0, sy, seedv)
-    return n0
-
-
 def move(k, start, pos, r):
     M = Matrix.Translation(Vector((pos[0], -pos[2], pos[1]))) @ k.rot(*r)
     for ob in k.parts[start:]:
         ob.data.transform(M)
-
-
-def wreck_stack(k):
-    """Drei gepresste Wracks übereinander, unten am flachsten."""
-    y = 0.0
-    for m, name, seedv, sy, pos, r in (("lack", "wrack1", 1, 0.50, (0, 0), (0, 3, 0)), ("lack2", "wrack2", 2, 0.55, (0.1, 0.12), (1.5, 176, 1)), ("lack", "wrack1", 3, 0.7, (-0.1, -0.15), (-1.5, 7, -2))):
-        n0 = len(k.parts)
-        base = rusty_kind if name == "wrack1" else burnt_kind
-        foreign_wreck(k, name, lambda *a, m=m: {"lack": m, "gummi": "gummi"}.get(base(*a), "dunkel"), (2.42, 2.75, 2.42) if name == "wrack1" else (2.3, 2.45, 2.42), 2700)
-        crush(k, n0, sy, seedv, 0.07)
-        top = max(v.co.z for o in k.parts[n0:] for v in o.data.vertices)
-        move(k, n0, (pos[0], y, pos[1]), r)
-        y += top * 0.84
-
-
-def wreck(k):
-    move(k, sedan(k, "lack", 6, 0.8), (0, -0.12, 0), (2, 0, 5))
-    k.box("rost", (1.1, 0.03, 0.8), (0.5, 0.95, -1.6), (-28, 12, 6), 0.01)
-
-
-def foreign_wreck(k, name, kind, scale, faces, lean=(0, 0, 0)):
-    """Form eines freien Wracks (CC0, siehe QUELLEN.md). Statt des Bildes bekommt jede Fläche einen Werkstoff des Spiels:
-    kind(r, g, b, x, y, z) wählt ihn nach der Bildfarbe (linear) und dem Ort."""
-    n0 = len(k.parts)
-    src = wagen.Vorlage(k, name, lambda p: (-p.x * scale[0], p.z * scale[1], p.y * scale[2]))
-    pic = next(i for i in bpy.data.images if "diffuse" in i.name)
-    w, h = pic.size
-    px = np.empty(w * h * 4, np.float32)
-    pic.pixels.foreach_get(px)
-    px = px.reshape(h, w, 4)[..., :3]
-    o = next(iter(src.obs.values()))
-    # Erst verschweißen, sonst reißen die Bleche beim Verkleinern auseinander
-    bm = bmesh.new()
-    bm.from_mesh(o.data)
-    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=0.004)
-    bm.to_mesh(o.data)
-    bm.free()
-    mod = o.modifiers.new("d", "DECIMATE")
-    mod.ratio = faces / sum(len(p.vertices) - 2 for p in o.data.polygons)
-    me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
-    o.modifiers.clear()
-    o.data = me
-    low = min(v.co.z for v in me.vertices)
-    me.transform(Matrix.Translation((0, 0, -low)))
-    uv = me.uv_layers[0].data
-    mats = []
-    for p in me.polygons:
-        q = [uv[i].uv for i in p.loop_indices]
-        q.append(sum(q, Vector((0, 0))) / len(q))
-        c = sum(px[int(a.y % 1 * (h - 1)), int(a.x % 1 * (w - 1))] for a in q) / len(q)
-        c = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
-        mats.append(kind(*c, *src.pos(p.center)))
-    for m in dict.fromkeys(mats):
-        order = iter(range(len(o.data.polygons)))
-        part = src.split(o, lambda *_: mats[next(order)] == m)
-        mats = [q for q in mats if q != m]
-        src.take(part, m)
-    move(k, n0, (0, -0.05, 0), lean)
-
-
-def rusty_kind(r, g, b, x, y, z):
-    if r > 1.5 * b:
-        return "lack"  # Rost und Lackreste zeichnet das Material selbst, feiner als jede Fläche
-    if y > 0.82 and -1.0 < z < 1.75 and max(r, g, b) < 0.5:
-        return "glas"
-    if y < 0.68 and abs(x) > 0.6 and min(abs(z + 1.45), abs(z - 1.4)) < 0.42:
-        return "gummi"
-    return "dunkel" if max(r, g, b) < 0.09 else "lack"
-
-
-def burnt_kind(r, g, b, x, y, z):
-    return "lack"
-
-
-def wreck_rusty(k):
-    foreign_wreck(k, "wrack1", rusty_kind, (2.42, 2.75, 2.42), 9000, (1, 0, 2))
-
-
-def wreck_burnt(k):
-    foreign_wreck(k, "wrack2", burnt_kind, (2.3, 2.45, 2.42), 9000, (-1, 0, -2))
 
 
 def tanker(k):
@@ -676,7 +567,7 @@ def grass(k):
 ALL = {
     "fahrbahn": lambda k: deck(k, False), "fahrbahn_bruch": lambda k: deck(k, True), "pfeiler": pillar, "bruecke": truss,
     "tank": storage, "kolonne": column, "rohrbruecke": rack,
-    "schrottstapel": wreck_stack, "wrack": wreck, "wrack1": wreck_rusty, "wrack2": wreck_burnt, "tanklaster": tanker, "reifenstapel": tyres, "barrikade": barricade, "huette": hut, "wachturm": tower,
+    "tanklaster": tanker, "reifenstapel": tyres, "barrikade": barricade, "huette": hut, "wachturm": tower,
     "mast": pylon, "faesser": drums, "feuertonne": firebarrel, "kiste": crate, "container": container, "rampe": ramp,
     "windpumpe": windpump, "windrotor": windrotor, "laterne": lamp_post,
     "fels0": rock(2), "fels1": rock(6), "fels2": rock(11), "nadel0": spire(3), "nadel1": spire(7), "baum0": dead_tree(4), "baum1": dead_tree(9), "gras": grass,

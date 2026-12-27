@@ -114,7 +114,7 @@ func _crane() -> void:
 	add_child(trolley)
 	load_ = AnimatableBody3D.new()
 	load_.sync_to_physics = false
-	load_.add_child(Models.node("wrack", _at(Vector3(0, -0.6, 0)), {"lack": "4d5a58"}))
+	load_.add_child(Models.node("wrack1", _at(Vector3(0, -0.6, 0)), Models.junk(2)))
 	var cs := CollisionShape3D.new()
 	var b := BoxShape3D.new()
 	b.size = Vector3(1.8, 1.4, 4.4)
@@ -129,7 +129,7 @@ func _crane() -> void:
 
 ## Reihen aus Altwagen, Würfeln und Containern bilden Gassen.
 func _lanes() -> void:
-	var cols := ["6f3a26", "4d5a58", "8a7a52", "3e4650", "7d2f22", "8c8576"]
+	var cols := ["a8321f", "2f6f8f", "d0a028", "3f7a58", "c4622a", "7fa9a6"]
 	var cubes: Array[Transform3D] = []
 	var n := 0
 	# Mitte, Richtung, Zahl der Stapel
@@ -151,9 +151,9 @@ func _lanes() -> void:
 				_block(Vector3(4.0, 3.0, 4.0), _at(p + Vector3(0, 1.2, 0)))
 			else:
 				var xf := _at(p, Vector3(0, r[1] + rng.randf_range(-7, 7), 0))
-				_model("schrottstapel", xf, {"lack": cols[n % 6], "lack2": cols[(n * 2 + 1) % 6]}, [[Vector3(1.9, 2.8, 4.6), Vector3(0, 1.3, 0)]])
-	_many(Models.mesh("wuerfel", {"lack": "6f3a26", "lack2": "4d5a58"}), cubes, 0.0)
-	for t in [[Vector2(20, 60), 20.0, "7a7c62"], [Vector2(-78, 20), 84.0, "8a6a30"], [Vector2(30, -84), 100.0, "4d5654"]]:
+				_model(["schrottstapel", "schrottstapel2"][n / 2 % 2], xf, {"lack": cols[n % 6], "lack2": cols[(n * 2 + 1) % 6], "weiss": cols[(n + 3) % 6], "warn": cols[(n * 5 + 2) % 6]}, [[Vector3(1.9, 2.8, 4.6), Vector3(0, 1.3, 0)]])
+	_many(Models.mesh("wuerfel", {"lack": "a8321f", "lack2": "2f6f8f"}), cubes, 0.0)
+	for t in [[Vector2(20, 60), 20.0, "3f7a58"], [Vector2(-78, 20), 84.0, "d0a028"], [Vector2(30, -84), 100.0, "2f6f8f"]]:
 		var xf := _at(_ground(t[0].x, t[0].y), Vector3(0, t[1], 0))
 		_model("bus", xf, {"lack": t[2], "lack2": "7c3a24"}, [[Vector3(2.6, 3.0, 11.0), Vector3(0, 1.5, 0)]])
 		keep.append(Vector3(t[0].x, t[0].y, 9))
@@ -218,14 +218,14 @@ func _clutter() -> void:
 
 ## Schrottberge hinter dem Zaun.
 func _heaps() -> void:
-	for kind in 3:
+	for kind in 4:
 		var xfs: Array[Transform3D] = []
-		for i in 110:
+		for i in 82:
 			var at := rim(WALL + 7.0 + 24.0 * rng.randf(), rng.randf() * rim_long(WALL))
 			var s := rng.randf_range(1.1, 2.0)
 			var p := Vector3(at[0].x, far_height(at[0].x, at[0].y) - 0.7 * s, at[0].y)
 			xfs.append(Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-0.4, 0.4))) * Basis.from_scale(Vector3.ONE * s), p))
-		_many(Models.mesh(["schrottstapel", "wuerfel", "wrack"][kind], {"lack": ["7a4a30", "5a625c", "8a7a52"][kind], "lack2": ["4a5250", "7a3a26", "4a5250"][kind]}), xfs, 0.0)
+		_many(Models.mesh(["schrottstapel_fern", "wuerfel", "wrack_fern0", "wrack_fern1"][kind], Models.junk([1, 7, 2, 0][kind]).merged({"fern": 1})), xfs, 0.0)
 	for t in [0.12, 0.38, 0.6, 0.87]:
 		var at := rim(WALL + 34.0, t * rim_long(WALL))
 		_model("kran", _at(Vector3(at[0].x, far_height(at[0].x, at[0].y) - 2.0, at[0].y), Vector3(0, t * 720.0, 0)), {"warn": "8a6a30"})

@@ -32,7 +32,7 @@ STACK = [
     ("rusty_metal_02", 0.5, 1.1, 0.9, 1),        # 1 Rost
     ("metal_plate_02", 0.6, 1.5, 0.5, 0),        # 2 blanker Stahl
     ("concrete_wall_003", 0.4, 1.5, 0.8, 0),     # 3 Beton
-    ("cracked_concrete_wall", 0.3, 1.0, 0.8, 0), # 4 Putz
+    ("peeling_painted_wall", 0.2, 1.1, 0.5, 3),  # 4 gestrichener Putz, Deckkraft = wo die Farbe noch hält
     ("red_brick", 0.5, 1.1, 0.9, 0),             # 5 Ziegel
     ("wood_planks_dirt", 0.4, 1.2, 0.8, 0),      # 6 Holz
     ("rusty_metal_04", 0.3, 1.0, 0.6, 2),        # 7 abgeplatzter Lack, Deckkraft = Rostmaske
@@ -113,6 +113,11 @@ def stack(src, size=1024):
             red = blur(raw[..., 0] - raw[..., 2], 1.2)
             lo, hi = np.percentile(red, [4, 96])
             a = np.clip((red - lo) / (hi - lo), 0, 1)
+        elif kind == 3:
+            red = blur(raw[..., 0] / np.maximum(raw.sum(2), 0.01), 0.8)
+            lo, hi = np.percentile(red, [1, 60])
+            a = np.clip((red - lo) / (hi - lo) * 1.6 - 0.4, 0, 1)
+            col = np.clip(col / (col * a[..., None]).sum((0, 1)) * a.sum() * 0.42, 0.005, 1)
         else:
             h = read(base + "_displacement.jpg", size, True)
             lo, hi = np.percentile(h, [0.2, 99.8])
@@ -125,6 +130,56 @@ def stack(src, size=1024):
         print(ref, "Rauheit", round(float(arm[..., 1].mean()), 2), "Farbe", col.mean((0, 1)).round(3), flush=True)
     webp(f"{OUT}/stoff_f.webp", np.vstack(cols))
     png(f"{OUT}/stoff_n.png", np.vstack(norms))
+
+
+# Fassadenteile (tools/blender/fassaden.py): Ordner, Bildname, Art. Vier Einträge teilen sich eine Lage.
+# grau: auf mittleres Grau gebracht, die Farbe gibt das Spiel; zwei: dasselbe für zwei verschieden helle Bereiche; echt: Farbe bleibt
+APART, WORK = "modular_urban_apartments_facade", "modular_factory_facade"
+FASSADE = [
+    [(APART, APART + "_objects", "grau")], [(APART, APART + "_trim_02", "grau")], [(APART, APART + "_trim_01", "zwei")], [(WORK, WORK + "_windows", "echt")],
+    [("utility_box_01", "utility_box_01", "echt"), ("exterior_aircon_unit", "exterior_aircon_unit_rusted_01", "echt"), ("modular_fire_escape", "modular_fire_escape_01", "grau"), ("modular_fire_escape", "modular_fire_escape_02", "grau")],
+    [("rollershutter_door", "rollershutter_door_graffiti", "echt")], [("rollershutter_window_01", "rollershutter_window_01_graffiti", "echt")],
+    [("rollershutter_window_03", "rollershutter_window_03", "echt"), ("rollershutter_door", "rollershutter_door", "echt"), (WORK, WORK + "_doors", "echt"), ("rollershutter_window_03", "rollershutter_window_03_graffiti", "echt")],
+    [(WORK, WORK + "_trim_01", "grau")],
+]
+
+
+def fassade(src, size=1024):
+    """fassade_f.webp: Farbe, Rauheit; fassade_n.png: Neigung x, y, Verschattung, Metall."""
+    cols, norms = [], []
+    for sheet in FASSADE:
+        s = size if len(sheet) == 1 else size // 2
+        f, n4 = [], []
+        for ref, pic, kind in sheet:
+            d = os.path.join(src, ref, "textures")
+
+            def find(key):
+                for stem in (pic, pic.replace("_graffiti", ""), pic.replace("_rusted", "")):
+                    p = os.path.join(d, f"{stem}_{key}_1k.jpg")
+                    if os.path.exists(p):
+                        return p
+                raise SystemExit(f"{pic}: kein Bild {key}")
+            col = linear(read(find("diff"), s))
+            grey = col.mean(2)
+            if kind == "grau":
+                g = grey / max(np.median(grey), 0.001) * 0.42
+                col = np.clip(0.42 * (np.maximum(g, 0.004) / 0.42) ** 0.8, 0.01, 1)[..., None].repeat(3, 2)
+            elif kind == "zwei":
+                red = col[..., 0] / np.maximum(col.sum(2), 0.001) > 0.42
+                g = np.zeros_like(grey)
+                for m in (red, ~red):
+                    g[m] = grey[m] / np.median(grey[m]) * 0.42
+                col = np.clip(g, 0.01, 1)[..., None].repeat(3, 2)
+            arm = read(find("arm"), s)
+            n = read(find("nor_gl"), s) * 2 - 1
+            n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 0.01)
+            f.append(np.dstack([gamma(col), arm[..., 1]]))
+            n4.append(np.dstack([n[..., 0] * 0.5 + 0.5, -n[..., 1] * 0.5 + 0.5, arm[..., 0], arm[..., 2]]))
+            print(pic, kind, "Farbe", col.mean((0, 1)).round(2), "Metall", round(float(arm[..., 2].mean()), 2), flush=True)
+        for a, out in ((f, cols), (n4, norms)):
+            out.append(a[0] if len(a) == 1 else np.vstack([np.hstack(a[:2]), np.hstack(a[2:])]))
+    webp(f"{OUT}/fassade_f.webp", np.vstack(cols))
+    png(f"{OUT}/fassade_n.png", np.vstack(norms))
 
 
 def part(src, name, ref, even):
@@ -146,9 +201,11 @@ def part(src, name, ref, even):
 
 
 if __name__ == "__main__":
-    for k in sys.argv[2:] or [*LIST, "stoff", *PARTS]:
+    for k in sys.argv[2:] or [*LIST, "stoff", "fassade", *PARTS]:
         if k == "stoff":
             stack(sys.argv[1])
+        elif k == "fassade":
+            fassade(sys.argv[1])
         elif k in PARTS:
             part(sys.argv[1], k, *PARTS[k])
         else:

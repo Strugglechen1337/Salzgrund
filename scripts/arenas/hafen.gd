@@ -172,4 +172,6 @@ func _beyond_wrecks() -> void:
 	_many(Models.mesh("container", {"lack": "6e3624", "rost": "4a281c"}), xfs, 0.0)
 	for t in [0.08, 0.34, 0.62, 0.85]:
 		var at := rim(WALL + 28.0, t * rim_long(WALL))
+		var brick := rim(WALL + 30.0, fposmod(t + 0.13, 1.0) * rim_long(WALL))
+		_model("fabrik", _at(Vector3(brick[0].x, far_height(brick[0].x, brick[0].y) - 1.5, brick[0].y), Vector3(0, t * 540.0, 0)), Models.house(int(t * 10.0)))
 		_model("kran", _at(Vector3(at[0].x, far_height(at[0].x, at[0].y) - 1.5, at[0].y), Vector3(0, t * 540.0, 0)), {"warn": "8a6a30"})

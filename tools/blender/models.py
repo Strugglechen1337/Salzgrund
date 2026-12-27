@@ -334,11 +334,12 @@ import ausbau  # noqa: E402
 import werkstatt  # noqa: E402
 import felsen  # noqa: E402
 import schiff  # noqa: E402
+import wracks  # noqa: E402
 KIT = sys.modules[__name__]
-OWN_PICTURE = ("fahrzeug2", "fahrzeug3", "rad_amboss")  # mit Bildern aus tools/wagen_bilder.py
+OWN_PICTURE = ("fahrzeug2", "fahrzeug3", "rad_amboss", "wrack4", "haus0", "haus1", "haus2", "kirche", "fabrik")  # mit Bildern aus tools/wagen_bilder.py
 WALLS = ("container", "tank", "kolonne", "tanklaster")
 SMALL = ("mast", "windpumpe", "bruecke", "kran", "flutlicht", "foerderband", "schornstein")  # viele dünne Stäbe, Teilen brächte nichts
-MODELS = {"rad": lambda k: k.wheel(), "rad2": lambda k: k.wheel_wide(), "rad_amboss": cars.rad_amboss, "rad_kojote": cars.rad_kojote, **cars.ALL, **wasteland.ALL, **ruins.ALL, **extras.ALL, **ausbau.ALL, **werkstatt.ALL, **felsen.ALL, **schiff.ALL}
+MODELS = {"rad": lambda k: k.wheel(), "rad2": lambda k: k.wheel_wide(), "rad_amboss": cars.rad_amboss, "rad_kojote": cars.rad_kojote, **cars.ALL, **wasteland.ALL, **ruins.ALL, **extras.ALL, **ausbau.ALL, **werkstatt.ALL, **felsen.ALL, **schiff.ALL, **wracks.ALL}
 
 
 def finish(name):

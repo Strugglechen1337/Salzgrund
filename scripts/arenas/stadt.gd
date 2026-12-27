@@ -65,17 +65,16 @@ func furnish() -> void:
 
 
 func _houses() -> void:
-	var roof := [[Vector3(8.0, 3.9, 9.6), Vector3(-2.4, 1.95, 0)], [Vector3(4.6, 2.0, 9.0), Vector3(3.8, 1.0, 0)]]
-	var corner := [[Vector3(6.6, 7.2, 9.2), Vector3(-2.2, 3.6, 0)], [Vector3(4.6, 6.4, 5.0), Vector3(3.3, 3.2, 2.1)], [Vector3(4.2, 1.3, 4.0), Vector3(3.4, 0.6, -2.4)]]
+	var roof := [[Vector3(8.0, 3.9, 9.6), Vector3(-2.4, 1.95, 0)], [Vector3(4.6, 2.0, 9.0), Vector3(3.8, 1.0, 0)], [Vector3(12.3, 2.0, 9.3), Vector3(0, -1.0, 0)]]
+	var corner := [[Vector3(6.6, 7.2, 9.2), Vector3(-2.2, 3.6, 0)], [Vector3(4.6, 6.4, 5.0), Vector3(3.3, 3.2, 2.1)], [Vector3(4.2, 1.3, 4.0), Vector3(3.4, 0.6, -2.4)], [Vector3(11.4, 2.0, 9.4), Vector3(0, -1.0, 0)]]
 	var bones := [[Vector3(15.2, 7.6, 11.0), Vector3(0, 8.3, 0)], [Vector3(3.4, 3.6, 5.0), Vector3(-5.2, 1.8, -0.4)], [Vector3(3.4, 2.4, 1.6), Vector3(-5.2, 1.0, 4.0)]]
 	for x in [-7.0, -3.4, 3.4, 7.0]:
 		for z in [-5.0, 0.0, 5.0]:
 			bones.append([Vector3(0.7, 4.6, 0.7), Vector3(x, 2.3, z)])
-	var plaster := ["b7a27f", "a98f74", "9c9a86", "b08a62", "8f8a80"]
 	# Modell, Ort, Drehung, Tiefe im Sand
 	var list := [
 		["haus1", Vector2(20, -14), 180.0, 0.5], ["haus1", Vector2(-13, -16), 90.0, 0.9], ["haus2", Vector2(-20, 58), 0.0, 0.3], ["haus2", Vector2(48, -8), 90.0, 0.2], ["haus0", Vector2(-38, 48), 0.0, 1.9],
-		["haus0", Vector2(62, -31), 180.0, 1.9], ["haus1", Vector2(20, 46), -90.0, 1.2], ["haus0", Vector2(18, 72), 180.0, 1.9], ["haus1", Vector2(-40, -12), 0.0, 0.7], ["haus2", Vector2(-34, -52), 90.0, 0.4],
+		["haus0", Vector2(62, -31), 180.0, 1.9], ["haus1", Vector2(20, 46), -90.0, 1.2], ["haus0", Vector2(21, 72), 180.0, 1.9], ["haus1", Vector2(-40, -12), 0.0, 0.7], ["haus2", Vector2(-34, -52), 90.0, 0.4],
 		["haus1", Vector2(22, -52), 0.0, 0.8], ["haus0", Vector2(-14, -72), 90.0, 1.0], ["haus1", Vector2(-46, 24), 180.0, 1.0], ["haus0", Vector2(74, 24), 90.0, 1.2], ["haus2", Vector2(52, 58), 60.0, 0.6],
 		["haus1", Vector2(80, -4), -90.0, 2.2], ["haus1", Vector2(-74, 40), 45.0, 2.6], ["haus0", Vector2(46, -76), 30.0, 1.5]]
 	for i in list.size():
@@ -83,7 +82,7 @@ func _houses() -> void:
 		var p := _ground(h[1].x, h[1].y)
 		p.y = minf(p.y, 1.6) - h[3]
 		var xf := _at(p, Vector3(rng.randf_range(-1.5, 1.5), h[2], rng.randf_range(-1.5, 1.5)))
-		_model(h[0], xf, {"putz": plaster[i % plaster.size()], "lack2": "7c3a24"}, {"haus0": roof, "haus1": corner, "haus2": bones}[h[0]])
+		_model(h[0], xf, Models.house(i * 5 + i / 6, h[3] + 1.0 if h[0] != "haus2" else 0.0), {"haus0": roof, "haus1": corner, "haus2": bones}[h[0]])
 		keep.append(Vector3(h[1].x, h[1].y, 10))
 		if h[0] == "haus2":
 			pickup_spots.append(xf * Vector3(0, h[3] + 1.2, 0))
@@ -91,7 +90,7 @@ func _houses() -> void:
 			pickup_spots.append(xf * Vector3(-2.6, 5.1, 0))
 	for t in [Vector2(12, -32), Vector2(-8, 26), Vector2(-60, -8), Vector2(40, 40), Vector2(-26, -34), Vector2(66, 44)]:
 		var xf := _at(_ground(t.x, t.y) - Vector3(0, 0.3, 0), Vector3(0, rng.randf() * 360.0, 0))
-		_model("truemmer", xf, {"putz": plaster[0]}, [[Vector3(4.6, 1.9, 4.0), Vector3(0, 0.7, 0)]])
+		_model("truemmer", xf, {"putz": "c96f56"}, [[Vector3(4.6, 1.9, 4.0), Vector3(0, 0.7, 0)]])
 		keep.append(Vector3(t.x, t.y, 6))
 
 
@@ -102,7 +101,7 @@ func _station() -> void:
 		for z in [-2.2, 2.2]:
 			blocks.append([Vector3(0.7, 5, 0.7), Vector3(x, 2.4, z)])
 		blocks.append([Vector3(0.9, 1.7, 2.6), Vector3(x, 0.8, 0)])
-	_model("tankstelle", xf, {"lack": "8f8a80", "lack2": "8f2f1c"}, blocks)
+	_model("tankstelle", xf, {"lack": "2f7f8c", "lack2": "c23a20", "weiss": "e8e0cc", "raw": 0.0}, blocks)
 	keep.append(Vector3(34, 26, 13))
 	for z in [-5.6, 5.8]:
 		_drum(xf * Vector3(5.6, 0, z))
@@ -113,7 +112,7 @@ func _station() -> void:
 
 func _church() -> void:
 	var xf := _at(_ground(-66, -62) - Vector3(0, 0.6, 0), Vector3(0, 30, 2.5))
-	_model("kirche", xf, {"putz": "a89c88"}, [[Vector3(7, 13, 7), Vector3(0, 6.5, 0)], [Vector3(0.6, 3.6, 11), Vector3(-4.6, 1.8, 8.5)], [Vector3(0.6, 2.4, 11), Vector3(4.6, 1.2, 8.5)]])
+	_model("kirche", xf, {"putz": "efe3c8", "accent": "b8a888", "weiss": "d8a848", "lack2": "3f7f78", "rahmen": "3f6d64", "gesims": "f4ecd8", "leiste": "f0e6cc", "band": 1.6}, [[Vector3(7, 13, 7), Vector3(0, 6.5, 0)], [Vector3(0.6, 3.6, 11), Vector3(-4.6, 1.8, 8.5)], [Vector3(0.6, 2.4, 11), Vector3(4.6, 1.2, 8.5)]])
 	keep.append(Vector3(-66, -62, 10))
 	var nave := xf * Vector3(0, 0, 8.5)
 	keep.append(Vector3(nave.x, nave.z, 7))
@@ -172,9 +171,9 @@ func _pits() -> void:
 func _clutter() -> void:
 	# Ein Bus steckt mit der Schnauze im Sand: Das Dach ist eine Schanze
 	var ramp := _at(_ground(4, -40) + Vector3(0, -1.55, 0), Vector3(15, 180, 0))
-	_model("bus", ramp, {"lack": "7d7a5c", "lack2": "7c3a24"}, [[Vector3(2.8, 3.1, 11.0), Vector3(0, 1.5, 0)]])
+	_model("bus", ramp, {"lack": "d0a028", "lack2": "7c3a24"}, [[Vector3(2.8, 3.1, 11.0), Vector3(0, 1.5, 0)]])
 	keep.append(Vector3(4, -40, 9))
-	for t in [[Vector2(-60, 14), 82.0, "8a6a30"], [Vector2(12, 32), 30.0, "5d6a66"]]:
+	for t in [[Vector2(-60, 14), 82.0, "2f7f8c"], [Vector2(12, 32), 30.0, "b5432a"]]:
 		var xf := _at(_ground(t[0].x, t[0].y) - Vector3(0, 0.5, 0), Vector3(2, t[1], 4))
 		_model("bus", xf, {"lack": t[2], "lack2": "7c3a24"}, [[Vector3(2.6, 3.0, 11.0), Vector3(0, 1.5, 0)]])
 		keep.append(Vector3(t[0].x, t[0].y, 8))
@@ -220,9 +219,9 @@ func _clutter() -> void:
 func _beyond() -> void:
 	for i in 22:
 		var at := rim(WALL + rng.randf_range(12.0, 46.0), (i + rng.randf_range(-0.3, 0.3)) / 22.0 * rim_long(WALL))
-		var name: String = ["haus2", "haus1", "haus2", "haus0", "haus1", "kirche"][i % 6]
+		var name: String = ["haus2", "haus1", "fabrik", "haus0", "haus1", "kirche"][i % 6]
 		var p := Vector3(at[0].x, far_height(at[0].x, at[0].y) - rng.randf_range(3.0, 6.0), at[0].y)
-		_model(name, _at(p, Vector3(rng.randf_range(-4, 4), rng.randf() * 360.0, rng.randf_range(-4, 4))), {"putz": ["b7a27f", "a98f74", "9c9a86"][i % 3]})
+		_model(name, _at(p, Vector3(rng.randf_range(-4, 4), rng.randf() * 360.0, rng.randf_range(-4, 4))), Models.house(i))
 
 
 func act(_dt: float, game: Node3D) -> void:

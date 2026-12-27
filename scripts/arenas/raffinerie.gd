@@ -131,7 +131,7 @@ func _hall() -> void:
 			blocks.append([Vector3(0.9, 6.6, 0.9), Vector3(s * 8.0, 3.0, -13.0 + 6.5 * i)])
 		for y in [1.6, 3.9]:
 			blocks.append([Vector3(0.3, 1.0, 26), Vector3(s * 8.1, y, 0)])
-	_model("halle", xf, {"lack": "58686c", "lack2": "7c3a24"}, blocks)
+	_model("halle", xf, {"lack": "3f8088", "lack2": "c98f2a"}, blocks)
 	var l := OmniLight3D.new()
 	l.light_color = Color("ffd9a0")
 	l.light_energy = 3.2
@@ -275,11 +275,16 @@ func _beyond() -> void:
 		var at := rim(WALL + 24.0 + 14.0 * rng.randf(), t[1] * rim_long(WALL))
 		var p := Vector3(at[0].x, far_height(at[0].x, at[0].y) - 0.4, at[0].y)
 		var xf := _at(p, Vector3(0, rng.randf() * 360.0, 0))
-		_model(t[0], xf, {"lack": "6d706c", "lack2": "7a3422"})
+		_model(t[0], xf, {"lack": "8f9a94", "lack2": "a8432a"})
 		if t[0] == "kolonne":
 			var f := Fx.flame(3.2, 20)
 			f.position = xf * Vector3(-3.1, 27.2, -2.4)
 			add_child(f)
+
+
+	for t in [[0.075, 0], [0.29, 1], [0.515, 0], [0.74, 1], [0.97, 0]]:
+		var at := rim(WALL + 26.0, t[0] * rim_long(WALL))
+		_model("fabrik", _at(Vector3(at[0].x, far_height(at[0].x, at[0].y) - 1.0, at[0].y), Vector3(0, t[1] * 180.0 + rng.randf_range(-12.0, 12.0), 0)), Models.house(t[1] * 3))
 
 
 func act(dt: float, game: Node3D) -> void:

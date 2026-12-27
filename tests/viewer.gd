@@ -36,7 +36,7 @@ func _initialize() -> void:
 			box = AABB(-s * 0.6, s * 1.2)
 			box.position.y = 0.2
 		else:
-			var mi: MeshInstance3D = load("res://scripts/models.gd").node(bits[0])
+			var mi: MeshInstance3D = load("res://scripts/models.gd").node(bits[0], Transform3D.IDENTITY, Models.house(args.find(a), 1.3) if bits[0].begins_with("haus") or bits[0] == "kirche" or bits[0] == "fabrik" else (Models.junk(args.find(a) + 1) if bits[0].begins_with("wrack") or bits[0].begins_with("schrott") else {}))
 			n.add_child(mi)
 			box = mi.get_aabb()
 			if box.position.y < -1.0 and box.end.y < 3.0:
@@ -44,7 +44,7 @@ func _initialize() -> void:
 				box.position.y = 0
 		var c := box.get_center()
 		var r := box.size.length() * 0.5 * float(OS.get_environment("NAH") if OS.has_environment("NAH") else "1")
-		for v in 2 if bits[0].begins_with("fahrzeug") else 1:
+		for v in 2 if bits[0].begins_with("fahrzeug") or OS.has_environment("ZWEI") else 1:
 			var dir: Vector3 = [Vector3(-0.62, 0.36, -1), Vector3(0.75, 0.5, 1)][v].normalized()
 			cam.look_at_from_position(c + dir * (r / tan(deg_to_rad(19)) * 0.92 + 0.5), c)
 			for i in 6:
