@@ -80,6 +80,6 @@ void fragment() {
 	float hot = clamp((max(light.r, max(light.g, light.b)) - c.a * 0.35) * 1.6, 0.0, 1.0);
 	// Feuer satter: sonst brennt die Mitte bei Tageslicht zu einer weißen Fläche aus
 	light = mix(light, light * light / max(max(light.r, max(light.g, light.b)), 0.02), hot * 0.85);
-	ALBEDO = light * COLOR.rgb * COLOR.a * mix(dim, 1.0, hot) * (1.0 + glow * hot * 0.55);
+	ALBEDO = light * COLOR.rgb * COLOR.a * mix(dim, 1.0, hot) * (1.0 + glow * hot * 0.25);
 	ALPHA = c.a * COLOR.a;
 }

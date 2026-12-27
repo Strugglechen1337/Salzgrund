@@ -816,7 +816,13 @@ func _others(right: float) -> void:
 	main.lobby_list = VBoxContainer.new()
 	main.lobby_list.custom_minimum_size.x = 350
 	main.lobby_list.add_theme_constant_override("separation", 4)
-	p.add_child(main.lobby_list)
+	var v := VBoxContainer.new()
+	p.add_child(v)
+	var top := HBoxContainer.new()
+	top.add_child(Ui.label("Mitspieler", 18, Ui.AMBER))
+	main._mic(top)
+	v.add_child(top)
+	v.add_child(main.lobby_list)
 	main._fill_lobby()
 
 

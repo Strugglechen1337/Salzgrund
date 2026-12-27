@@ -7,15 +7,15 @@ const PAD := {
 	"left": [["axis", JOY_AXIS_LEFT_X, -1.0], ["btn", JOY_BUTTON_DPAD_LEFT]], "right": [["axis", JOY_AXIS_LEFT_X, 1.0], ["btn", JOY_BUTTON_DPAD_RIGHT]],
 	"drift": [["btn", JOY_BUTTON_B]], "gun": [["btn", JOY_BUTTON_RIGHT_SHOULDER]], "weapon": [["btn", JOY_BUTTON_X]],
 	"alt": [["btn", JOY_BUTTON_Y]], "special": [["btn", JOY_BUTTON_LEFT_STICK], ["btn", JOY_BUTTON_DPAD_UP]], "turbo": [["btn", JOY_BUTTON_A]],
-	"swap": [["btn", JOY_BUTTON_LEFT_SHOULDER]], "look": [["btn", JOY_BUTTON_RIGHT_STICK]], "chat": [["btn", JOY_BUTTON_DPAD_DOWN]], "pause": [["btn", JOY_BUTTON_START]],
+	"swap": [["btn", JOY_BUTTON_LEFT_SHOULDER]], "look": [["btn", JOY_BUTTON_RIGHT_STICK]], "chat": [["btn", JOY_BUTTON_DPAD_DOWN]], "pause": [["btn", JOY_BUTTON_START]], "mute": [["btn", JOY_BUTTON_BACK]],
 }
 const KEYS := {
 	"gas": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT], "drift": [KEY_SPACE],
-	"gun": [KEY_J], "weapon": [KEY_K], "alt": [KEY_L], "special": [KEY_F], "turbo": [KEY_SHIFT], "swap": [KEY_E, KEY_TAB], "look": [KEY_C], "chat": [KEY_T, KEY_ENTER], "pause": [KEY_ESCAPE],
+	"gun": [KEY_J], "weapon": [KEY_K], "alt": [KEY_L], "special": [KEY_F], "turbo": [KEY_SHIFT], "swap": [KEY_E, KEY_TAB], "look": [KEY_C], "chat": [KEY_T, KEY_ENTER], "pause": [KEY_ESCAPE], "mute": [KEY_M],
 }
 const HELP := {
-	"pad": "RT Gas · LT Bremse · A Turbo · B Drift · RB MG · X Waffe · Y Alternativschuss · ▲ Spezial · LB Wechsel · ▼ Chat",
-	"keys": "WASD Fahren · Umschalt Turbo · Leertaste Drift · Maus/J MG · Rechtsklick/K Waffe · L Alternativschuss · F Spezial · E Wechsel · T Chat",
+	"pad": "RT Gas · LT Bremse · A Turbo · B Drift · RB MG · X Waffe · Y Alternativschuss · ▲ Spezial · LB Wechsel · ▼ Chat · Select Mikro",
+	"keys": "WASD Fahren · Umschalt Turbo · Leertaste Drift · Maus/J MG · Rechtsklick/K Waffe · L Alternativschuss · F Spezial · E Wechsel · T Chat · M Mikro",
 	"touch": "Links lenken und Gas geben, rechts schießen",
 }
 
@@ -101,6 +101,8 @@ func _input(e: InputEvent) -> void:
 		return
 	if e.is_action_pressed("pause"):
 		pause_pressed.emit()
+	elif e.is_action_pressed("mute") and Net.online:
+		Voice.toggle()
 	elif e.is_action_pressed("chat") and Net.online:
 		chat_pressed.emit()
 		get_viewport().set_input_as_handled()
@@ -129,6 +131,10 @@ func _touch(id: int, p: Vector2, down: bool) -> void:
 		return
 	if Net.online and p.distance_to(Vector2(size.x * 0.5 + 64, 34)) < 34.0:
 		chat_pressed.emit()
+		return
+	if Net.online and p.distance_to(Vector2(size.x * 0.5 - 64, 34)) < 34.0:
+		Voice.toggle()
+		queue_redraw()
 		return
 	var b := buttons()
 	for n in b:
@@ -188,6 +194,7 @@ func _draw() -> void:
 	_button(Vector2(size.x * 0.5, 34), 24, "pause", Ui.SAND, false)
 	if Net.online:
 		_button(Vector2(size.x * 0.5 + 64, 34), 24, "chat", Ui.SAND, false)
+		_button(Vector2(size.x * 0.5 - 64, 34), 24, "mikro_aus" if Voice.muted else "mikro", Ui.RUST if Voice.muted else Ui.SAND, false)
 
 
 ## Waffenknöpfe zeigen, was gerade geladen ist.

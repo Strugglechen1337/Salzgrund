@@ -19,6 +19,7 @@ var _track := ""
 var _music: Array[AudioStreamPlayer] = []
 var _level: Array[float] = [0.0, 0.0, 0.0]
 var _rev := 0.0
+var _duck := 1.0  # Musik tritt zurück, wenn jemand spricht
 
 
 func _ready() -> void:
@@ -147,9 +148,10 @@ func play_music(track: String) -> void:
 
 func _process(dt: float) -> void:
 	var want: Array[float] = [1.0 if _track == "menue" else 0.0, 1.0 if _track == "kampf" else 0.0, smoothstep(0.12, 0.6, tension) if _track == "kampf" else 0.0]
+	_duck = lerpf(_duck, 0.45 if Voice.anyone() else 1.0, 1.0 - exp(-5.0 * dt))
 	for i in 3:
 		_level[i] = move_toward(_level[i], want[i], dt * (0.9 if want[i] > _level[i] else 0.45))
 		if _music[i].playing:
-			_music[i].volume_db = linear_to_db(maxf(0.0001, _level[i] * music)) - 6.0
+			_music[i].volume_db = linear_to_db(maxf(0.0001, _level[i] * music * _duck)) - 6.0
 			if _level[i] <= 0.0 and want[i] <= 0.0 and not (i == 2 and _track == "kampf"):
 				_music[i].stop()

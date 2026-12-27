@@ -26,6 +26,10 @@ func _ready() -> void:
 			lost = true)
 	Net.chatted.connect(func(who: String, text: String, id: int) -> void: print("CHAT %d %s: %s" % [id, who, text]))
 	main.game.autopilot = true
+	Voice.fake = true  # nie das echte Mikrofon
+	Voice.muted = false
+	if kind in ["host", "join"]:
+		_dress()
 	Net.settings = {"mode": mode, "bots": 5, "diff": 1, "arena": int(_arg("arena", "0"))}
 	seed(int(_arg("seed", "11")))
 	match kind:
@@ -33,6 +37,8 @@ func _ready() -> void:
 			Net.start_match.call_deferred()
 		"shots":
 			_shots()
+		"stimme":
+			_codec.call_deferred()
 		"seiten":
 			_pages()
 		"arena":
@@ -152,6 +158,48 @@ func _physics_process(dt: float) -> void:
 		_report("Zeitgrenze")
 
 
+## Sprachchat: Klangtreue, Rechenzeit und ob das Mikrofon Daten liefert (gezählt wird nur, nichts gespeichert oder verschickt).
+func _codec() -> void:
+	var x := PackedFloat32Array()
+	for i in Voice.FRAMES:
+		var q := i / 16000.0
+		x.append(sin(q * TAU * 210.0) * 0.2 + sin(q * TAU * 1300.0) * 0.08 + sin(q * TAU * 2900.0) * 0.03)
+	var t0 := Time.get_ticks_usec()
+	var d: PackedByteArray
+	for i in 25:
+		d = Voice.encode(x, 1.0)
+	var t1 := Time.get_ticks_usec()
+	var y: PackedVector2Array
+	for i in 25:
+		y = Voice.decode(d)
+	var t2 := Time.get_ticks_usec()
+	var s := 0.0
+	var e := 0.0
+	for i in Voice.FRAMES:
+		s += x[i] * x[i]
+		e += pow(x[i] * 32000.0 / 32768.0 - y[i].x, 2.0)
+	print("STIMME Rauschabstand %.1f dB, Paket %d Bytes, je Sekunde: packen %.1f ms, auspacken %.1f ms" % [10.0 * log(s / e) / log(10.0), d.size(), (t1 - t0) / 1000.0, (t2 - t1) / 1000.0])
+	if _arg("mikro", "") != "":
+		var ok := AudioServer.set_input_device_active(true)
+		await _wait(1.0)
+		print("MIKROFON %s, %d Werte in einer Sekunde bei %d Hz" % [error_string(ok), AudioServer.get_input_frames_available(), AudioServer.get_input_mix_rate()])
+		AudioServer.set_input_device_active(false)
+	get_tree().quit()
+
+
+## Für die Netzwerktests ein selbst bemalter, ausgebauter Wagen.
+func _dress() -> void:
+	var k: int = 3 if kind == "host" else 0
+	var im := Image.create_empty(Livery.W, Livery.H, false, Image.FORMAT_RGBA8)
+	for i in 60:
+		im.fill_rect(Rect2i(randi() % 700, randi() % 440, 40, 24), Color.from_hsv(randf(), 0.8, 0.9))
+	Livery.arts[k] = Livery.encode(im)
+	Livery.skins[k] = Livery.plain(k)
+	Livery.skins[k].on = true
+	Livery.skins[k].c = ["1f3f8f", "f2efe6", "f4d93a", "c8281c"]
+	Garage.ups[k] = [3, 1, 2, 3, 1, 5, 0]
+
+
 func _end(title: String, _won: bool) -> void:
 	if kind != "shots" and kind != "seiten":
 		_report(title)
@@ -164,6 +212,11 @@ func _report(why: String) -> void:
 	print("FEST längstens %.1f s, über 6 s: %d mal" % [longest, spells])
 	print("ENDE %s | Dauer %.0f s | Luft %.1f %% | Stillstand %.1f %% | Schnitt %.0f, Spitze %.0f km/h" % [why, main.game.time, 100.0 * stats.air / n, 100.0 * stats.stuck / n, stats.sum / n * 3.6, stats.max * 3.6])
 	print("Geschosse: ", ", ".join(used.keys()))
+	if kind in ["host", "join"]:
+		print("STIMMEN empfangen: %s" % Voice.heard)
+		for v: Vehicle in main.game.vehicles.values():
+			var mat: ShaderMaterial = v.body.get_active_material(0)
+			print("WAGEN %s Ausbau %s Lack %s Bild %s" % [v.pname, v.ups, v.skin.get("c", "-") if v.skin.get("on", false) else "Vorlage", mat.get_shader_parameter("has_art") if mat else "?"])
 	set_physics_process(false)
 	await get_tree().create_timer(0.5).timeout
 	get_tree().quit(0)

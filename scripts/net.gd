@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND5"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND6"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
@@ -64,12 +64,16 @@ func _send_art() -> void:
 	var data: PackedByteArray = Livery.arts[me.kind] if Livery.skins[me.kind].on else PackedByteArray()
 	if hash(data) != _art_sent:
 		_art_sent = hash(data)
-		_art.rpc_id(1, data)
+		# In einer Liste, denn ein einzelnes leeres Bytefeld kommt auf der anderen Seite als Aufruf ohne Angaben an
+		_art.rpc_id(1, [data])
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _art(data: PackedByteArray) -> void:
+func _art(box: Array) -> void:
 	var id := multiplayer.get_remote_sender_id()
+	if box.size() != 1 or typeof(box[0]) != TYPE_PACKED_BYTE_ARRAY:
+		return
+	var data: PackedByteArray = box[0]
 	if multiplayer.is_server() and players.has(id):
 		arts[id] = data if Livery.decode(data) else PackedByteArray()
 

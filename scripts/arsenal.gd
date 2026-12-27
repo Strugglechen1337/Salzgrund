@@ -144,7 +144,7 @@ func _bullet(v: Vehicle, w: int, spread: float) -> void:
 	var to: Vector3 = hit.position if not hit.is_empty() else from + dir * 85.0
 	if not hit.is_empty():
 		hit_thing(hit.collider, Data.WEAPONS[w].dmg, v.vid, w, dir * 60.0, from)
-	game._gun.rpc(v.vid, w, from, to, 0 if hit.is_empty() else (2 if hit.collider is Vehicle else 1))
+	game.shot_line(v.vid, w, from, to, 0 if hit.is_empty() else (2 if hit.collider is Vehicle else 1))
 
 
 func _fire(v: Vehicle, w: int, alt: bool) -> void:
@@ -568,7 +568,7 @@ func _turret_tick(id: int, t: Dictionary, dt: float) -> void:
 			var hit := ray(from, from + dir * 45.0, 3, [t.node.get_rid()])
 			if not hit.is_empty() and (hit.collider is Vehicle or best < 20.0):
 				hit_thing(hit.collider, Data.WEAPONS[Data.TURM].dmg, t.by, Data.TURM, Vector3.ZERO, from)
-				game._gun.rpc(t.by, Data.TURM, from, hit.position, 2 if hit.collider is Vehicle else 1)
+				game.shot_line(t.by, Data.TURM, from, hit.position, 2 if hit.collider is Vehicle else 1)
 	if game.host() and t.t <= 0.0:
 		game.ev("turret_del", [id])
 

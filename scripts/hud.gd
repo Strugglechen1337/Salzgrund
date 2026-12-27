@@ -171,6 +171,8 @@ func _draw() -> void:
 			x += font.get_string_size(l.who + ":", HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x + 8.0
 		_text(Vector2(x, y), l.t, 18, Color(Ui.SAND if l.who != "" else l.c, a))
 		y += 25.0
+	if Net.online:
+		_voices()
 	_center()
 
 
@@ -473,6 +475,23 @@ func _way(c: Vector2, r: float, a: Vector2, b: Vector2, width: float, col: Color
 
 func _map(v: Vehicle, ang: float, r: float, p: Vector3) -> Vector2:
 	return Vector2(p.x - v.global_position.x, p.z - v.global_position.z).rotated(-ang) * (r / 90.0)
+
+
+## Wer gerade spricht, dazu der Zustand des eigenen Mikrofons.
+func _voices() -> void:
+	var x := 40.0 + inset.x
+	var y := size.y - 34.0
+	var off := Voice.muted or Voice.state == Voice.DENIED
+	_icon("mikro_aus" if off else "mikro", Vector2(x, y), 24, Ui.RUST if off else (Ui.GREEN if Voice.talking else Color(Ui.SAND, 0.55)))
+	x += 26.0
+	for id in Net.players:
+		if id != Net.my_id() and Voice.speaks(id) and not Voice.silenced.get(id, false):
+			var n: String = Net.players[id].name
+			var w := font.get_string_size(n, HORIZONTAL_ALIGNMENT_LEFT, -1, 18).x
+			draw_rect(Rect2(x, y - 15, w + 40, 30), Color(0.05, 0.04, 0.03, 0.6))
+			_icon("laut", Vector2(x + 16, y), 20, Ui.GREEN)
+			_text(Vector2(x + 32, y + 6), n, 18, Ui.SAND)
+			x += w + 50.0
 
 
 func _kill_list() -> void:

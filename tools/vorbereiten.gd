@@ -1,13 +1,8 @@
 extends Node
-## Erzeugt die festen Bilder: Strukturtextur und Startbild. Aufruf: tools/run.sh vor res://tools/vorbereiten.tscn
+## Erzeugt das Startbild. Die Oberflächen kommen aus tools/flaechen.py. Aufruf: tools/run.sh vor res://tools/vorbereiten.tscn
 
 
 func _ready() -> void:
-	Models.bake_grain().save_png("res://assets/koernung.png")
-	if not ResourceLoader.exists("res://assets/koernung.png"):
-		print("Struktur angelegt, bitte einmal importieren und erneut starten")
-		get_tree().quit()
-		return
 	var vp := SubViewport.new()
 	vp.size = Vector2i(1000, 260)
 	vp.transparent_bg = true

@@ -111,6 +111,11 @@ func _load() -> void:
 			Net.me[k[0]] = i if Garage.open(k[1], i) else 0
 		Sfx.volume = float(c.get_value("me", "volume", 0.8))
 		Sfx.music = float(c.get_value("me", "music", 0.6))
+		Voice.volume = clampf(float(c.get_value("me", "stimmen", 1.0)), 0.0, 1.0)
+		Voice.muted = bool(c.get_value("me", "stumm", false))
+		var ear := str(c.get_value("me", "mikrofon", "Default"))
+		if ear != "Default" and ear in AudioServer.get_input_device_list():
+			AudioServer.input_device = ear
 		Arena.quality = clampi(int(c.get_value("me", "grafik", Arena.quality)), 0, 2)
 		if c.get_value("me", "vollbild", false) and not OS.has_feature("mobile"):
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
@@ -150,6 +155,9 @@ func _save() -> void:
 		c.set_value("ausbau", Data.VEHICLES[i].name, Garage.ups[i])
 	c.set_value("me", "volume", Sfx.volume)
 	c.set_value("me", "music", Sfx.music)
+	c.set_value("me", "stimmen", Voice.volume)
+	c.set_value("me", "stumm", Voice.muted)
+	c.set_value("me", "mikrofon", AudioServer.input_device)
 	c.set_value("me", "grafik", Arena.quality)
 	c.set_value("me", "vollbild", DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN)
 	c.save(CFG)
@@ -479,12 +487,28 @@ func _workshop() -> void:
 
 func _match_options(box: Container, bots_text: String) -> void:
 	var modes := Data.MODES.keys()
-	_option(box, "Modus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
+	var place := box
+	var lobby := box.has_meta("lobby")
+	if lobby:
+		# In der Lobby zählt jede Zeile, dort gehört der Platz den Spielern
+		place = HBoxContainer.new()
+		place.add_theme_constant_override("separation", 8)
+		box.add_child(place)
+	var kind := _option(place, "Modus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
 		Net.settings.mode = modes[i]
 		Net.push_settings())
-	_option(box, "Arena", ["Zufall"] + Data.ARENAS.map(func(a: Dictionary) -> String: return a.name), Net.settings.arena + 1, func(i: int) -> void:
+	var where := _option(place, "Arena", ["Zufall"] + Data.ARENAS.map(func(a: Dictionary) -> String: return a.name), Net.settings.arena + 1, func(i: int) -> void:
 		Net.settings.arena = i - 1
 		Net.push_settings())
+	if lobby:
+		for o: OptionButton in [kind, where]:
+			o.get_parent().get_child(0).hide()
+			o.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			o.get_parent().size_flags_stretch_ratio = 1.15 if o == kind else 1.0
+			o.clip_text = true
+			o.add_theme_font_size_override("font_size", 15)
+			o.custom_minimum_size.y = 42
+		where.set_item_text(0, "Arena: Zufall")
 	# KI-Zahl und Stärke teilen sich eine Zeile
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
@@ -502,7 +526,7 @@ func _match_options(box: Container, bots_text: String) -> void:
 		Net.push_settings())
 	strength.get_parent().get_child(0).hide()
 	strength.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	if box.has_meta("lobby"):
+	if lobby:
 		_option(box, "Ausbau", ["Zählt", "Alle Wagen gleich"], 0 if Net.settings.get("tuning", true) else 1, func(i: int) -> void:
 			Net.settings.tuning = i == 0
 			Net.push_settings())
@@ -711,6 +735,7 @@ func _chat_panel() -> void:
 	var top := HBoxContainer.new()
 	top.add_child(Ui.icon("chat", 24, Ui.AMBER))
 	top.add_child(Ui.label(" Chat", 20, Ui.AMBER))
+	_mic(top)
 	box.add_child(top)
 	chat_text = RichTextLabel.new()
 	chat_text.custom_minimum_size.y = 172
@@ -764,6 +789,51 @@ func _chatted(who: String, text: String, id: int) -> void:
 	chat_text.pop()
 
 
+## Lautsprecher vor dem Namen: leuchtet beim Sprechen, Antippen schaltet diesen Mitspieler stumm.
+func _ear(id: int) -> Button:
+	var b := Button.new()
+	b.flat = true
+	b.focus_mode = Control.FOCUS_ALL if id != Net.my_id() else Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(30, 30)
+	b.tooltip_text = "Eigenes Mikrofon" if id == Net.my_id() else "Mitspieler stumm schalten"
+	b.pressed.connect(func() -> void:
+		if id == Net.my_id():
+			Voice.toggle()
+		else:
+			Voice.silence(id))
+	b.draw.connect(func() -> void:
+		var own := id == Net.my_id()
+		var off: bool = Voice.muted or Voice.state == Voice.DENIED if own else Voice.silenced.get(id, false)
+		var icon := ("mikro_aus" if off else "mikro") if own else ("leise" if off else "laut")
+		var col := Ui.RUST if off else (Ui.GREEN if Voice.speaks(id) else Color(Ui.SAND, 0.4))
+		b.draw_texture_rect(Data.icon(icon), Rect2(b.size * 0.5 - Vector2(11, 11), Vector2(22, 22)), false, col))
+	var t := Timer.new()
+	t.wait_time = 0.1
+	t.autostart = true
+	t.timeout.connect(b.queue_redraw)
+	b.add_child(t)
+	return b
+
+
+## Knopf für das eigene Mikrofon mit Klartext.
+func _mic(row: HBoxContainer) -> void:
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(gap)
+	var b := Ui.button("", Voice.toggle, 0, "mikro")
+	b.custom_minimum_size.y = 38
+	b.add_theme_font_size_override("font_size", 15)
+	var fresh := func() -> void:
+		b.text = "Mikro stumm" if Voice.muted else {Voice.DENIED: "Mikro nicht erlaubt", Voice.ASKING: "Mikro erlauben?"}.get(Voice.state, "Mikro an")
+		b.icon = Data.icon("mikro_aus" if Voice.muted or Voice.state == Voice.DENIED else "mikro")
+		b.modulate = Color(1.0, 0.72, 0.62) if Voice.muted else Color.WHITE
+	fresh.call()
+	Voice.changed.connect(fresh)
+	b.tree_exiting.connect(func() -> void: Voice.changed.disconnect(fresh))
+	b.pressed.connect(_save)
+	row.add_child(b)
+
+
 func _fill_lobby() -> void:
 	if not is_instance_valid(lobby_list):
 		return
@@ -781,6 +851,7 @@ func _fill_lobby() -> void:
 		row.add_child(Ui.icon(p.sys, 22, Ui.MUTED))
 		var n := Ui.label(p.name, 19, Ui.SAND)
 		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(_ear(id))
 		row.add_child(n)
 		row.add_child(Ui.label(Data.VEHICLES[p.kind].name, 16, Ui.MUTED))
 		var built_up := Garage.total(p.get("ups", []))
@@ -809,7 +880,17 @@ func _net_left(reason: String) -> void:
 func _options() -> void:
 	var box := _page(520, false)
 	_head(box, "EINSTELLUNGEN")
-	for s in [["Effekte", "volume"], ["Musik", "music"]]:
+	var page := box
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.follow_focus = true
+	page.add_child(roll)
+	box = VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	box.add_theme_constant_override("separation", 9)
+	roll.add_child(box)
+	for s in [["Effekte", "volume"], ["Musik", "music"], ["Mitspieler", ""]]:
 		var row := HBoxContainer.new()
 		var l := Ui.label(s[0], 18, Ui.MUTED)
 		l.custom_minimum_size.x = 120
@@ -817,11 +898,14 @@ func _options() -> void:
 		var sl := HSlider.new()
 		sl.max_value = 1.0
 		sl.step = 0.05
-		sl.value = Sfx.get(s[1])
+		sl.value = Sfx.get(s[1]) if s[1] != "" else Voice.volume
 		sl.custom_minimum_size.y = 36
 		sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		sl.value_changed.connect(func(v: float) -> void:
-			Sfx.set(s[1], v)
+			if s[1] == "":
+				Voice.volume = v
+			else:
+				Sfx.set(s[1], v)
 			if s[1] == "volume":
 				Sfx.ui("fund")
 			_save())
@@ -831,16 +915,25 @@ func _options() -> void:
 		Arena.quality = i
 		_graphics()
 		_save())
+	_option(box, "Mikrofon", ["Offen im Netzwerkspiel", "Stumm"], int(Voice.muted), func(i: int) -> void:
+		if Voice.muted != (i == 1):
+			Voice.toggle()
+		_save())
+	var ears := AudioServer.get_input_device_list()
+	if ears.size() > 2 and not OS.has_feature("mobile"):
+		_option(box, "Aufnahme", Array(ears).map(func(n: String) -> String: return "Standardgerät" if n == "Default" else n.substr(0, 40)), maxi(0, ears.find(AudioServer.input_device)), func(i: int) -> void:
+			AudioServer.input_device = ears[i]
+			_save())
 	for h in [["Controller", "pad"], ["Tastatur und Maus", "keys"], ["Touch", "touch"]]:
 		box.add_child(Ui.label(h[0], 18, Ui.AMBER))
 		var l := Ui.label(Controls.HELP[h[1]], 16, Ui.SAND)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		l.custom_minimum_size.x = 520
+		l.custom_minimum_size.x = 490
 		box.add_child(l)
 	if updater:
 		box.add_child(Ui.button("Nach Updates suchen", updater.check))
 	var b := Ui.button("Zurück", _home)
-	box.add_child(b)
+	page.add_child(b)
 	_focus(b)
 
 
@@ -1000,7 +1093,7 @@ func _ended(title: String, won: bool) -> void:
 		grid.add_child(Ui.label(v.pname, 18, Ui.AMBER if v.vid == game.local_vid else Ui.SAND))
 		grid.add_child(Ui.label(Data.VEHICLES[v.kind].name, 15, Ui.MUTED))
 		for i in 4:
-			var n := Ui.label(str(row[i]), 17, Ui.SAND)
+			var n := Ui.label(str(int(row[i])), 17, Ui.SAND)
 			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			grid.add_child(n)
 		grid.add_child(Ui.label(prizes.get(v.vid, ""), 16, Ui.RUST.lightened(0.25)))

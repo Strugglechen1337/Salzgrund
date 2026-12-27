@@ -60,6 +60,7 @@ var cam_blocked := 0.0
 var cam_roll := 0.0
 var tally := {}  # vid -> [Abschüsse, Schaden, Eingesteckt, Fundstücke, beste Kette, Strecke], zählt der Gastgeber
 var heat := 0.0  # wie heftig gerade gekämpft wird, steuert die Musik
+var told_at := 0
 var count_shown := 0
 
 
@@ -110,6 +111,14 @@ func _ev(kind: String, args: Array) -> void:
 		callv("e_" + kind, args)
 	elif arms.has_method("e_" + kind):
 		arms.callv("e_" + kind, args)
+
+
+func shot_line(vid: int, weapon: int, from: Vector3, to: Vector3, hit: int) -> void:
+	if Net.online:
+		for id in multiplayer.get_peers():
+			if not waiting.has(id):
+				_gun.rpc_id(id, vid, weapon, from, to, hit)
+	_gun(vid, weapon, from, to, hit)
 
 
 ## Leuchtspur einer Kugel. hit: 0 daneben, 1 Umgebung, 2 Fahrzeug
@@ -178,6 +187,7 @@ func start(c: Dictionary) -> void:
 	told = false
 	begun_at = Time.get_ticks_msec()
 	waiting.clear()
+	Voice.loading = waiting
 	backlog.clear()
 	for info in c.roster:
 		if info.peer != 0:
@@ -486,10 +496,17 @@ func _send_snap() -> void:
 			continue
 		chunk.append([v.vid, v.global_position, v.quaternion, v.linear_velocity, v.armor, v.flags(), v.slot, v.slots, v.special, v.target, v.steer, v.wreck_t, v.turbo, v.pack_zones(), v.bare])
 		if chunk.size() == 4:
-			_snap.rpc(chunk)
+			_spread(chunk)
 			chunk = []
 	if not chunk.is_empty():
-		_snap.rpc(chunk)
+		_spread(chunk)
+
+
+## Wer noch lädt, liest nichts und erstickte nur an alten Ständen.
+func _spread(chunk: Array) -> void:
+	for id in multiplayer.get_peers():
+		if not waiting.has(id):
+			_snap.rpc_id(id, chunk)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -957,7 +974,12 @@ func _process(dt: float) -> void:
 		frame_at = now
 		if frames >= 12 and (smooth >= 8 and now - begun_at > 1200 or now - begun_at > 18000):
 			told = true
+			told_at = now
 			_loaded.rpc_id(1)
+	elif hold and not host() and Time.get_ticks_msec() - told_at > 45000:
+		# Der Gastgeber wartet höchstens 25 Sekunden. Kommt so lange nichts, ist er weg.
+		Net.leave("Keine Verbindung mehr zum Gastgeber.")
+		return
 	for p in pickups.values():
 		p.mesh.rotation.y += dt * 1.4
 		p.mesh.position.y = -0.55 + sin(Time.get_ticks_msec() * 0.003 + p.pos.x) * 0.14

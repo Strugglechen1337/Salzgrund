@@ -114,6 +114,7 @@ func _church() -> void:
 	keep.append(Vector3(-66, -62, 10))
 	var nave := xf * Vector3(0, 0, 8.5)
 	keep.append(Vector3(nave.x, nave.z, 7))
+	danger.append(Vector3(nave.x, nave.z, 7))
 	pickup_spots.append(xf * Vector3(0, 1.9, 9))
 
 

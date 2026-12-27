@@ -18,13 +18,15 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 
 - **Bis zu 8 Fahrer** gegen Menschen, gegen die KI oder gemischt
 - **Windows und Android in einer Lobby**, im Heimnetz oder übers Internet mit Einladungscode
-- **Vier Arenen**, jede mit eigenen Gefahren
+- **Fünf Arenen**, jede mit eigenen Gefahren
 - **Lobby mit Chat**, auf dem Handy mit fertigen Kurznachrichten
-- **Sechs Autos** mit eigenem Fahrgefühl und eigener Spezialwaffe
+- **Sprachchat** in Lobby und Runde: immer offen, jederzeit stummzuschalten
+- **Sieben Autos** mit eigenem Fahrgefühl und eigener Spezialwaffe
 - **15 Waffen zum Aufsammeln**, viele mit zweiter Schussart, und **14 Power-ups**
 - **Schadensmodell je Zone**: Dellen, Einschusslöcher und Ruß, dann klappern Türen und Hauben, bis sie abreißen. Auch Räder gehen verloren, dann zieht der Wagen zur Seite. Treffer an der Front kosten Motorleistung
 - **Feuer und Explosionen aus einer echten Gassimulation**
-- **Werkstatt**: 10 Lackierungen und 6 Anbauteile, freigeschaltet mit Schrott aus den Runden
+- **Werkstatt zwischen den Runden**: Motor, Panzerung, Waffen und mehr in fünf Stufen ausbauen. Jede Stufe sieht man dem Wagen an
+- **Lack-Editor**: den Wagen selbst bemalen und bekleben, alle Mitspieler sehen das Ergebnis
 - **Rundenauswertung** mit Schaden, Abschüssen und Auszeichnungen
 - **KI, die Wege findet** und im Team zusammenarbeitet
 - **Drift, Turbo, Sprünge**, zerstörbare Fässer und Sandstürme
@@ -37,12 +39,19 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 |---|---|
 | ![Salzschlucht](docs/schlucht.jpg) **Salzschlucht:** Felswände, Brücken und Sandstürme | ![Raffinerie bei Nacht](docs/raffinerie.jpg) **Raffinerie bei Nacht:** Aus den Leitungen schießen Flammen |
 | ![Schrottplatz](docs/schrottplatz.jpg) **Schrottplatz:** Presse in der Mitte, Kran darüber | ![Versandete Stadt](docs/stadt.jpg) **Versandete Stadt:** Häuserkampf und Treibsand |
+| ![Roter Canyon](docs/canyon.jpg) **Roter Canyon:** Tafelberge, Felsbögen und ein Plateau, von dem man alles sieht | |
 
 ## Werkstatt
 
-![Werkstatt](docs/werkstatt.jpg)
+| | |
+|---|---|
+| ![Voll ausgebauter Wagen in der Werkstatt](docs/werkstatt.jpg) | ![Lack-Editor](docs/lack.jpg) |
 
-Jede Runde bringt Schrott. Damit öffnen sich neue Lackierungen und Anbauteile. Sie ändern nur das Aussehen, nicht die Stärke.
+Jede Runde bringt Schrott: für Schaden, Abschüsse und Siege. Damit baust du deinen Wagen zwischen den Runden aus, auch im Netzwerkspiel. **Sieben Bereiche mit je fünf Stufen** stehen zur Wahl: Motor, Panzerung, Fahrwerk, Dachgeschütz, Raketenrohre, Ramme und Turbo. Aus dem Serienwagen wird dabei Stück für Stück eine Kriegsmaschine.
+
+Im Netzwerk gleichen sich die Unterschiede nicht von selbst aus. Wer lieber mit gleichen Karten spielt, stellt in der Lobby **Alle Wagen gleich** ein, dann zählt nur das Aussehen.
+
+Im **Lack-Editor** gibt es Vorlagen, freie Farben, Muster und Glanz, dazu Pinsel und Aufkleber für eigene Bilder.
 
 ## Installieren
 
@@ -62,6 +71,12 @@ Jede Runde bringt Schrott. Damit öffnen sich neue Lackierungen und Anbauteile. 
 
 Taucht nichts auf, hilft die Adresse, die beim Gastgeber in der Lobby steht. Alle brauchen dieselbe Spielversion.
 
+### Sprachchat
+
+Sobald ein Mitspieler da ist, hört ihr euch: in der Lobby, in der Werkstatt und in der Runde. Gesendet wird nur, wenn jemand spricht. Stumm schaltest du dich mit **M**, Select am Controller oder dem Mikrofonknopf, einzelne Mitspieler über den Lautsprecher neben dem Namen. In den Einstellungen lässt sich das Mikrofon ganz abstellen.
+
+Android fragt beim ersten Netzwerkspiel nach dem Mikrofon. Außerhalb von Netzwerkspielen bleibt es zu. Aufgenommen oder gespeichert wird nichts, der Ton geht nur über den Gastgeber an eure Runde und ist dabei nicht verschlüsselt. Mit Kopfhörern klingt es am besten.
+
 ### Übers Internet
 
 1. Der Gastgeber eröffnet ein Spiel und tippt in der Lobby auf **Internet öffnen**. Das Spiel bittet den Router um eine Portfreigabe und zeigt einen Einladungscode.
@@ -76,6 +91,7 @@ Es gibt keinen Server dazwischen. Der Code enthält die Internetadresse des Gast
 | Wespe | Staubreiter | Wespenschwarm | leicht, wendig, sechs kleine Raketen auf einmal |
 | Dromedar | Staubreiter | Stahlnetz | Geländewagen für jede Düne |
 | Natter | Staubreiter | Rammstoß | flach und am schnellsten |
+| Keiler | Staubreiter | Breitseite | breites Coupé, fünf Kanonenschüsse hintereinander |
 | Glutofen | Kesselwacht | Feuersturm | Pick-up mit Brennstofftank |
 | Amboss | Kesselwacht | Druckwelle | Sechsradlaster, kaum kleinzukriegen |
 | Kojote | Kesselwacht | Enterhaken | offener Buggy, reißt Gegner heran |
@@ -91,6 +107,7 @@ Es gibt keinen Server dazwischen. Der Code enthält die Internetadresse des Gast
 | Spezialwaffe | Steuerkreuz hoch | F |
 | Waffe wechseln | LB | E |
 | Chat | Steuerkreuz runter | T |
+| Mikrofon an / aus | Select | M |
 
 Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
 
@@ -105,7 +122,7 @@ Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
 Gebaut mit Godot 4.7.2. Modelle, Texturen, Musik und Geräusche entstehen aus den Skripten in `tools/` und liegen fertig im Repository.
 
 ```bash
-tools/build.sh 0.2.0          # ZIP für Windows und APK für Android nach build/
+tools/build.sh 0.3.0          # ZIP für Windows und APK für Android nach build/
 tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```

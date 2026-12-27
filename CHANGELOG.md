@@ -1,5 +1,19 @@
 # Änderungen
 
+## 0.3.0
+
+- Werkstatt zwischen den Runden: sieben Bereiche mit je fünf Stufen, auch im Netzwerkspiel, und jede Stufe ist am Wagen zu sehen
+- Lack-Editor mit Vorlagen, freien Farben, Mustern, Pinsel und Aufklebern. Mitspieler sehen deinen Wagen so, wie du ihn gemalt hast
+- Sprachchat in Lobby, Werkstatt und Runde, stummschaltbar für dich und für jeden Mitspieler einzeln
+- Neue Arena: Roter Canyon mit Tafelbergen, Felsbögen und Plateau
+- Neues Auto: Keiler, ein breites Coupé mit Kanonenbreitseite
+- Echter wirkende Böden, Felsen, Lacke und Explosionen, Trümmer ziehen Rauchfahnen, Kamera näher am Wagen
+- Lobby-Einstellung „Alle Wagen gleich“ für Runden ohne Ausbauvorteil
+- Behoben: Mitspieler, die lange laden, werden nicht mehr mit Daten überschüttet
+- Behoben: Verschwindet der Gastgeber beim Laden, geht es zurück ins Menü statt endlos zu warten
+
+Alle Mitspieler brauchen 0.3.0. Dein Schrott bleibt erhalten.
+
 ## 0.2.0
 
 - Drei neue Arenen: Raffinerie bei Nacht, Schrottplatz mit Presse und Kran, versandete Stadt mit Treibsand
