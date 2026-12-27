@@ -25,7 +25,8 @@ one() { # Jede Plattform baut in einer eigenen Kopie, damit sich die Zwischenspe
 		rm -f "$out/Salzgrund-$version-windows-x86_64.zip"
 		(cd "$out/windows" && python -c "import sys,zipfile
 z=zipfile.ZipFile(sys.argv[1],'w',zipfile.ZIP_DEFLATED,compresslevel=9)
-[z.write(f) for f in ('Salzgrund.exe','Salzgrund.pck')]" "../Salzgrund-$version-windows-x86_64.zip")
+[z.write(f) for f in ('Salzgrund.exe','Salzgrund.pck')]
+z.write('../../QUELLEN.md','QUELLEN.md')" "../Salzgrund-$version-windows-x86_64.zip")
 	else
 		GODOT_ANDROID_KEYSTORE_RELEASE_PATH=$(cygpath -m "$keys/salzgrund.keystore") GODOT_ANDROID_KEYSTORE_RELEASE_USER=salzgrund GODOT_ANDROID_KEYSTORE_RELEASE_PASSWORD=$(cat "$keys/passwort.txt") \
 			"$godot" --rendering-method mobile --path "$(cygpath -m "$dir")" --export-release Android "$(cygpath -m "$out/Salzgrund-$version-android.apk")" > "$out/android.log" 2>&1

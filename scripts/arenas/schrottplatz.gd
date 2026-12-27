@@ -28,6 +28,7 @@ func mood() -> Dictionary:
 
 
 func plan() -> void:
+	edge = 1.6
 	start = [Vector2(92, 6), Vector2(40, 92), Vector2(-24, 94), Vector2(-94, 40), Vector2(-94, -20), Vector2(-34, -94), Vector2(24, -94), Vector2(92, -60), Vector2(90, 56), Vector2(-80, 84)]
 	flats = [Vector3(0, 0, 30), Vector3(CRANE.x, CRANE.y, 24), Vector3(52, 40, 26), Vector3(56, -46, 26), Vector3(-44, -60, 24), Vector3(-40, 62, 22)]
 	lines = [[PackedVector2Array([Vector2(0, -104), Vector2(0, 104)]), 7.0, Color(0.5, 0.45, 0.36, 0.5)], [PackedVector2Array([CRANE - Vector2(17, 0), CRANE + Vector2(17, 0)]), 4.0, Color(0.85, 0.6, 0.15, 0.7)],

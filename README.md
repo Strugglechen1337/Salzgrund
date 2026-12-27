@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/titel.jpg" alt="Salzgrund: Geländewagen im Gefecht in der Salzwüste" width="100%"></p>
+<p align="center"><img src="docs/titel.jpg" alt="Salzgrund: Keiler mit Schutzschild zwischen Explosionen in der Salzwüste" width="100%"></p>
 
 <h1 align="center">Salzgrund</h1>
 
@@ -128,4 +128,4 @@ tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```
 
-Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Modelle, Fotos, Musik und Geräusche unter CC0 und CC BY 4.0. Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.
+Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen der sieben Wagen, von Sketchfab) und CC0 (Oberflächen, Felsen und Himmel von Poly Haven, Autowracks von Mint, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.

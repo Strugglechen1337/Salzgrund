@@ -23,6 +23,7 @@ const MOOD := {
 var noise := FastNoiseLite.new()
 var rng := RandomNumberGenerator.new()
 var look := {}
+var edge := 5.0  # Abstand der unsichtbaren Wand vom Rand; mit Zaun oder Mauer steht sie direkt davor
 var start: Array[Vector2] = []
 var props: Array[Dictionary] = []
 var pickup_spots: Array[Vector3] = []
@@ -337,14 +338,14 @@ func _terrain() -> void:
 	ground.shape = shape
 	soil.add_child(ground)
 	# Unsichtbare Wände, falls jemand über den Rand springt
-	var reach := WALL + 5.0
+	var reach := WALL + edge
 	for d in [Vector3(1, 0, 0), Vector3(-1, 0, 0), Vector3(0, 0, 1), Vector3(0, 0, -1)]:
 		_block(Vector3(4, 80, HALF * 2) if d.x != 0 else Vector3(HALF * 2, 80, 4), Transform3D(Basis.IDENTITY, d * (reach + 2.0)))
-	for i in 12:
-		var a := (i % 3 + 0.5) / 3.0 * PI * 0.5
+	for i in 24:
+		var a := (i % 6 + 0.5) / 6.0 * PI * 0.5
 		var out := Vector2.from_angle(a)
-		var p := (Vector2.ONE * (WALL - ROUND) + out * (ROUND + 7.0)).rotated(i / 3 * PI * 0.5)
-		_block(Vector3(4, 80, 20), Transform3D(Basis(Vector3.UP, -(a + i / 3 * PI * 0.5)), Vector3(p.x, 0, p.y)))
+		var p := (Vector2.ONE * (WALL - ROUND) + out * (ROUND + edge + 2.0)).rotated(i / 6 * PI * 0.5)
+		_block(Vector3(4, 80, 11), Transform3D(Basis(Vector3.UP, -(a + i / 6 * PI * 0.5)), Vector3(p.x, 0, p.y)))
 
 
 ## Farbe des Bodens: festgefahrene, ölige Erde rund um Bauten, Fels an Hängen, Straßenbelag über die Deckkraft.
