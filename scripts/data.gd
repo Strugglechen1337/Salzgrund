@@ -3,7 +3,7 @@ class_name Data
 
 const VEHICLES: Array[Dictionary] = [
 	{"name": "Wespe", "crew": "Staubreiter", "speed": 9, "accel": 9, "armor": 3, "handling": 9, "mass": 900.0, "engine": 0,
-		"size": Vector3(1.75, 0.9, 3.7), "special": "Wespenschwarm", "icon": "schwarm", "text": "Alter Rallyewagen, leicht und giftig. Der Schwarm jagt sechs kleine Raketen auf alles in Reichweite."},
+		"size": Vector3(1.8, 0.9, 4.2), "special": "Wespenschwarm", "icon": "schwarm", "text": "Alter Rallyewagen, leicht und giftig. Der Schwarm jagt sechs kleine Raketen auf alles in Reichweite."},
 	{"name": "Dromedar", "crew": "Staubreiter", "speed": 7, "accel": 6, "armor": 6, "handling": 6, "mass": 1500.0, "engine": 0,
 		"size": Vector3(1.85, 1.2, 4.1), "special": "Stahlnetz", "icon": "netz", "text": "Geländewagen, der jede Düne schluckt. Das Stahlnetz bremst den Gegner fast bis zum Stillstand."},
 	{"name": "Glutofen", "crew": "Kesselwacht", "speed": 6, "accel": 6, "armor": 7, "handling": 5, "mass": 1900.0, "engine": 0,

@@ -328,62 +328,82 @@ def mg(k, x, y, z, s=0.85):
 
 # ------------------------------------------------------------ die Wagen
 
+# Bauteile der Wagen von Daniel Zhabotinsky: Namensteil -> Stoff, Bauteil. Kennzeichen und Schriftzüge bleiben weg.
+SERIE = (("numberplate", None, ""), ("badge", None, ""), ("wheel_f", None, ""), ("wheel_r", None, ""), ("bumper_front", "", "v1_stange"), ("bumper_rear", "", "h1_stange"), ("hood", "", "v2_haube"), ("trunk", "", "h2_klappe"), ("tailgate", "", "h2_klappe"),
+         ("brakelight", "rueck", "rumpf"), ("taillight", "rueck", "rumpf"), ("blinker", "rueck", "rumpf"), ("reverse", "licht", "rumpf"), ("headlights_glass", None, ""), ("headlight", "licht", "rumpf"))
+
+
+def serie(k, name, scale, lift, r, axles, bore, track, doors, sill, belt, x_door):
+    """Gemeinsamer Bauplan: Radläufe weiten, Türen (z von, bis) zwischen Schweller und Fensterlinie herausschneiden, Stoffe zuordnen."""
+    sx, sy, sz = scale
+    src = wagen.Vorlage(k, name, lambda p: (-p.y * sx, p.z * sy + lift, -p.x * sz))
+    for o in list(src.obs.values()):
+        key, stuff = o.name.lower(), o["stoff"].lower()
+        rule = next((q for q in SERIE if q[0] in key), ("", "", "rumpf"))
+        if rule[1] is None:
+            bpy.data.objects.remove(o)
+            continue
+        paint = "body" in stuff
+        mat = rule[1] or ("lack" if paint else "glas" if "glass" in stuff else "dunkel")
+        if rule[2] == "rumpf" and mat in ("lack", "dunkel") or "bumper" in key:
+            for z in axles:
+                for s in (-1, 1):
+                    src.bore(o, bore, s * track, r + 0.02, z)
+        if paint and rule[2] == "rumpf":
+            for z0, z1 in doors:
+                for z in (z0, z1):
+                    src.slice(o, (0, 0, z), (0, 0, 1))
+            for y in (sill, belt):
+                src.slice(o, (0, y, 0), (0, 1, 0))
+            for s in (-1, 1):
+                for i, (z0, z1) in enumerate(doors):
+                    d = src.split(o, lambda x, y, z, nx, ny, nz: x * s > x_door and sill < y < belt and z0 < z < z1 and nx * s > 0.3)
+                    if len(d.data.polygons):
+                        src.take(d, "lack", "lr"[s > 0] + "2_tuer%d" % i)
+        src.take(o, mat, rule[2])
+    return src
+
+
 def wespe(k):
-    """Rallye-Kompaktwagen: kurz, breit gestellt, Dachlampen, offene Heckklappe mit Reserverad."""
-    r = 0.42
+    """Rallye-Limousine nach „Kiri '86“ von Daniel Zhabotinsky, dazu Dachlampen, Träger, Kotflügel und Reserverad."""
+    r = 0.38
     k.ground(0.45 + 0.1 + r)
-    b = Body(k, [(-1.86, 0.70), (-1.6, 0.80), (-1.0, 0.845), (0.6, 0.85), (1.4, 0.84), (1.78, 0.76)],
-             [(-1.86, 0.52), (-1.5, 0.44), (1.3, 0.44), (1.78, 0.56)],
-             [(-1.86, 0.80), (-1.4, 0.88), (-0.6, 0.95), (1.2, 1.0), (1.78, 0.98)],
-             [(-1.86, 0.84), (-1.55, 0.93), (-0.72, 1.04), (0.0, 1.06), (1.5, 1.06), (1.78, 1.0)])
-    b.wheel_y = r
-    b.build((-1.18, 1.2), r + 0.1)
-    b.doors(-0.55, 0.52)
-    b.hood(-1.52, -0.8)
-    b.seam((-1.74, 0.3), (-0.8, 0.3))
-    b.seam((-0.78, 0.0), (-0.78, 0.36))
-    b.seam((-1.7, 0.66), (1.7, 0.66), "dunkel", 0.016)
-    b.plate(-0.5, 0.45, 0.6, 0.82)
-    ring = cabin(k, (-0.86, 1.62), (-0.18, 1.12), 0.74, 0.60, 1.03, 1.52, b_post=(0.42,))
+    serie(k, "wespe2", (1.04, 1.08, 1.0), 0.12, r, (-1.325, 1.135), r + 0.06, 0.95, ((-0.66, 0.16), (0.17, 0.82)), 0.52, 1.03, 0.6)
+    ring = hidden_cabin(k, (-0.97, 1.64), (-0.20, 0.98), 0.75, 0.585, 1.07, 1.50, b_post=(), bow=0.07)
     slats(k, ring, range(19, 30), (0.3, 0.55, 0.8), "dunkel", 0.016)
-    slats(k, ring, range(0, 10), (0.88,), "lack", 0.05)
-    # Front: Grill, Lampen, Haubenhutze
-    k.box("dunkel", (1.0, 0.13, 0.05), (0, 0.74, -1.85), bev=0.02)
-    for i in range(3):
-        k.box("stahl", (0.98, 0.012, 0.05), (0, 0.70 + i * 0.04, -1.868), bev=0.004, seg=1)
     for s in (-1, 1):
-        headlamp(k, s * 0.56, 0.745, -1.86, 0.082)
-        headlamp(k, s * 0.2, 0.64, -1.97, 0.1)
-        tail(k, s * 0.6, 0.86, 1.78)
-        k.on("lr"[s > 0] + "3_kotv", k.fender, s * 0.86, -1.18, r + 0.09, 0.2, "stahl", r)
-        k.on("lr"[s > 0] + "3_koth", k.fender, s * 0.86, 1.2, r + 0.09, 0.2, "stahl", r)
-        k.box("gummi", (0.24, 0.3, 0.02), (s * 0.82, 0.38, 1.74), (-6, 0, 0), 0.005)
-        mg(k, s * 0.62, 1.12, -1.05, 0.7)
-        k.tube("dunkel", [(s * 0.76, 1.1, -0.62), (s * 0.9, 1.15, -0.62)], 0.014, 6)
-        k.on("lr"[s > 0] + "1_spiegel", k.box, "dunkel", (0.07, 0.11, 0.17), (s * 0.95, 1.17, -0.62), bev=0.03, seg=3)
-    k.on("v2_haube", k.box, "lack2", (0.5, 0.11, 0.5), (0, 1.05, -1.16), (4, 0, 0), 0.04, top=(0.8, 0.8), seg=3)
-    k.on("v2_haube", k.box, "dunkel", (0.4, 0.06, 0.04), (0, 1.06, -1.42), (4, 0, 0), 0.01)
-    k.on("v1_buegel", bullbar, k, 0.72, 0.42, 0.66, -2.0)
-    k.tube("stahl", [(-0.6, 0.5, 1.9), (0, 0.48, 1.95), (0.6, 0.5, 1.9)], 0.04, 10)
-    # Dach: Lampenbalken, Träger, Kanister
-    k.box("dunkel", (1.0, 0.04, 0.06), (0, 1.62, -0.16), bev=0.01)
+        c = "lr"[s > 0]
+        headlamp(k, s * 0.24, 0.74, -2.26, 0.105)
+        k.tube("stahl", [(s * 0.24, 0.62, -2.2), (s * 0.24, 0.5, -2.12)], 0.02, 7)
+        k.on(c + "3_kotv", k.fender, s * 0.88, -1.325, r + 0.09, 0.19, "stahl", r)
+        k.on(c + "3_koth", k.fender, s * 0.88, 1.135, r + 0.09, 0.19, "stahl", r)
+        k.box("gummi", (0.24, 0.28, 0.02), (s * 0.82, 0.36, 1.66), (-6, 0, 0), 0.005)
+        mg(k, s * 0.62, 1.15, -1.18, 0.7)
+    k.on("v2_haube", k.box, "lack2", (0.5, 0.11, 0.5), (0, 1.04, -1.42), (5, 0, 0), 0.04, top=(0.8, 0.8), seg=3)
+    k.on("v2_haube", k.box, "dunkel", (0.4, 0.06, 0.04), (0, 1.045, -1.68), (5, 0, 0), 0.01)
+    k.on("v1_buegel", bullbar, k, 0.76, 0.42, 0.68, -2.32)
+    k.on("h1_buegel", k.tube, "stahl", [(-0.7, 0.55, 2.05), (-0.6, 0.52, 2.26), (0, 0.5, 2.3), (0.6, 0.52, 2.26), (0.7, 0.55, 2.05)], 0.036, 10)
+    # Dach: Lampenbalken, Träger, Kanister, Gepäck
+    k.box("dunkel", (1.0, 0.04, 0.06), (0, 1.59, -0.12), bev=0.01)
     for x in (-0.38, -0.13, 0.13, 0.38):
-        headlamp(k, x, 1.67, -0.2, 0.085)
-    for x in (-0.5, 0.5):
-        k.tube("stahl", [(x, 1.56, 0.05), (x, 1.64, 0.1), (x, 1.64, 1.02), (x, 1.55, 1.1)], 0.018, 7)
-    for z in (0.15, 0.45, 0.75, 1.0):
-        k.tube("stahl", [(-0.5, 1.64, z), (0.5, 1.64, z)], 0.014, 6)
-    k.on("h2_kanister", jerry, k, -0.3, 1.86, 0.35)
-    k.on("h2_kanister", jerry, k, -0.1, 1.86, 0.35, "rost")
-    k.on("h2_gepaeck", k.cyl, "plane", 0.13, 0.75, (0.25, 1.78, 0.7), (90, 0, 0), 18, 0.05)
-    k.on("h1_ersatzrad", spare, k, 0, 1.18, 1.74, 0.36, 0.2, (68, 0, 0))
-    k.on("h2_auspuff", pipes, k, 0.45, 0.42, 0.6, 1.92, 0.05)
-    k.tube("dunkel", [(-0.62, 1.55, 1.0), (-0.66, 2.35, 1.12)], 0.006, 5)
-    b.armor(2, [(-0.62, -0.02, 0.44, 0.74), (0.02, 0.6, 0.44, 0.74)])
-    b.armor(4, [(0.62, 0.8, 0.44, 0.72), (-0.72, -0.64, 0.44, 0.72)], "rost")
+        headlamp(k, x, 1.655, -0.16, 0.085)
+        k.tube("dunkel", [(x, 1.5, -0.1), (x, 1.6, -0.12)], 0.014, 6)
+    for x in (-0.48, 0.48):
+        k.tube("stahl", [(x, 1.50, 0.05), (x, 1.62, 0.1), (x, 1.62, 0.92), (x, 1.49, 1.0)], 0.018, 7)
+    for z in (0.15, 0.4, 0.65, 0.9):
+        k.tube("stahl", [(-0.48, 1.62, z), (0.48, 1.62, z)], 0.014, 6)
+    k.on("h2_kanister", jerry, k, -0.3, 1.84, 0.32)
+    k.on("h2_kanister", jerry, k, -0.1, 1.84, 0.32, "rost")
+    k.on("h2_gepaeck", k.cyl, "plane", 0.13, 0.7, (0.25, 1.76, 0.6), (90, 0, 0), 18, 0.05)
+    k.on("h1_ersatzrad", spare, k, 0, 1.24, 1.84, 0.35, 0.2, (14, 0, 0))
+    k.on("h2_auspuff", pipes, k, 0.5, 0.4, 0.8, 2.22, 0.05)
+    k.tube("dunkel", [(-0.62, 1.1, 1.75), (-0.66, 2.1, 1.95)], 0.006, 5)
+    panel(k, "a2_panzer", "stahl", 0.905, 0.50, 0.96, -0.68, 0.12)
+    panel(k, "a2_panzer", "stahl", 0.905, 0.50, 0.96, 0.15, 0.68)
+    panel(k, "a4_panzer", "rost", 0.90, 0.86, 1.02, 0.72, 1.72)
     grille(k, ring, 4, range(10, 19), (0.2, 0.42, 0.64, 0.86))
     grille(k, ring, 4, range(30, 39), (0.2, 0.42, 0.64, 0.86))
-    under(k, r, 1.72, (-1.18, 1.2), -1.7, 1.65)
+    under(k, r, 1.76, (-1.325, 1.135), -1.9, 1.8, 0.38)
 
 
 def dromedar(k):

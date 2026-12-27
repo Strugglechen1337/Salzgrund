@@ -3,7 +3,7 @@ class_name VehicleBuilder
 
 # Radius, Breite, Radmitten
 const WHEELS := [
-	[0.42, 0.27, [Vector3(-0.76, 0, -1.18), Vector3(0.76, 0, -1.18), Vector3(-0.76, 0, 1.2), Vector3(0.76, 0, 1.2)]],
+	[0.38, 0.26, [Vector3(-0.77, 0, -1.325), Vector3(0.77, 0, -1.325), Vector3(-0.77, 0, 1.135), Vector3(0.77, 0, 1.135)]],
 	[0.5, 0.31, [Vector3(-0.80, 0, -1.3), Vector3(0.80, 0, -1.3), Vector3(-0.80, 0, 1.32), Vector3(0.80, 0, 1.32)]],
 	[0.46, 0.33, [Vector3(-0.87, 0, -1.70), Vector3(0.87, 0, -1.70), Vector3(-0.87, 0, 1.35), Vector3(0.87, 0, 1.35)]],
 	[0.56, 0.38, [Vector3(-0.87, 0, -2.1), Vector3(0.87, 0, -2.1), Vector3(-0.87, 0, 1.08), Vector3(0.87, 0, 1.08), Vector3(-0.87, 0, 2.2), Vector3(0.87, 0, 2.2)]],
@@ -16,7 +16,7 @@ const WHEEL := ["rad", "rad", "rad", "rad_amboss", "rad2", "rad_kojote", "rad2"]
 const PICTURE := {2: "glutofen", 3: "amboss"}
 ## Wo die Teile des Ausbaus sitzen: Motor, Dach, Raketenrohre, Ramme, Turboflaschen
 const FITTINGS: Array[Array] = [
-	[Vector3(0, 0.06, -1.05), Vector3(0, 0.62, 0.05), Vector3(0, 0.16, 0.42), Vector3(0, -0.14, -1.86), Vector3(0, 0.62, 0.72)],
+	[Vector3(0, 0.08, -1.42), Vector3(0, 0.62, 0.2), Vector3(0, 0.12, 0.35), Vector3(0, -0.2, -2.24), Vector3(0, 0.62, 0.78)],
 	[Vector3(0, 0.12, -1.3), Vector3(0, 0.72, -0.22), Vector3(0, 0.3, 0.5), Vector3(0, -0.1, -2.05), Vector3(0, 0.72, 1.42)],
 	[Vector3(0, 0.36, -1.75), Vector3(0, 1.12, -0.7), Vector3(0, 0.36, 0.55), Vector3(0, -0.24, -2.45), Vector3(0, 0.92, 1.75)],
 	[Vector3(0, 0.16, -2.15), Vector3(0, 1.42, -0.75), Vector3(0, 0.62, 0.4), Vector3(0, -0.28, -3.15), Vector3(0, 0.62, 1.7)],

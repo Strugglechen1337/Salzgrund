@@ -117,6 +117,37 @@ class Vorlage:
         self.obs[n.name] = n
         return n
 
+    def slice(self, o, point, normal):
+        """Entlang einer Ebene (Spielkoordinaten) Kanten einziehen, damit split() sauber trennt."""
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        bmesh.ops.bisect_plane(bm, geom=bm.verts[:] + bm.edges[:] + bm.faces[:], dist=0.0005, plane_co=self.k.V(*point), plane_no=Vector((normal[0], -normal[2], normal[1])))
+        bm.to_mesh(o.data)
+        bm.free()
+
+    def bore(self, o, r, x, y, z, wide=0.7):
+        """Radlauf ausbohren; die Netze sind offen, darum lochtolerant."""
+        k = self.k
+        tool = k.cyl("dunkel", r, wide, (x, y, z), (0, 0, 90), 40, 0.0001)
+        mod = o.modifiers.new("b", "BOOLEAN")
+        mod.operation, mod.object, mod.solver, mod.use_hole_tolerant = "DIFFERENCE", tool, "EXACT", True
+        me = bpy.data.meshes.new_from_object(o.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+        # Offene Netze hinterlassen Splitter: nichts darf danach weiter reichen als vorher
+        lo, hi = ([f(v.co[i] for v in o.data.vertices) for i in range(3)] for f in (min, max))
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        cx, cy = k.V(x, y, z).y, k.V(x, y, z).z
+        stray = [v for v in bm.verts if any(v.co[i] < lo[i] - 0.004 or v.co[i] > hi[i] + 0.004 for i in range(3))
+                 or (abs(v.co.x - x) < wide / 2 - 0.01 and math.hypot(v.co.y - cx, v.co.z - cy) < r - 0.01)]
+        bmesh.ops.delete(bm, geom=stray, context="VERTS")
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(abs(math.hypot(v.co.y - cx, v.co.z - cy) - r) < 0.004 for v in f.verts)], context="FACES")
+        bm.to_mesh(me)
+        bm.free()
+        o.modifiers.clear()
+        o.data = me
+        k.parts.remove(tool)
+        bpy.data.objects.remove(tool)
+
     def islands(self, o):
         """Zusammenhängende Stücke als [(Flächennummern, unten, oben)] in Spielkoordinaten."""
         bm = bmesh.new()

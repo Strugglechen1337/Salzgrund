@@ -26,7 +26,7 @@ const EXTRAS: Array[Dictionary] = [
 ]
 ## Befestigungspunkte je Wagen
 const MOUNTS: Array[Dictionary] = [
-	{"front": Vector3(0, -0.02, -1.82), "roof": Vector3(0, 0.80, -0.1), "rear": Vector3(0.6, 0.55, 1.5), "side": Vector3(0, -0.1, 0.95)},
+	{"front": Vector3(0, -0.08, -2.2), "roof": Vector3(0, 0.80, -0.1), "rear": Vector3(0.64, 0.18, 1.8), "side": Vector3(0, -0.1, 0.9)},
 	{"front": Vector3(0, 0.12, -2.1), "roof": Vector3(0, 1.29, -0.2), "rear": Vector3(0.7, 0.9, 1.8), "side": Vector3(0, 0.2, 1.0)},
 	{"front": Vector3(0, 0.22, -2.45), "roof": Vector3(0, 1.10, -0.75), "rear": Vector3(0.88, 0.42, 2.4), "side": Vector3(0, 0.14, 0.5)},
 	{"front": Vector3(0, 0.12, -3.0), "roof": Vector3(0, 1.30, -1.3), "rear": Vector3(0.98, 0.62, 3.1), "side": Vector3(0, 0.35, 0.3)},
