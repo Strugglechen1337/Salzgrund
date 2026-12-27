@@ -28,6 +28,7 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 - **Werkstatt zwischen den Runden**: Motor, Panzerung, Waffen und mehr in fünf Stufen ausbauen. Jede Stufe sieht man dem Wagen an
 - **Lack-Editor**: den Wagen selbst bemalen und bekleben, alle Mitspieler sehen das Ergebnis
 - **Rundenauswertung** mit Schaden, Abschüssen und Auszeichnungen
+- **Rock und Metal im Gefecht**, Geräusche aus echten Aufnahmen
 - **KI, die Wege findet** und im Team zusammenarbeitet
 - **Drift, Turbo, Sprünge**, zerstörbare Fässer und Sandstürme
 - Steuerung mit **Controller, Touch oder Tastatur und Maus**
@@ -119,12 +120,12 @@ Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
 
 ## Selbst bauen
 
-Gebaut mit Godot 4.7.2. Modelle, Texturen, Musik und Geräusche entstehen aus den Skripten in `tools/` und liegen fertig im Repository.
+Gebaut mit Godot 4.7.2. Modelle, Texturen, Musik und Geräusche liegen fertig im Repository. Die Skripte in `tools/` haben sie erzeugt oder aus freien Vorlagen aufbereitet. Die Vorlagen selbst sind nicht dabei, stehen aber mit Links in [QUELLEN.md](QUELLEN.md).
 
 ```bash
-tools/build.sh 0.3.0          # ZIP für Windows und APK für Android nach build/
+tools/build.sh 0.4.0          # ZIP für Windows und APK für Android nach build/
 tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```
 
-Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Fremde Modelle, Bilder oder Klänge sind nicht enthalten.
+Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Modelle, Fotos, Musik und Geräusche unter CC0 und CC BY 4.0. Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.

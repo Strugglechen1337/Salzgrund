@@ -1,5 +1,17 @@
 # Änderungen
 
+## 0.4.0
+
+- Neue Grafik: fotografierte Böden, Felsen, Metalle und Himmel in allen fünf Arenen
+- Neue Wagenmodelle für Glutofen, Amboss und Kojote. Türen, Hauben, Bordwände und Stoßstangen reißen weiterhin ab, Ausbau und eigener Lack bleiben sichtbar
+- Neue Explosionen, größer und mit mehr Rauch
+- Neue Musik: sechs Rock-, Metal- und Industriestücke im Gefecht, eigenes Stück im Menü
+- Neue Geräusche aus echten Aufnahmen: Schüsse, Explosionen, Blech, Glas, Holz, Stein und Wind, meist in mehreren Fassungen
+- Mehr zu zerlegen: Betonsperren, Holzkisten, Munitionskisten, Stromerzeuger und abgestellte Wagen unter Planen
+- Mitwirkende und Lizenzen in den Einstellungen
+
+Alle Mitspieler brauchen 0.4.0. Dein Schrott und dein Ausbau bleiben erhalten.
+
 ## 0.3.0
 
 - Werkstatt zwischen den Runden: sieben Bereiche mit je fünf Stufen, auch im Netzwerkspiel, und jede Stufe ist am Wagen zu sehen
