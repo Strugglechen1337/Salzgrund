@@ -11,7 +11,7 @@ const VEHICLES: Array[Dictionary] = [
 	{"name": "Amboss", "crew": "Kesselwacht", "speed": 4, "accel": 4, "armor": 10, "handling": 4, "mass": 3000.0, "engine": 0,
 		"size": Vector3(2.1, 1.6, 6.4), "special": "Druckwelle", "icon": "welle", "text": "Sechsradlaster mit Räumschild. Die Druckwelle schleudert Gegner durch die Luft."},
 	{"name": "Natter", "crew": "Staubreiter", "speed": 10, "accel": 8, "armor": 4, "handling": 7, "mass": 1200.0, "engine": 1,
-		"size": Vector3(1.95, 0.76, 4.3), "special": "Rammstoß", "icon": "ramme", "text": "Flach, laut, schnell. Der Rammstoß macht aus dem Wagen ein Geschoss."},
+		"size": Vector3(1.95, 0.76, 4.5), "special": "Rammstoß", "icon": "ramme", "text": "Flach, laut, schnell. Der Rammstoß macht aus dem Wagen ein Geschoss."},
 	{"name": "Kojote", "crew": "Kesselwacht", "speed": 8, "accel": 8, "armor": 5, "handling": 8, "mass": 1100.0, "engine": 1,
 		"size": Vector3(1.9, 1.0, 4.1), "special": "Enterhaken", "icon": "haken", "text": "Offener Buggy aus Rohren und Trotz. Der Enterhaken trifft hart und reißt das Ziel heran."},
 	{"name": "Keiler", "crew": "Staubreiter", "speed": 9, "accel": 7, "armor": 6, "handling": 5, "mass": 1700.0, "engine": 0,

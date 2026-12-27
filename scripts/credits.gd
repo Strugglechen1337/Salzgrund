@@ -2,7 +2,7 @@ class_name Credits
 ## Urheber der freien Werke im Spiel. Ausführlich mit Links in QUELLEN.md.
 
 const LIST := [
-	["Wagen (CC BY 4.0, für das Spiel umgebaut)", """Wespe nach „Kiri '86“ von Daniel Zhabotinsky
+	["Wagen (CC BY 4.0, für das Spiel umgebaut)", """Wespe und Natter nach „Kiri '86“ und „Doutrive '78“ von Daniel Zhabotinsky
 Glutofen nach „Rusty Abandoned Truck with Interior - Game Ready“ von Rashad Ibrahimli
 Amboss nach „M939 utility truck“ von 42manako
 Kojote nach „Low Poly Buggy“ von ivan
