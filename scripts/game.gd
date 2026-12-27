@@ -825,8 +825,9 @@ func e_prop(i: int) -> void:
 	if p.explosive:
 		boom(p.pos, 8.0)
 	else:
-		Fx.debris(fx, p.pos, 16, Color("22211f") if p.kind == "reifen" else Color("6a4a34"), 9.0)
-		Sfx.at("crash", p.pos, 0.0, 1.2)
+		Fx.debris(fx, p.pos, 16, {"reifen": Color("22211f"), "beton": Color("8b8378"), "kaktus": Color("5d6b3c")}.get(p.kind, Color("6a4a34")), 9.0)
+		var sound: String = {"holz": "holz", "beton": "fels", "kaktus": "holz", "reifen": "blech"}.get(p.kind, "crash")
+		Sfx.at(sound, p.pos, 2.0, 0.8 if p.kind == "reifen" else 1.0)
 
 
 func e_pick_add(id: int, type: int, pos: Vector3, spot: int, hidden: bool) -> void:

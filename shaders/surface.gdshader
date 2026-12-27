@@ -18,6 +18,9 @@ uniform sampler2D art : source_color, repeat_disable, filter_linear_mipmap_aniso
 uniform bool has_art = false;
 uniform vec3 art_low = vec3(-1.0);
 uniform vec3 art_high = vec3(1.0);
+// Bilder fremder Wagen (tools/wagen_bilder.py): Farbe mit Lackmaske, Relief mit Metall und Rauheit. Koordinaten um 2 verschoben in UV2
+uniform sampler2D eigen_f : source_color, repeat_enable, filter_linear_mipmap_anisotropic, hint_default_white;
+uniform sampler2D eigen_n : repeat_enable, filter_linear_mipmap_anisotropic, hint_default_white;
 instance uniform vec4 zones = vec4(0.0); // vorn, hinten, links, rechts
 instance uniform float burnt = 0.0;
 varying flat int id;
@@ -25,6 +28,7 @@ varying vec3 op;
 varying vec3 on;
 varying vec3 wup;
 varying float hurt;
+varying vec2 pic;
 
 vec3 tri(vec3 p, vec3 w) {
 	return texture(grain, p.zy).rgb * w.x + texture(grain, p.xz).rgb * w.y + texture(grain, p.xy).rgb * w.z;
@@ -42,6 +46,7 @@ vec3 lift(vec4 s, int k) {
 
 void vertex() {
 	id = int(UV.x * 32.0);
+	pic = UV2;
 	// Mit Größe des Bauteils, damit große Felsen nicht verwaschen
 	op = VERTEX * vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
 	on = NORMAL;
@@ -93,6 +98,23 @@ void fragment() {
 		slope = (lift(m1, k1) * kw.x + lift(m2_, k2) * kw.y) * lc.w;
 	}
 	vec3 cloth = mix(vec3(1.0), foto.rgb / 0.42, lc.z);
+	bool own = pic.x > 1.5;
+	vec4 of = vec4(0.42, 0.42, 0.42, 1.0);
+	vec4 orm = vec4(0.5);
+	vec2 px2 = dFdx(pic);
+	vec2 py2 = dFdy(pic);
+	if (own) {
+		of = textureGrad(eigen_f, pic, px2, py2);
+		orm = textureGrad(eigen_n, pic, px2, py2);
+		of.a = clamp((of.a - 0.12) / 0.86, 0.0, 1.0);
+		cloth = mix(vec3(1.0), cloth, 0.5) * mix(vec3(1.0), of.rgb / 0.42, of.a);
+		if (id > 2) {
+			of.a = 0.0;
+		}
+		// Eigene Bilder bringen Rost und Kratzer schon mit
+		la.z *= 0.55 * of.a;
+		la.w *= 0.4;
+	}
 	// Rost und abgeplatzter Lack nur dort laden, wo sie vorkommen können
 	vec3 rusty = vec3(0.13, 0.045, 0.02);
 	float flake = 0.4;
@@ -167,6 +189,11 @@ void fragment() {
 		// Grundstufe: An den Kanten der Felder springt die Koordinate, eine Ableitung gäbe dort Säume
 		vec4 t = textureLod(art, at, clamp(log2(length(fwidth(op)) * 150.0), 0.0, 4.0));
 		col = mix(col, t.rgb / max(t.a, 0.01) * (0.92 + 0.16 * a.g) * cloth, smoothstep(0.3, 0.7, t.a));
+	}
+	if (own) {
+		col = mix(of.rgb, col, of.a);
+		la.x = mix(orm.b, la.x, of.a);
+		la.y = mix(orm.a, clamp(la.y + (orm.a - 0.6) * 0.5, 0.15, 0.95), of.a);
 	}
 	vec3 brick = vec3(0.0);
 	if (id >= 20) {
@@ -245,6 +272,15 @@ void fragment() {
 	if (lc.x >= 0.0) {
 		vec3 lean = (VIEW_MATRIX * MODEL_MATRIX * vec4(slope, 0.0)).xyz;
 		NORMAL = normalize(NORMAL + lean * (1.0 - 0.7 * chip) * (1.0 - smoothstep(30.0, 90.0, -VERTEX.z)));
+	}
+	if (own) {
+		vec3 tu = r1 * px2.x + r2 * py2.x;
+		vec3 tv = r1 * px2.y + r2 * py2.y;
+		float big = max(dot(tu, tu), dot(tv, tv));
+		if (big > 1e-20) {
+			vec2 q = orm.rg * 2.0 - 1.0;
+			NORMAL = normalize(NORMAL + (tu * q.x - tv * q.y) * inversesqrt(big) * sign(det));
+		}
 	}
 	if (!(dot(NORMAL, NORMAL) > 0.5) || !(dot(ALBEDO, ALBEDO) < 100.0) || !(dot(EMISSION, EMISSION) < 1000.0)) {
 		NORMAL = VIEW;

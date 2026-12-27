@@ -334,9 +334,10 @@ import ausbau  # noqa: E402
 import werkstatt  # noqa: E402
 import felsen  # noqa: E402
 KIT = sys.modules[__name__]
+OWN_PICTURE = ("fahrzeug2", "fahrzeug3", "rad_amboss")  # mit Bildern aus tools/wagen_bilder.py
 WALLS = ("container", "tank", "kolonne", "tanklaster")
 SMALL = ("mast", "windpumpe", "bruecke", "kran", "flutlicht", "foerderband", "schornstein")  # viele dünne Stäbe, Teilen brächte nichts
-MODELS = {"rad": lambda k: k.wheel(), "rad2": lambda k: k.wheel_wide(), **cars.ALL, **wasteland.ALL, **ruins.ALL, **extras.ALL, **ausbau.ALL, **werkstatt.ALL, **felsen.ALL}
+MODELS = {"rad": lambda k: k.wheel(), "rad2": lambda k: k.wheel_wide(), "rad_amboss": cars.rad_amboss, "rad_kojote": cars.rad_kojote, **cars.ALL, **wasteland.ALL, **ruins.ALL, **extras.ALL, **ausbau.ALL, **werkstatt.ALL, **felsen.ALL}
 
 
 def finish(name):
@@ -345,9 +346,14 @@ def finish(name):
     groups = {}
     for ob in parts:
         me = ob.data
+        # Zweite Ebene: Bildkoordinaten fremder Wagen (tools/blender/wagen.py), sonst 0
+        pic = [c for u in me.uv_layers[:1] if u.name == "Bild" for q in u.data for c in q.uv]
         while me.uv_layers:
             me.uv_layers.remove(me.uv_layers[0])
         uv = me.uv_layers.new(name="UVMap")
+        if name in OWN_PICTURE:
+            me.uv_layers.new(name="Bild").data.foreach_set("uv", pic or [0.0, 1.0] * len(me.loops))
+            uv = me.uv_layers["UVMap"]
         uv.data.foreach_set("uv", [(ob["mat"] + 0.5) / 32, 0.5] * len(me.loops))
         me.materials.clear()
         groups.setdefault(ob["teil"], []).append(ob)
@@ -424,7 +430,9 @@ def finish(name):
         bm.free()
         me.color_attributes.active_color = attr
         total += len(me.polygons)
-    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.select_all(action="DESELECT")
+    for ob in done:
+        ob.select_set(True)
     bpy.ops.export_scene.gltf(filepath=f"{OUT}/{name}.glb", export_format="GLB", use_selection=True, export_apply=True, export_vertex_color="ACTIVE",
                               export_texcoords=True, export_animations=False, export_materials="NONE", export_yup=True)
     print(f"MODELL {name}: {total} Dreiecke, {len(done)} Teile", flush=True)

@@ -28,10 +28,10 @@ const EXTRAS: Array[Dictionary] = [
 const MOUNTS: Array[Dictionary] = [
 	{"front": Vector3(0, -0.02, -1.82), "roof": Vector3(0, 0.80, -0.1), "rear": Vector3(0.6, 0.55, 1.5), "side": Vector3(0, -0.1, 0.95)},
 	{"front": Vector3(0, 0.12, -2.1), "roof": Vector3(0, 1.29, -0.2), "rear": Vector3(0.7, 0.9, 1.8), "side": Vector3(0, 0.2, 1.0)},
-	{"front": Vector3(0, 0.08, -2.42), "roof": Vector3(0, 0.95, -0.7), "rear": Vector3(0.8, 0.45, 2.1), "side": Vector3(0, 0.1, 0.5)},
-	{"front": Vector3(0, 0.25, -2.95), "roof": Vector3(0, 1.70, -1.15), "rear": Vector3(0.95, 0.7, 2.6), "side": Vector3(0, 0.6, -0.1)},
+	{"front": Vector3(0, 0.22, -2.45), "roof": Vector3(0, 1.10, -0.75), "rear": Vector3(0.88, 0.42, 2.4), "side": Vector3(0, 0.14, 0.5)},
+	{"front": Vector3(0, 0.12, -3.0), "roof": Vector3(0, 1.30, -1.3), "rear": Vector3(0.98, 0.62, 3.1), "side": Vector3(0, 0.35, 0.3)},
 	{"front": Vector3(0, -0.22, -2.2), "roof": Vector3(0, 0.32, 0.25), "rear": Vector3(0.75, 0.45, 1.9), "side": Vector3(0, -0.3, 1.2)},
-	{"front": Vector3(0, 0.05, -1.9), "roof": Vector3(0, 0.92, -0.05), "rear": Vector3(0.6, 0.5, 1.55), "side": Vector3(0, -0.1, 1.15)},
+	{"front": Vector3(0, -0.1, -2.12), "roof": Vector3(0, 0.55, -0.1), "rear": Vector3(0.45, 0.1, 1.9), "side": Vector3(0, -0.2, 0.9)},
 	{"front": Vector3(0, -0.28, -2.5), "roof": Vector3(0, 0.40, 0.3), "rear": Vector3(0.72, 0.05, 2.1), "side": Vector3(0, -0.2, 1.2)},
 ]
 ## Ausbau: je Wagen fünf Stufen. gain beschreibt eine Stufe, die Wirkung steht in vehicle.gd und game.gd.

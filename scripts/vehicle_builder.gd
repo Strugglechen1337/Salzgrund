@@ -5,21 +5,23 @@ class_name VehicleBuilder
 const WHEELS := [
 	[0.42, 0.27, [Vector3(-0.76, 0, -1.18), Vector3(0.76, 0, -1.18), Vector3(-0.76, 0, 1.2), Vector3(0.76, 0, 1.2)]],
 	[0.5, 0.31, [Vector3(-0.80, 0, -1.3), Vector3(0.80, 0, -1.3), Vector3(-0.80, 0, 1.32), Vector3(0.80, 0, 1.32)]],
-	[0.5, 0.33, [Vector3(-0.84, 0, -1.55), Vector3(0.84, 0, -1.55), Vector3(-0.84, 0, 1.5), Vector3(0.84, 0, 1.5)]],
-	[0.62, 0.44, [Vector3(-1.05, 0, -2.05), Vector3(1.05, 0, -2.05), Vector3(-1.05, 0, 1.35), Vector3(1.05, 0, 1.35), Vector3(-1.05, 0, 2.62), Vector3(1.05, 0, 2.62)]],
+	[0.46, 0.33, [Vector3(-0.87, 0, -1.70), Vector3(0.87, 0, -1.70), Vector3(-0.87, 0, 1.35), Vector3(0.87, 0, 1.35)]],
+	[0.56, 0.38, [Vector3(-0.87, 0, -2.1), Vector3(0.87, 0, -2.1), Vector3(-0.87, 0, 1.08), Vector3(0.87, 0, 1.08), Vector3(-0.87, 0, 2.2), Vector3(0.87, 0, 2.2)]],
 	[0.42, 0.34, [Vector3(-0.84, 0, -1.32), Vector3(0.84, 0, -1.32), Vector3(-0.86, 0, 1.3), Vector3(0.86, 0, 1.3)]],
-	[0.5, 0.34, [Vector3(-0.88, 0, -1.45), Vector3(0.88, 0, -1.45), Vector3(-0.88, 0, 1.3), Vector3(0.88, 0, 1.3)]],
+	[0.46, 0.34, [Vector3(-0.77, 0, -1.4), Vector3(0.77, 0, -1.4), Vector3(-0.96, 0, 1.35), Vector3(0.96, 0, 1.35)]],
 	[0.39, 0.30, [Vector3(-0.80, 0, -1.48), Vector3(0.80, 0, -1.48), Vector3(-0.82, 0, 1.42), Vector3(0.82, 0, 1.42)]],
 ]
-const WHEEL := ["rad", "rad", "rad", "rad", "rad2", "rad", "rad2"]
+const WHEEL := ["rad", "rad", "rad", "rad_amboss", "rad2", "rad_kojote", "rad2"]
+## Wagen mit eigenen Bildern (tools/wagen_bilder.py)
+const PICTURE := {2: "glutofen", 3: "amboss"}
 ## Wo die Teile des Ausbaus sitzen: Motor, Dach, Raketenrohre, Ramme, Turboflaschen
 const FITTINGS: Array[Array] = [
 	[Vector3(0, 0.06, -1.05), Vector3(0, 0.62, 0.05), Vector3(0, 0.16, 0.42), Vector3(0, -0.14, -1.86), Vector3(0, 0.62, 0.72)],
 	[Vector3(0, 0.12, -1.3), Vector3(0, 0.72, -0.22), Vector3(0, 0.3, 0.5), Vector3(0, -0.1, -2.05), Vector3(0, 0.72, 1.42)],
-	[Vector3(0, 0.12, -1.7), Vector3(0, 0.93, -0.5), Vector3(0, 0.24, 0.55), Vector3(0, -0.12, -2.4), Vector3(0, 0.76, 1.75)],
-	[Vector3(0, 0.23, -1.95), Vector3(0, 1.46, -0.2), Vector3(0, 0.8, -0.2), Vector3(0, -0.05, -3.0), Vector3(0, 0.42, 1.9)],
+	[Vector3(0, 0.36, -1.75), Vector3(0, 1.12, -0.7), Vector3(0, 0.36, 0.55), Vector3(0, -0.24, -2.45), Vector3(0, 0.92, 1.75)],
+	[Vector3(0, 0.16, -2.15), Vector3(0, 1.42, -0.75), Vector3(0, 0.62, 0.4), Vector3(0, -0.28, -3.15), Vector3(0, 0.62, 1.7)],
 	[Vector3(0, 0.08, 1.3), Vector3(0, 0.34, 0.22), Vector3(0, 0.05, 0.05), Vector3(0, -0.3, -2.2), Vector3(0, 0.06, 1.85)],
-	[Vector3(0, 0.62, 1.5), Vector3(0, 0.98, 0.12), Vector3(0, 0.3, 0.1), Vector3(0, -0.05, -1.75), Vector3(0, 0.12, 0.82)],
+	[Vector3(0, 0.1, 1.4), Vector3(0, 0.68, 0.2), Vector3(0, 0.12, 0.1), Vector3(0, -0.2, -2.1), Vector3(0, 0.1, 1.5)],
 	[Vector3(0, -0.08, -1.4), Vector3(0, 0.41, 0.28), Vector3(0, 0.06, 0.2), Vector3(0, -0.36, -2.52), Vector3(0, 0.02, 1.85)],
 ]
 static var _kits := {}
@@ -62,7 +64,10 @@ static func build(kind: int, paint := 0, extra := 0, ups: Array = [], skin := {}
 	# Mit der Panzerung weicht der Lack rohem, rostigem Stahl
 	var own: bool = skin.get("on", false)
 	var raw: float = [0.0, 0.08, 0.2, 0.36, 0.55, 0.8][ups[Garage.PANZER]] * (0.0 if own and skin.w == 0 else (0.35 if own else 1.0)) if not ups.is_empty() else 0.0
-	var mat := Models.material(Livery.look(kind, paint, skin).merged({"raw": raw}), Data.VEHICLES[kind].size * 0.5, not own)
+	var look := {"raw": raw}
+	if PICTURE.has(kind):
+		look.bild = PICTURE[kind]
+	var mat := Models.material(Livery.look(kind, paint, skin).merged(look), Data.VEHICLES[kind].size * 0.5, not own)
 	if own:
 		var tex := Livery.texture(art)
 		mat.set_shader_parameter("has_art", tex != null)
@@ -114,13 +119,16 @@ static func build(kind: int, paint := 0, extra := 0, ups: Array = [], skin := {}
 	var tyre: int = ups[Garage.FAHRWERK] if not ups.is_empty() else 0
 	var wide := 1.0 + 0.04 * tyre
 	var wheel: String = "rad" if tyre >= 2 else WHEEL[kind]
+	var single := wheel.contains("_")  # Räder fremder Wagen haben nur eine Außenseite
+	if wheel == "rad_amboss":
+		rims = rims.merged({"bild": "amboss"})
 	for p: Vector3 in spec[2]:
 		var hub := Node3D.new()
 		hub.position = p + Vector3(0, -Data.VEHICLES[kind].size.y * 0.5 - 0.1, 0)
 		hub.rotation_order = EULER_ORDER_YXZ
-		hub.add_child(Models.node(wheel, Transform3D(Basis.from_scale(Vector3(spec[1] * wide / 0.8, spec[0], spec[0])), Vector3.ZERO), rims))
+		hub.add_child(Models.node(wheel, Transform3D(Basis(Vector3.UP, PI if single and p.x < 0.0 else 0.0) * Basis.from_scale(Vector3(spec[1] * wide / 0.8, spec[0], spec[0])), Vector3.ZERO), rims))
 		if tyre >= 5:
-			hub.get_child(0).add_child(Models.node("ausbau_dorn", Transform3D(Basis(Vector3.UP, 0.0 if p.x > 0.0 else PI), Vector3.ZERO)))
+			hub.get_child(0).add_child(Models.node("ausbau_dorn", Transform3D(Basis(Vector3.UP, 0.0 if p.x > 0.0 or single else PI), Vector3.ZERO)))
 		root.add_child(hub)
 		nodes.append(hub)
 	return {"root": root, "wheels": nodes, "steer": 2, "radius": spec[0], "body": body, "parts": parts, "kit": kit, "mat": mat}

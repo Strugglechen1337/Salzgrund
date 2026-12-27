@@ -595,7 +595,7 @@ func _shed(more: Vector4, before: Vector4) -> void:
 		for limit: float in [0.32, 0.62]:
 			if before[i] < limit and zones[i] >= limit:
 				Fx.chips(game.fx, at + global_basis.y * s.y * 0.8, vel, Color.WHITE, 18, true)
-				Sfx.at("kling", at, 0.0)
+				Sfx.at("glas", at, 1.0)
 
 
 ## Lockere Teile klappern an ihrer letzten Schraube, bevor sie abreißen: Türen schwingen, die Haube schlägt hoch,

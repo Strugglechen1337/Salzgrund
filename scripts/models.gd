@@ -101,6 +101,9 @@ static func material(paint := {}, half := Vector3.ZERO, keep := true) -> ShaderM
 	m.set_shader_parameter("look_c", c)
 	m.set_shader_parameter("stoff_f", load("res://assets/flaechen/stoff_f.webp"))
 	m.set_shader_parameter("stoff_n", load("res://assets/flaechen/stoff_n.png"))
+	if paint.has("bild"):
+		m.set_shader_parameter("eigen_f", load("res://assets/fotos/wagen_%s_f.webp" % paint.bild))
+		m.set_shader_parameter("eigen_n", load("res://assets/fotos/wagen_%s_n.png" % paint.bild))
 	m.set_shader_parameter("half_size", half)
 	m.set_shader_parameter("accent", Color(paint.get("accent", "1a1a1a")))
 	m.set_shader_parameter("pattern", paint.get("pattern", 0))
