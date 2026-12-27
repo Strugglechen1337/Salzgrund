@@ -13,12 +13,20 @@ const COMEBACK := 2.5  # Sekunden vom Totalschaden bis zum Wiedereinstieg
 const OBJ_GOAL := 100.0
 const ZONE_R := 11.5
 const BOSS_NAMES: Array[String] = ["EISENFRESSER", "ROSTKÖNIG", "SALZBRECHER"]
-const CONVOY_ROUTE: Array[Vector3] = [Vector3(64, 0, -64), Vector3(-64, 0, -64), Vector3(-64, 0, 64), Vector3(64, 0, 64)]
+const CONVOY_ROUTES: Dictionary = {
+	0: [Vector3(64, 0, -64), Vector3(-64, 0, -64), Vector3(-64, 0, 64), Vector3(64, 0, 64)],
+	1: [Vector3(58, 0, -58), Vector3(-58, 0, -58), Vector3(-58, 0, 58), Vector3(58, 0, 58)],
+	2: [Vector3(62, 0, -60), Vector3(-62, 0, -60), Vector3(-62, 0, 60), Vector3(62, 0, 60)],
+	3: [Vector3(64, 0, -62), Vector3(-64, 0, -62), Vector3(-64, 0, 62), Vector3(64, 0, 62)],
+	4: [Vector3(66, 0, -62), Vector3(-66, 0, -62), Vector3(-66, 0, 62), Vector3(66, 0, 62)],
+	5: [Vector3(66, 0, -54), Vector3(-66, 0, -54), Vector3(-66, 0, 54), Vector3(66, 0, 54)],
+}
 
 var active := false
 var running := false
 var cfg := {}
 var mode := "gefecht"
+var mutator := 0  # Data.MUTATORS-Index
 var difficulty := 1
 var arena: Arena
 var arms: Arsenal
@@ -195,8 +203,11 @@ func start(c: Dictionary) -> void:
 	clear()
 	cfg = c
 	mode = c.mode
+	mutator = clampi(int(c.get("mutator", 0)), 0, Data.MUTATORS.size() - 1)
 	difficulty = c.diff
 	limit = 60.0 * c.get("back", 0)
+	if mutator == 2:
+		storm_wait = 1.0
 	due.clear()
 	active = true
 	Net.patience(true)
@@ -510,6 +521,11 @@ func active_convoy() -> Vehicle:
 	return null
 
 
+func convoy_route() -> Array:
+	var a_idx: int = clampi(int(cfg.get("arena", 0)), 0, Data.ARENAS.size() - 1)
+	return CONVOY_ROUTES.get(a_idx, CONVOY_ROUTES[0])
+
+
 func is_friend(v: Vehicle) -> bool:
 	var m := me()
 	return m != null and m.team == v.team
@@ -737,6 +753,8 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 		v.apply_central_impulse(impulse)
 	if a and a.boost_t > 0.0:
 		amount *= 2.0
+	if mutator == 5:
+		amount *= 2.0
 	if a and weapon < 90:
 		amount *= (1.0 + (0.09 * a.ups[Garage.DACH] if weapon in [Data.MG, Data.DREH, Data.TURM] else 0.06 * a.ups[Garage.ROHRE])) * a.dmg_mult
 	if a and a.peer == 0 and weapon != Arsenal.BURN:
@@ -829,6 +847,8 @@ func _roll() -> int:
 	# Auf der Leiter liegt nur, was dem Wagen hilft: Waffen gibt es für Abschüsse
 	if mode == "leiter":
 		return [Data.P_FLICK, Data.P_FLICK, Data.P_SCHILD, Data.P_ZAPFER, Data.P_DROHNE, Data.P_VOLL].pick_random()
+	if mutator == 3:
+		return [Data.ROHR, Data.MOERSER, Data.HAGEL, Data.SCHIENE, Data.HAFT, Data.P_SPEZIAL, Data.P_FLICK, Data.P_LUFT].pick_random()
 	if randf() < 0.55:
 		return Data.WEAPON_DROPS.pick_random()
 	var sum := 0
@@ -1225,7 +1245,8 @@ func e_wave(n: int, infos: Array) -> void:
 		else:
 			foe.armor_max *= clampf(0.36 + 0.08 * n, 0.4, 1.15)
 			foe.armor = foe.armor_max
-	banner.emit("BOSS-WELLE %d" % n if has_boss else "WELLE %d" % n, Ui.RUST if has_boss else Ui.AMBER)
+	var w_lbl := ("BOSS WAVE %d" if has_boss else "WAVE %d") if Lang.code == "en" else ("BOSS-WELLE %d" if has_boss else "WELLE %d")
+	banner.emit(w_lbl % n, Ui.RUST if has_boss else Ui.AMBER)
 	Sfx.ui("sirene", -2.0 if has_boss else -4.0)
 
 
@@ -1243,8 +1264,8 @@ func _drop_supply() -> void:
 
 
 func e_supply(pos: Vector3) -> void:
-	banner.emit("VERSORGUNGSKAPSEL!", Ui.AMBER)
-	feed.emit("Versorgungskapsel geht in der Arena nieder!", Ui.AMBER)
+	banner.emit(Lang.t("VERSORGUNGSKAPSEL!"), Ui.AMBER)
+	feed.emit("Supply drop incoming!" if Lang.code == "en" else "Versorgungskapsel geht in der Arena nieder!", Ui.AMBER)
 	Sfx.ui("pfeifen", -1.0)
 	Fx.marker(fx, pos, 5.0, 2.2, Ui.AMBER)
 	var pod := Node3D.new()
@@ -1321,7 +1342,7 @@ func e_canister(pos: Vector3, by: int) -> void:
 	canister_fx.visible = by < 0
 	canister_fx.global_position = pos
 	if by == local_vid:
-		banner.emit("SPRIT GESCHNAPPT!", Ui.AMBER)
+		banner.emit(Lang.t("SPRIT GESCHNAPPT!"), Ui.AMBER)
 		Sfx.ui("fund", -2.0)
 
 
@@ -1351,7 +1372,7 @@ func e_back(vid: int, spawn: int) -> void:
 	if mode == "leiter":
 		v.climb(v.rung)
 	if vid == local_vid:
-		banner.emit("WEITER GEHT'S", Ui.AMBER)
+		banner.emit(Lang.t("WEITER GEHT'S"), Ui.AMBER)
 		Sfx.ui("los", -5.0)
 
 
@@ -1419,7 +1440,7 @@ func e_prop(i: int) -> void:
 				if active and nav:
 					nav.refresh(p.pos))
 	if p.get("mega", false):
-		banner.emit("TREIBSTOFFTANK EXPLODIERT!", Ui.RUST)
+		banner.emit(Lang.t("TREIBSTOFFTANK EXPLODIERT!"), Ui.RUST)
 		boom(p.pos, 13.5)
 	elif p.explosive:
 		boom(p.pos, 8.0)
@@ -1541,7 +1562,7 @@ func _set_dead(v: Vehicle, dead: bool) -> void:
 
 func e_storm() -> void:
 	storm_clock = 0.0
-	banner.emit("SANDSTURM", Color("ffb066"))
+	banner.emit(Lang.t("SANDSTURM"), Color("ffb066"))
 	Sfx.ui("sirene", -1.0)
 
 
@@ -1559,6 +1580,10 @@ func _storm(dt: float) -> void:
 	if storm_clock < 0.0:
 		return
 	storm_clock += dt
+	if mutator == 2:
+		arena.set_storm(smoothstep(0.0, 5.0, storm_clock))
+		Sfx.set_storm(arena.storm)
+		return
 	arena.set_storm(smoothstep(1.0, 7.0, storm_clock) * (1.0 - smoothstep(STORM_LONG - 7.0, STORM_LONG, storm_clock)))
 	Sfx.set_storm(arena.storm)
 	if storm_clock > STORM_LONG:

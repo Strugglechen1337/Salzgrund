@@ -82,6 +82,14 @@ const ARENAS: Array[Dictionary] = [
 ]
 const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "zone": "König der Düne", "kanister": "Sprit-Raub", "konvoi": "Konvoi", "wellen": "Überfall (gemeinsam)"}
 const TIMES: Array[String] = ["Standard", "Mittag", "Abendrot", "Nacht"]
+const MUTATORS: Array[Dictionary] = [
+	{"name": "Aus", "text": "Klassische Salzgrund-Regeln."},
+	{"name": "Niedrige Schwerkraft", "text": "Halbe Schwerkraft für riesige Sprünge."},
+	{"name": "Dauer-Sandsturm", "text": "Ununterbrochener Sturm mit Blitzen und Staubteufel."},
+	{"name": "Nur schwere Waffen", "text": "Nur Raketen, Mörser, Hagel, Schiene und Haftladungen."},
+	{"name": "Turbo-Wahnsinn", "text": "Doppelte Turbo-Ladung und +35 % Turbo-Spitzentempo."},
+	{"name": "Glaskanonen", "text": "Alle verursachen doppelten Schaden – kurze, explosive Duelle."},
+]
 const CUP_MODES: Array[String] = ["gefecht", "zone", "kanister"]
 ## Waffenleiter: Jeder Abschuss mit der aktuellen Waffe bringt die nächste, der Abschuss mit der letzten gewinnt.
 const LADDER := [DREH, SPUER, SCHROT, SCHIENE, BLITZ, HAFT, FLAMME, SAEGE]

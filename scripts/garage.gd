@@ -58,6 +58,7 @@ const MILESTONES: Array[Dictionary] = [
 	{"id": "kanister", "name": "Sprit-Baron", "text": "Eine Runde Sprit-Raub gewinnen", "sticker": "haken"},
 	{"id": "leiter", "name": "Waffenmeister", "text": "Die Waffenleiter abschließen", "sticker": "saege"},
 	{"id": "kills50", "name": "Dauerbrenner", "text": "Insgesamt 50 Abschüsse erzielen", "sticker": "drohne"},
+	{"id": "challenger", "name": "Herausforderungs-Meister", "text": "Alle 6 Solo-Herausforderungen abschließen", "sticker": "schild"},
 ]
 
 static var scrap := 0  # insgesamt gesammelt

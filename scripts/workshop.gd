@@ -263,7 +263,7 @@ func refresh() -> void:
 	var k: int = Net.me.kind
 	money.text = " %d" % Garage.money()
 	who.text = Data.VEHICLES[k].name.to_upper()
-	rank.text = "%s · Ausbau %d von %d" % [Garage.rank(Garage.ups[k]), Garage.total(Garage.ups[k]), Garage.UPGRADES.size() * Garage.COST.size()]
+	rank.text = "%s · %s %d / %d" % [Lang.t(Garage.rank(Garage.ups[k])), Lang.t("Ausbau"), Garage.total(Garage.ups[k]), Garage.UPGRADES.size() * Garage.COST.size()]
 	stats.queue_redraw()
 
 
@@ -281,14 +281,14 @@ func _upgrades() -> void:
 			var can := cost >= 0 and cost <= Garage.money()
 			var f := Ui.font()
 			b.draw_texture_rect(Data.icon(u.icon), Rect2(12, 11, 34, 34), false, Ui.AMBER if level > 0 or can else Ui.MUTED)
-			b.draw_string(f, Vector2(58, 25), u.name, HORIZONTAL_ALIGNMENT_LEFT, 200, 20, Ui.SAND)
-			b.draw_string(f, Vector2(58, 44), u.gain, HORIZONTAL_ALIGNMENT_LEFT, 370, 13, Ui.MUTED)
+			b.draw_string(f, Vector2(58, 25), Lang.t(u.name), HORIZONTAL_ALIGNMENT_LEFT, 200, 20, Ui.SAND)
+			b.draw_string(f, Vector2(58, 44), Lang.t(u.gain), HORIZONTAL_ALIGNMENT_LEFT, 370, 13, Ui.MUTED)
 			for q in Garage.COST.size():
 				var r := Rect2(b.size.x - 204 + q * 20, 13, 16, 11)
 				b.draw_rect(r, Ui.AMBER if q < level else Color(0, 0, 0, 0.55))
 				b.draw_rect(r, Ui.AMBER.darkened(0.2) if q < level else (Ui.GREEN if q == level and can else Color("5a5145")), false, 1.5)
 			if cost < 0:
-				b.draw_string(f, Vector2(b.size.x - 96, 27), "VOLL", HORIZONTAL_ALIGNMENT_RIGHT, 82, 18, Ui.GREEN)
+				b.draw_string(f, Vector2(b.size.x - 96, 27), Lang.t("VOLL"), HORIZONTAL_ALIGNMENT_RIGHT, 82, 18, Ui.GREEN)
 			else:
 				b.draw_texture_rect(Data.icon("schrott"), Rect2(b.size.x - 78, 11, 20, 20), false, Ui.GREEN if can else Color("7d6a5a"))
 				b.draw_string(f, Vector2(b.size.x - 60, 28), str(cost), HORIZONTAL_ALIGNMENT_RIGHT, 46, 19, Ui.GREEN if can else Color("8a7868")))
@@ -353,11 +353,12 @@ func _store() -> void:
 func _extras() -> void:
 	var goal := Garage.goal()
 	if not goal.is_empty():
-		body.add_child(Ui.label("Noch %d Schrott sammeln bis %s" % [goal.need - Garage.scrap, goal.name], 15, Ui.MUTED))
+		var g_fmt := "Collect %d more scrap to unlock %s" if Lang.code == "en" else "Noch %d Schrott sammeln bis %s"
+		body.add_child(Ui.label(g_fmt % [goal.need - Garage.scrap, Lang.t(goal.name)], 15, Ui.MUTED))
 	for i in Garage.EXTRAS.size():
 		var e := Garage.EXTRAS[i]
 		var free := Garage.open(Garage.EXTRAS, i)
-		var b := Ui.button(e.name + ("" if free else "   ab %d" % e.need), func() -> void:
+		var b := Ui.button(Lang.t(e.name) + ("" if free else (("   at %d" if Lang.code == "en" else "   ab %d") % e.need)), func() -> void:
 			if not free:
 				Sfx.ui("aus", -14.0)
 				return
@@ -375,8 +376,8 @@ func _extras() -> void:
 		body.add_child(b)
 		if i == Net.me.extra:
 			main._focus(b)
-	var sum := "%d Runden, %d Siege, %d Abschüsse" % [Garage.rounds, Garage.wins, Garage.kills]
-	body.add_child(Ui.label(sum + (", beste Welle %d" % Garage.best_wave if Garage.best_wave > 0 else ""), 15, Ui.MUTED))
+	var sum := ("%d matches, %d wins, %d kills" if Lang.code == "en" else "%d Runden, %d Siege, %d Abschüsse") % [Garage.rounds, Garage.wins, Garage.kills]
+	body.add_child(Ui.label(sum + ((", best wave %d" if Lang.code == "en" else ", beste Welle %d") % Garage.best_wave if Garage.best_wave > 0 else ""), 15, Ui.MUTED))
 
 
 # --- Lack --------------------------------------------------------------------
@@ -402,7 +403,7 @@ func _paint() -> void:
 	body.add_child(Ui.label("Speicherplätze", 16, Ui.AMBER))
 	var slots_row := _grid(Livery.SLOTS)
 	for si in Livery.SLOTS:
-		var sb := Ui.button("Platz %d" % (si + 1), func() -> void:
+		var sb := Ui.button("%s %d" % [Lang.t("Platz"), si + 1], func() -> void:
 			Livery.select_slot(k, si)
 			main._show_model()
 			_store()
@@ -631,7 +632,7 @@ func _brushes() -> void:
 	tint.draw.connect(func() -> void: tint.draw_rect(Rect2(Vector2.ZERO, tint.size), ink))
 	body.add_child(tint)
 	var both := CheckButton.new()
-	both.text = "Beide Seiten zugleich"
+	both.text = Lang.t("Beide Seiten zugleich")
 	both.button_pressed = mirror
 	both.add_theme_font_size_override("font_size", 17)
 	both.toggled.connect(func(on: bool) -> void: mirror = on)
@@ -863,7 +864,7 @@ func _draw_stats() -> void:
 	var f := Ui.font()
 	for i in now.size():
 		var y := i * 21.0
-		stats.draw_string(f, Vector2(0, y + 15), now[i][0], HORIZONTAL_ALIGNMENT_LEFT, 110, 15, Ui.SAND)
+		stats.draw_string(f, Vector2(0, y + 15), Lang.t(now[i][0]), HORIZONTAL_ALIGNMENT_LEFT, 110, 15, Ui.SAND)
 		var x0 := 108.0
 		var w := stats.size.x - x0 - 46.0
 		stats.draw_rect(Rect2(x0, y + 4, w, 11), Color("0c0a09"))

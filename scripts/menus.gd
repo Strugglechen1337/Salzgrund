@@ -38,7 +38,7 @@ static func challenges(main: Node, box: VBoxContainer) -> void:
 		col.add_theme_constant_override("separation", 2)
 		var head := HBoxContainer.new()
 		head.add_theme_constant_override("separation", 8)
-		var title_l := Ui.label(str(c.name) + ("  ✓" if is_done else ""), 19, Ui.GREEN if is_done else Ui.AMBER)
+		var title_l := Ui.label(Lang.t(str(c.name)) + ("  ✓" if is_done else ""), 19, Ui.GREEN if is_done else Ui.AMBER)
 		title_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		head.add_child(title_l)
 		var badge := Ui.label(
@@ -46,12 +46,12 @@ static func challenges(main: Node, box: VBoxContainer) -> void:
 			15, Ui.GREEN if is_done else Ui.SAND)
 		head.add_child(badge)
 		col.add_child(head)
-		var desc := Ui.label(str(c.text), 14, Ui.SAND)
+		var desc := Ui.label(Lang.t(str(c.text)), 14, Ui.SAND)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		desc.custom_minimum_size.x = 340
 		col.add_child(desc)
 		var meta := Ui.label(
-			"%s  ·  %s  ·  %s" % [veh.name, Data.ARENAS[int(c.arena)].name, Lang.t(str(Data.MODES[c.mode]))],
+			"%s  ·  %s  ·  %s" % [veh.name, Lang.t(str(Data.ARENAS[int(c.arena)].name)), Lang.t(str(Data.MODES[c.mode]))],
 			13, Ui.MUTED)
 		col.add_child(meta)
 		row.add_child(col)

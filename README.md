@@ -19,12 +19,13 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 - **Bis zu 8 Fahrer** gegen Menschen, gegen die KI oder gemischt
 - **Windows und Android in einer Lobby**, im Heimnetz oder übers Internet mit Einladungscode
 - **Sechs Arenen**, jede mit eigenen Gefahren, großen Kettenreaktions-Tanks und wählbarer **Tageszeit** (*Standard*, *Mittag*, *Abendrot*, *Nacht* mit Scheinwerfern)
-- **3-Runden-Pokal** über wechselnde Spielarten und Arenen, plus abgeworfene **Versorgungskapseln** und **Staubteufel** im Sandsturm
+- **3-Runden-Pokal & Fun-Mutatoren:** Turnier über wechselnde Spielarten und Arenen sowie fünf wählbare Chaos-Mutatoren (*Niedrige Schwerkraft*, *Dauer-Sandsturm*, *Nur schwere Waffen*, *Turbo-Wahnsinn*, *Glaskanonen*), abgeworfene **Versorgungskapseln** und **Staubteufel** im Sandsturm
+- **Fotomodus im Solo-Pause-Menü:** Freie Kamera um das eingefrorene Gefecht zum Aufnehmen eigener Screenshots
 - **Drop-in-Multiplayer & Lobby mit Chat:** Nachzügler können laufenden Runden direkt als Zuschauer beitreten und ab der nächsten Runde mitfahren; auf dem Handy mit fertigen Kurznachrichten
 - **Sprachchat** in Lobby und Runde: immer offen, jederzeit stummzuschalten
 - **Neun Autos** (inkl. Halbketten-Umbau **Bison** und Endzeit-Dreirad **Skorpion**) mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
-- **Solo-Herausforderungen:** Sechs feste Szenarien mit vorgegebenem Fahrzeug und Arena für Bonus-Schrott
-- **Zweisprachigkeit (Deutsch / Englisch):** Direkt in den Einstellungen umschaltbar
+- **Solo-Herausforderungen:** Sechs feste Szenarien mit vorgegebenem Fahrzeug und Arena für Bonus-Schrott und einen exklusiven Meilenstein
+- **Vollständige Zweisprachigkeit (Deutsch / Englisch):** Direkt in den Einstellungen umschaltbar – für Menüs, Werkstatt, Handbuch und HUD
 - **15 Waffen zum Aufsammeln**, viele mit zweiter Schussart, und **14 Power-ups**
 - **Schadensmodell je Zone**: Dellen, Einschusslöcher und Ruß, dann klappern Türen und Hauben, bis sie abreißen. Auch Räder gehen verloren, dann zieht der Wagen zur Seite. Treffer an der Front kosten Motorleistung
 - **Feuer und Explosionen aus einer echten Gassimulation**
@@ -45,7 +46,8 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 | ![Salzschlucht](docs/schlucht.jpg) **Salzschlucht:** Felswände, Brücken und Sandstürme | ![Raffinerie bei Nacht](docs/raffinerie.jpg) **Raffinerie bei Nacht:** Aus den Leitungen schießen Flammen |
 | ![Schrottplatz](docs/schrottplatz.jpg) **Schrottplatz:** Presse in der Mitte, Kran darüber | ![Versandete Stadt](docs/stadt.jpg) **Versandete Stadt:** Häuserkampf und Treibsand |
 | ![Roter Canyon](docs/canyon.jpg) **Roter Canyon:** Tafelberge, Felsbögen und ein Plateau, von dem man alles sieht | ![Schiffsfriedhof](docs/hafen.jpg) **Schiffsfriedhof:** Zerbrochener Rost-Frachter mit befahrbarem Rumpf und Hafenkränen |
-| ![Waffenleiter im Canyon](docs/leiter.jpg) **Waffenleiter:** ein Modus für alle Arenen, jeder Abschuss bringt die nächste Waffe | ![Werkstatt](docs/werkstatt.jpg) **Werkstatt & Probefahrt:** Ausbau, Abstimmungen, 3 Lack-Plätze und direkte Testfahrt |
+| ![Waffenleiter im Canyon](docs/leiter.jpg) **Waffenleiter:** ein Modus für alle Arenen, jeder Abschuss bringt die nächste Waffe | ![Konvoi in der Salzschlucht](docs/konvoi.jpg) **Konvoi & Bison:** den gepanzerten Konvoi-Tanklaster gemeinsam stoppen oder eskortieren |
+| ![Solo-Herausforderungen](docs/herausforderungen.jpg) **Herausforderungen:** sechs feste Szenarien mit Bonus-Schrott | ![Werkstatt](docs/werkstatt.jpg) **Werkstatt & Probefahrt:** Ausbau, Abstimmungen, 3 Lack-Plätze und direkte Testfahrt |
 
 ## Werkstatt
 
@@ -135,9 +137,9 @@ Alle Tastatur-Tasten lassen sich in den Einstellungen frei belegen. Auf dem Touc
 Gebaut mit Godot 4.7.2. Modelle, Texturen, Musik und Geräusche liegen fertig im Repository. Die Skripte in `tools/` haben sie erzeugt oder aus freien Vorlagen aufbereitet. Die Vorlagen selbst sind nicht dabei, stehen aber mit Links in [QUELLEN.md](QUELLEN.md).
 
 ```bash
-tools/build.sh 0.5.0          # ZIP für Windows und APK für Android nach build/
+tools/build.sh 1.0.0          # ZIP für Windows und APK für Android nach build/
 tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```
 
-Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen der sieben Wagen, von Sketchfab) und CC0 (Oberflächen, Felsen und Himmel von Poly Haven, Autowracks von Mint, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.
+Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen der ursprünglichen sieben Wagen, von Sketchfab; Bison und Skorpion wurden direkt in Blender für Salzgrund gebaut) und CC0 (Oberflächen, Felsen und Himmel von Poly Haven, Autowracks von Mint, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.

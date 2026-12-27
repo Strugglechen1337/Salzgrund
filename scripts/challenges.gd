@@ -29,5 +29,14 @@ static func complete(id: String, won: bool, boss_killed: bool) -> int:
 	if not ok or done.get(id, false):
 		return 0
 	done[id] = true
-	Garage.scrap += int(c.reward)
-	return int(c.reward)
+	var bonus := int(c.reward)
+	var all_done := true
+	for item: Dictionary in LIST:
+		if not done.get(item.id, false):
+			all_done = false
+			break
+	if all_done and not Garage.unlocked.get("challenger", false):
+		Garage.unlocked["challenger"] = true
+		bonus += 500
+	Garage.scrap += bonus
+	return bonus

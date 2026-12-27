@@ -22,6 +22,7 @@ var settle := 8.0
 var turn := 0.5
 var screen: Control
 var popup: Control
+var photo: PhotoMode
 var talk_box: Control
 var updater: ReleaseUpdater
 var lobby_list: VBoxContainer
@@ -143,6 +144,7 @@ func _load() -> void:
 		Net.settings.tuning = bool(c.get_value("regeln", "tuning", true))
 		Net.settings.back = int(c.get_value("regeln", "back", 5)) if int(c.get_value("regeln", "back", 5)) in Data.COMEBACK else 5
 		Net.settings.tod = clampi(int(c.get_value("regeln", "tod", 0)), 0, Data.TIMES.size() - 1)
+		Net.settings.mutator = clampi(int(c.get_value("regeln", "mutator", 0)), 0, Data.MUTATORS.size() - 1)
 		Hud.hud_scale = clampf(float(c.get_value("me", "hud_scale", 1.0)), 0.85, 1.25)
 		Sfx.volume = float(c.get_value("me", "volume", 0.8))
 		Sfx.music = float(c.get_value("me", "music", 0.6))
@@ -200,7 +202,7 @@ func _save() -> void:
 		c.set_value("ausbau", Data.VEHICLES[i].name, Garage.ups[i])
 		c.set_value("abstimmung", Data.VEHICLES[i].name, Garage.tunes[i])
 	if not Net.online or Net.is_host():
-		for k in ["mode", "arena", "bots", "diff", "tuning", "back", "tod"]:
+		for k in ["mode", "arena", "bots", "diff", "tuning", "back", "tod", "mutator"]:
 			c.set_value("regeln", k, Net.settings.get(k))
 	c.set_value("me", "hud_scale", Hud.hud_scale)
 	c.set_value("me", "sprache", Lang.code)
@@ -231,6 +233,8 @@ func _notification(what: int) -> void:
 func back() -> void:
 	if updater and is_instance_valid(updater.overlay):
 		updater.go_back()
+	elif is_instance_valid(photo):
+		photo.close()
 	elif is_instance_valid(talk_box):
 		_talk_close()
 	elif game.active:
@@ -356,9 +360,9 @@ func _page(width := 440, card := true, place := "hof") -> VBoxContainer:
 	_stage(place)
 	if card:
 		_car_card(inset.y)
-	var keys := [["A", "Wählen"], ["B", "Zurück"]]
+	var keys := [["A", Lang.t("Wählen")], ["B", Lang.t("Zurück")]]
 	if card or place == "halle":
-		keys.append(["LB RB", "Wagen"])
+		keys.append(["LB RB", Lang.t("Wagen")])
 	var hint := pad.hint(keys)
 	screen.add_child(hint)
 	var place_hint := func() -> void: hint.position = Vector2(panel.get_rect().end.x + 14, screen.size.y - 28 - hint.custom_minimum_size.y)
@@ -526,9 +530,9 @@ func _car_card(right: float) -> void:
 	fresh_card = func() -> void:
 		var d: Dictionary = Data.VEHICLES[Net.me.kind]
 		name_label.text = d.name.to_upper()
-		crew.text = "%s · %s" % [d.crew, d.special]
+		crew.text = "%s · %s" % [Lang.t(d.crew), Lang.t(d.special)]
 		ic.texture = Data.icon(d.icon)
-		text.text = d.text
+		text.text = Lang.t(d.text)
 		for k in bars:
 			bars[k].value = d[k]
 	fresh_card.call()
@@ -652,14 +656,25 @@ func _match_options(box: Container, bots_text: String) -> void:
 		slim.call(back)
 		back.get_parent().size_flags_stretch_ratio = 1.15
 		later.append(back)
-		var tod_opt := _option(box, "Tageszeit", Data.TIMES, clampi(int(Net.settings.get("tod", 0)), 0, Data.TIMES.size() - 1), func(i: int) -> void:
+		var extra_row := HBoxContainer.new()
+		extra_row.add_theme_constant_override("separation", 8)
+		box.add_child(extra_row)
+		var tod_opt := _option(extra_row, "Tageszeit", Data.TIMES, clampi(int(Net.settings.get("tod", 0)), 0, Data.TIMES.size() - 1), func(i: int) -> void:
 			Net.settings.tod = i
 			_keep_rules())
-		tod_opt.custom_minimum_size.y = 40
+		var mut_opt := _option(extra_row, "Mutator", Data.MUTATORS.map(func(m: Dictionary) -> String: return m.name), clampi(int(Net.settings.get("mutator", 0)), 0, Data.MUTATORS.size() - 1), func(i: int) -> void:
+			Net.settings.mutator = i
+			_keep_rules())
+		slim.call(tod_opt)
+		slim.call(mut_opt)
+		mut_opt.set_item_text(0, Lang.t("Mutator") + ": " + Lang.t("Aus"))
 	else:
 		later.append(_option(box, "Totalschaden", Data.COMEBACK.values(), maxi(0, waits.find(Net.settings.back)), again))
 		_option(box, "Tageszeit", Data.TIMES, clampi(int(Net.settings.get("tod", 0)), 0, Data.TIMES.size() - 1), func(i: int) -> void:
 			Net.settings.tod = i
+			_keep_rules())
+		_option(box, "Mutator", Data.MUTATORS.map(func(m: Dictionary) -> String: return m.name), clampi(int(Net.settings.get("mutator", 0)), 0, Data.MUTATORS.size() - 1), func(i: int) -> void:
+			Net.settings.mutator = i
 			_keep_rules())
 	fits.call()
 
@@ -1041,11 +1056,13 @@ func _fill_lobby() -> void:
 		lobby_list.add_child(plate)
 	if is_instance_valid(info):
 		var place: int = Net.settings.get("arena", -1)
-		info.text = "%s, %s, %d KI-Fahrer%s. Der Gastgeber startet." % [Data.MODES[Net.settings.mode], "Arena per Zufall" if place < 0 else Data.ARENAS[place].name, Net.settings.bots, "" if Net.settings.get("tuning", true) else ", Ausbau zählt nicht"]
+		var mut_i: int = clampi(int(Net.settings.get("mutator", 0)), 0, Data.MUTATORS.size() - 1)
+		var mut_s := (" · " + Lang.t(Data.MUTATORS[mut_i].name)) if mut_i > 0 else ""
+		info.text = "%s, %s, %d %s%s%s." % [Lang.t(Data.MODES[Net.settings.mode]), Lang.t("Arena: Zufall") if place < 0 else Lang.t(Data.ARENAS[place].name), Net.settings.bots, Lang.t("KI-Fahrer"), "" if Net.settings.get("tuning", true) else (", " + Lang.t("Alle Wagen gleich")), mut_s]
 		if Net.settings.mode in ["gefecht", "banden"]:
-			info.text += " Nach Totalschaden: %s." % Data.COMEBACK.get(int(Net.settings.get("back", 0)), "Zuschauen").to_lower()
+			info.text += " %s: %s." % [Lang.t("Totalschaden"), Lang.t(Data.COMEBACK.get(int(Net.settings.get("back", 0)), "Zuschauen")).to_lower()]
 	if is_instance_valid(ready_button):
-		ready_button.text = "Doch nicht bereit" if Net.me.ready else "Bereit"
+		ready_button.text = Lang.t("Doch nicht bereit" if Net.me.ready else "Bereit")
 
 
 func _net_left(reason: String) -> void:
@@ -1173,7 +1190,7 @@ func _options() -> void:
 	# Steuerung & Kamera
 	box.add_child(Ui.label("Steuerung & Kamera", 18, Ui.AMBER))
 	var vib := CheckButton.new()
-	vib.text = "Vibration (Handy / Controller)"
+	vib.text = Lang.t("Vibration (Handy / Controller)")
 	vib.button_pressed = Controls.vibration
 	vib.toggled.connect(func(on: bool) -> void:
 		Controls.vibration = on
@@ -1181,7 +1198,7 @@ func _options() -> void:
 	box.add_child(vib)
 	if not OS.has_feature("mobile"):
 		var mcam := CheckButton.new()
-		mcam.text = "Maus schwenkt Kamera"
+		mcam.text = Lang.t("Maus schwenkt Kamera")
 		mcam.button_pressed = Controls.mouse_cam
 		mcam.toggled.connect(func(on: bool) -> void:
 			Controls.mouse_cam = on
@@ -1348,7 +1365,7 @@ func _handbook(tab_idx := 0) -> void:
 			stats_grid.add_child(Ui.label(row[1], 17, Ui.AMBER))
 		list.add_child(stats_grid)
 		list.add_child(Ui.label("Siege nach Arena", 18, Ui.AMBER))
-		var ar_text := ", ".join(Data.ARENAS.map(func(a: Dictionary) -> String: return "%s: %d" % [a.name, int(Garage.arena_wins.get(a.id, 0))]))
+		var ar_text := ", ".join(Data.ARENAS.map(func(a: Dictionary) -> String: return "%s: %d" % [Lang.t(a.name), int(Garage.arena_wins.get(a.id, 0))]))
 		var al := Ui.label(ar_text, 15, Ui.SAND)
 		al.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		al.custom_minimum_size.x = 590
@@ -1360,7 +1377,7 @@ func _handbook(tab_idx := 0) -> void:
 			row.add_theme_constant_override("separation", 10)
 			row.add_child(Ui.icon(m.sticker, 24, Ui.GREEN if done else Ui.MUTED))
 			var col := VBoxContainer.new()
-			col.add_child(Ui.label(m.name + ("  ✓" if done else ""), 16, Ui.GREEN if done else Ui.SAND))
+			col.add_child(Ui.label(Lang.t(m.name) + ("  ✓" if done else ""), 16, Ui.GREEN if done else Ui.SAND))
 			col.add_child(Ui.label(m.text, 13, Ui.MUTED))
 			row.add_child(col)
 			list.add_child(row)
@@ -1382,8 +1399,9 @@ func _handbook(tab_idx := 0) -> void:
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 10)
 			row.add_child(Ui.icon(w.icon, 24, w.color))
-			var alt_txt := " · Alt: %s (%d)" % [w.alt, w.cost] if w.alt != "" else ""
-			var wl := Ui.label("%s  —  Schaden %.0f, Munition %d/%d%s" % [w.name, w.dmg, w.ammo, w.max, alt_txt], 14, Ui.SAND)
+			var alt_txt := " · Alt: %s (%d)" % [Lang.t(w.alt), w.cost] if w.alt != "" else ""
+			var w_fmt := "%s  —  Damage %.0f, Ammo %d/%d%s" if Lang.code == "en" else "%s  —  Schaden %.0f, Munition %d/%d%s"
+			var wl := Ui.label(w_fmt % [Lang.t(w.name), w.dmg, w.ammo, w.max, alt_txt], 14, Ui.SAND)
 			wl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			wl.custom_minimum_size.x = 540
 			row.add_child(wl)
@@ -1394,7 +1412,7 @@ func _handbook(tab_idx := 0) -> void:
 			var row := HBoxContainer.new()
 			row.add_theme_constant_override("separation", 10)
 			row.add_child(Ui.icon(p[1], 24, p[2]))
-			var pl := Ui.label("%s  —  %s" % [p[0], Data.POWER_TEXT.get(pid, "")], 14, Ui.SAND)
+			var pl := Ui.label("%s  —  %s" % [Lang.t(p[0]), Lang.t(Data.POWER_TEXT.get(pid, ""))], 14, Ui.SAND)
 			pl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			pl.custom_minimum_size.x = 540
 			row.add_child(pl)
@@ -1539,10 +1557,20 @@ func _pause() -> void:
 		game.process_mode = Node.PROCESS_MODE_DISABLED
 	var b := Ui.button("Weiter", _resume)
 	box.add_child(b)
+	if not Net.online:
+		box.add_child(Ui.button("Fotomodus", _photo_mode, 0, "stern"))
 	box.add_child(Ui.button("Einstellungen", _pause_options, 0, "lader"))
 	var leave_txt := "Zurück zur Werkstatt" if game.mode == "probe" else "Spiel verlassen"
 	box.add_child(Ui.button(leave_txt, _quit_match))
 	_focus(b)
+
+
+func _photo_mode() -> void:
+	if not game.active or Net.online or is_instance_valid(photo):
+		return
+	photo = PhotoMode.new()
+	layer.add_child(photo)
+	photo.open(self)
 
 
 ## Schnelle Audio-/Grafik-/Steuerungseinstellungen direkt aus dem Pause-Menü.
@@ -1592,7 +1620,7 @@ func _pause_options() -> void:
 	hs_row.add_child(hss)
 	box.add_child(hs_row)
 	var vib := CheckButton.new()
-	vib.text = "Vibration"
+	vib.text = Lang.t("Vibration")
 	vib.button_pressed = Controls.vibration
 	vib.toggled.connect(func(on: bool) -> void:
 		Controls.vibration = on
@@ -1600,7 +1628,7 @@ func _pause_options() -> void:
 	box.add_child(vib)
 	if not OS.has_feature("mobile"):
 		var mcam := CheckButton.new()
-		mcam.text = "Maus schwenkt Kamera"
+		mcam.text = Lang.t("Maus schwenkt Kamera")
 		mcam.button_pressed = Controls.mouse_cam
 		mcam.toggled.connect(func(on: bool) -> void:
 			Controls.mouse_cam = on
@@ -1637,6 +1665,9 @@ func _quit_match() -> void:
 
 
 func _leave_game() -> void:
+	if is_instance_valid(photo):
+		photo.queue_free()
+		photo = null
 	game.clear()
 	Net.in_match = false
 	hud.hide()
@@ -1690,23 +1721,26 @@ func _ended(title: String, won: bool) -> void:
 			var n := Ui.label(str(int(row[i])), 17, Ui.SAND)
 			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			grid.add_child(n)
-		grid.add_child(Ui.label(prizes.get(v.vid, ""), 16, Ui.RUST.lightened(0.25)))
+		grid.add_child(Ui.label(Lang.t(prizes.get(v.vid, "")), 16, Ui.RUST.lightened(0.25)))
 	if not game.match_highlights.is_empty():
 		var hl := Ui.label("  ·  ".join(game.match_highlights), 15, Ui.AMBER)
 		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(hl)
 	if ch_bonus > 0:
-		var ch_lbl := Ui.label("Herausforderung gemeistert! +%d Bonus-Schrott" % ch_bonus, 20, Ui.AMBER)
+		var ch_fmt := "Challenge completed! +%d Bonus Scrap" if Lang.code == "en" else "Herausforderung gemeistert! +%d Bonus-Schrott"
+		var ch_lbl := Ui.label(ch_fmt % ch_bonus, 20, Ui.AMBER)
 		ch_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(ch_lbl)
 		Sfx.ui("fund", -1.0)
 	if not reward.is_empty():
-		var r := Ui.label("+%d Schrott, du hast jetzt %d zum Ausbauen" % [reward[0], Garage.money()], 19, Ui.GREEN)
+		var r_fmt := "+%d Scrap, you now have %d to spend" if Lang.code == "en" else "+%d Schrott, du hast jetzt %d zum Ausbauen"
+		var r := Ui.label(r_fmt % [reward[0], Garage.money()], 19, Ui.GREEN)
 		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		box.add_child(r)
 		if not reward[1].is_empty():
-			var f := Ui.label("Neu freigeschaltet: " + ", ".join(reward[1]), 19, Ui.AMBER)
+			var u_fmt := "Unlocked: " if Lang.code == "en" else "Neu freigeschaltet: "
+			var f := Ui.label(u_fmt + ", ".join(reward[1]), 19, Ui.AMBER)
 			f.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 			box.add_child(f)
 			Sfx.ui("fund", -2.0)

@@ -78,7 +78,7 @@ func _killed(killer: Vehicle, victim: Vehicle, weapon: int) -> void:
 	if kills.size() > 5:
 		kills.pop_front()
 	if killer and killer.vid == game.local_vid and killer != victim:
-		big = {"t": "STILLGELEGT", "c": Ui.RUST, "life": 1.3}
+		big = {"t": Lang.t("STILLGELEGT"), "c": Ui.RUST, "life": 1.3}
 
 
 func _team_color(v: Vehicle) -> Color:
@@ -178,28 +178,32 @@ func _draw() -> void:
 		if not touch:
 			_scaled(Vector2(size.x - inset.y, size.y), sc, func() -> void: _speedo(v))
 	elif game.running and not game.over:
-		var t := "Laufende Runde – du schaust zu (nächste Runde dabei)" if v == null else "Ausgeschieden, du schaust zu"
+		var t := Lang.t("Laufende Runde – du schaust zu (nächste Runde dabei)") if v == null else Lang.t("Ausgeschieden, du schaust zu")
 		var w: Vehicle = game.watching()
 		if v and game.kill_cam_t > 0.0 and game.vehicles.has(game.kill_by):
 			var kv: Vehicle = game.vehicles[game.kill_by]
 			var kw: int = game.kill_weapon
-			var wn: String = CAUSE_NAMES.get(kw, Data.WEAPONS[kw].name if kw >= 0 and kw < Data.WEAPONS.size() else "Treffer")
+			var wn: String = Lang.t(CAUSE_NAMES.get(kw, Data.WEAPONS[kw].name if kw >= 0 and kw < Data.WEAPONS.size() else "Treffer"))
 			var bw := minf(560.0, size.x * 0.72)
 			var br := Rect2((size.x - bw) * 0.5, size.y * 0.74, bw, 58)
 			draw_rect(br, Color(0.08, 0.04, 0.03, 0.84))
 			draw_rect(Rect2(br.position, Vector2(6, br.size.y)), Ui.RUST)
-			_text(Vector2(br.position.x, br.position.y + 24), "ABSCHUSS-RÜCKBLICK", 13, Ui.MUTED, HORIZONTAL_ALIGNMENT_CENTER, bw)
-			_text(Vector2(br.position.x, br.position.y + 47), "Erledigt von %s  ·  %s" % [kv.pname, wn], 21, Ui.AMBER, HORIZONTAL_ALIGNMENT_CENTER, bw)
+			_text(Vector2(br.position.x, br.position.y + 24), Lang.t("ABSCHUSS-RÜCKBLICK"), 13, Ui.MUTED, HORIZONTAL_ALIGNMENT_CENTER, bw)
+			var by_fmt := "Eliminated by %s  ·  %s" if Lang.code == "en" else "Erledigt von %s  ·  %s"
+			_text(Vector2(br.position.x, br.position.y + 47), by_fmt % [kv.pname, wn], 21, Ui.AMBER, HORIZONTAL_ALIGNMENT_CENTER, bw)
 			t = ""
 		elif v and v.state == Vehicle.WRECK:
-			t = "Dein Wagen brennt aus"
+			t = Lang.t("Dein Wagen brennt aus")
 		elif v and game.limit > 0.0:
-			t = "Weiter in %d" % maxi(1, ceili(v.back_at - game.time))
+			t = ("Respawn in %d" if Lang.code == "en" else "Weiter in %d") % maxi(1, ceili(v.back_at - game.time))
 		elif v and game.mode == "wellen":
-			t = "Zur nächsten Welle bist du wieder dabei"
+			t = Lang.t("Zur nächsten Welle bist du wieder dabei")
 		elif w and w != v:
 			var hint := "LB/RB" if controls.device == "pad" else "%s/%s" % [Controls.key_label("left"), Controls.key_label("right")]
-			t = ("Zuschauen (%s): %s  ·  Wechseln: %s" % ["nächste Runde dabei", w.pname, hint]) if v == null else ("Zuschauen: %s  ·  Wechseln: %s" % [w.pname, hint])
+			if Lang.code == "en":
+				t = ("Spectating (joining next round): %s  ·  Switch: %s" % [w.pname, hint]) if v == null else ("Spectating: %s  ·  Switch: %s" % [w.pname, hint])
+			else:
+				t = ("Zuschauen (%s): %s  ·  Wechseln: %s" % ["nächste Runde dabei", w.pname, hint]) if v == null else ("Zuschauen: %s  ·  Wechseln: %s" % [w.pname, hint])
 		if t != "":
 			_text(Vector2(0, size.y * 0.8), t, 22, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var y := 214.0
@@ -245,7 +249,8 @@ func _center() -> void:
 	if mult_t > 0.0:
 		var s := int(58 + 44 * maxf(0.0, mult_t - 1.25) * 4.0)
 		var col: Color = [Ui.AMBER, Color("ff8a2a"), Color("ff4a2a")][clampi(int(mult) - 2, 0, 2)]
-		_text(Vector2(0, size.y * (0.36 if touch else 0.27)), "%d-FACH" % int(mult), s, Color(col, minf(1.0, mult_t * 2.0)), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		var m_fmt := "%dX COMBO" if Lang.code == "en" else "%d-FACH"
+		_text(Vector2(0, size.y * (0.36 if touch else 0.27)), m_fmt % int(mult), s, Color(col, minf(1.0, mult_t * 2.0)), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if big.life > 0.0:
 		var a := clampf(big.life * 2.0, 0.0, 1.0)
 		var w := font.get_string_size(big.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 62).x + 90.0
@@ -258,9 +263,9 @@ func _center() -> void:
 		var f := fposmod(game.countdown, 1.0)
 		_text(Vector2(0, size.y * 0.45), str(ceili(game.countdown)), int(110 + 70 * f), Color(Ui.AMBER, 0.3 + 0.7 * f), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	elif game.time > 0.0 and game.time < 0.9:
-		_text(Vector2(0, size.y * 0.45), "VOLLGAS!", 104, Color(Ui.RUST, 1.0 - maxf(0.0, game.time - 0.5) * 2.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_text(Vector2(0, size.y * 0.45), Lang.t("VOLLGAS!"), 104, Color(Ui.RUST, 1.0 - maxf(0.0, game.time - 0.5) * 2.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if game.countdown > 0.0:
-		_text(Vector2(0, size.y * 0.58), Controls.HELP[controls.device], 17, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_text(Vector2(0, size.y * 0.58), Lang.t(Controls.HELP[controls.device]), 17, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 func _speed_lines() -> void:
@@ -405,17 +410,17 @@ func _slots(v: Vehicle) -> void:
 			filled = v.special > 0
 			ammo = "×%d" % v.special
 			icon = Data.VEHICLES[v.kind].icon
-			name_ = Data.VEHICLES[v.kind].special
+			name_ = Lang.t(Data.VEHICLES[v.kind].special)
 			col = Ui.AMBER if filled else col
 		elif filled:
 			var d: Dictionary = Data.WEAPONS[v.slots[i][0]]
 			ammo = str(v.slots[i][1]) if game.mode != "leiter" else ""
 			icon = d.icon
-			name_ = d.name
+			name_ = Lang.t(d.name)
 			col = d.color.lightened(0.1)
 		draw_style_box(slot_on if on else slot_off, r)
 		if icon == "":
-			_text(r.position + Vector2(0, h * 0.5 + 6), "leer", 15, Color("6e6557"), HORIZONTAL_ALIGNMENT_CENTER, w)
+			_text(r.position + Vector2(0, h * 0.5 + 6), Lang.t("leer"), 15, Color("6e6557"), HORIZONTAL_ALIGNMENT_CENTER, w)
 			continue
 		_icon(icon, r.position + Vector2(h * 0.52, h * 0.46), h * 0.62, Color(col, 1.0 if filled else 0.45))
 		_text(r.position + Vector2(h, h * 0.46 + (10 if touch else 6)), ammo, 24 if not touch else 21, Ui.SAND if filled else Color("6e6557"), HORIZONTAL_ALIGNMENT_RIGHT, w - h - 12)
@@ -436,7 +441,8 @@ func _slots(v: Vehicle) -> void:
 	if v.slots.size() > 0 and Data.WEAPONS[v.slots[v.slot][0]].alt != "" and not touch:
 		var d: Dictionary = Data.WEAPONS[v.slots[v.slot][0]]
 		var kname := "Y" if controls.device == "pad" else Controls.key_label("alt")
-		var txt := "Alternativ [%s]: %s (%d)" % [kname, d.alt, d.cost]
+		var alt_fmt := "Alt [%s]: %s (%d)" if Lang.code == "en" else "Alternativ [%s]: %s (%d)"
+		var txt := alt_fmt % [kname, Lang.t(d.alt), d.cost]
 		var tw := font.get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 22.0
 		var ok: bool = v.slots[v.slot][1] >= d.cost
 		draw_rect(Rect2((size.x - tw) * 0.5, y - 27, tw, 22), Color(0.06, 0.05, 0.04, 0.72))
@@ -475,7 +481,8 @@ func _boss_bar() -> void:
 	var y := 180.0 if touch else 58.0
 	draw_rect(Rect2(x - 8, y - 4, w + 16, 40), Color(0.08, 0.05, 0.04, 0.82))
 	var col := Ui.AMBER if is_conv else Ui.RUST
-	var lbl := ("KONVOI: %s  (%d %%)" % [target_v.pname, ceili(100.0 * target_v.armor / target_v.armor_max)]) if is_conv else ("BOSS: %s" % target_v.pname)
+	var conv_lbl := "CONVOY" if Lang.code == "en" else "KONVOI"
+	var lbl := ("%s: %s  (%d %%)" % [conv_lbl, target_v.pname, ceili(100.0 * target_v.armor / target_v.armor_max)]) if is_conv else ("BOSS: %s" % target_v.pname)
 	_text(Vector2(x, y + 13), lbl, 15, col.lightened(0.15), HORIZONTAL_ALIGNMENT_CENTER, w)
 	_bar(Rect2(x, y + 18, w, 12), clampf(target_v.armor / target_v.armor_max, 0.0, 1.0), col, 0.0, 10)
 
@@ -498,7 +505,7 @@ func _reticle(v: Vehicle) -> void:
 		_bar(Rect2(p + Vector2(-34, r + 10), Vector2(68, 6)), clampf(t.armor / t.armor_max, 0, 1), c, 0.0, 1)
 		_text(p + Vector2(-60, r + 34), "%d m" % v.global_position.distance_to(t.global_position), 14, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, 120)
 		if t.state == Vehicle.WRECK:
-			_text(p + Vector2(-100, r + 54), "WRACK: draufhalten!", 15, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, 200)
+			_text(p + Vector2(-100, r + 54), Lang.t("WRACK: draufhalten!"), 15, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, 200)
 	else:
 		for i in 4:
 			var d := Vector2.UP.rotated(PI / 2.0 * i)
@@ -518,25 +525,25 @@ func _reticle(v: Vehicle) -> void:
 func _warnings(v: Vehicle) -> void:
 	var out := []
 	if v.bare >= 0:
-		out.append(["RAD AB, ZIEHT NACH %s" % ("LINKS" if v.bare % 2 == 0 else "RECHTS"), Ui.RUST])
+		out.append([Lang.t("RAD AB, ZIEHT NACH %s" % ("LINKS" if v.bare % 2 == 0 else "RECHTS")), Ui.RUST])
 	if v.armor < v.armor_max * 0.3:
-		out.append(["PANZERUNG NIEDRIG", Ui.RUST])
+		out.append([Lang.t("PANZERUNG NIEDRIG"), Ui.RUST])
 	if v.engine_hurt() > 0.75:
-		out.append(["MOTORSCHADEN", Ui.RUST])
+		out.append([Lang.t("MOTORSCHADEN"), Ui.RUST])
 	for s in game.arms.shots.values():
 		if s.target == v.vid and s.by != v.vid and s.pos.distance_to(v.global_position) < 60.0:
-			out.append(["RAKETE IM ANFLUG", Color("ff4a2a")])
+			out.append([Lang.t("RAKETE IM ANFLUG"), Color("ff4a2a")])
 			break
 	for s in game.arms.shots.values():
 		if s.stuck and s.on == v.vid:
-			out.append(["HAFTLADUNG AM WAGEN", Color("ff4a2a")])
+			out.append([Lang.t("HAFTLADUNG AM WAGEN"), Color("ff4a2a")])
 			break
 	if v.flat_t > 0.0:
-		out.append(["REIFEN PLATT", Ui.AMBER])
+		out.append([Lang.t("REIFEN PLATT"), Ui.AMBER])
 	if v.stun_t > 0.5:
-		out.append(["ELEKTRIK GESTÖRT", Color("b7a8ff")])
+		out.append([Lang.t("ELEKTRIK GESTÖRT"), Color("b7a8ff")])
 	if game.devil_on and v.global_position.distance_to(game.devil_pos) < 26.0:
-		out.append(["STAUBTEUFEL NAHE!", Ui.AMBER])
+		out.append([Lang.t("STAUBTEUFEL NAHE!"), Ui.AMBER])
 	# Oben unter der Restanzeige, damit der eigene Wagen frei bleibt
 	out = out.slice(0, 3)
 	var wide := 0.0
@@ -650,18 +657,20 @@ func _kill_list() -> void:
 func _top() -> void:
 	var t := ""
 	if game.mode == "probe":
-		t = "PROBEFAHRT  ·  PAUSE FÜR WERKSTATT"
+		t = Lang.t("PROBEFAHRT  ·  PAUSE FÜR WERKSTATT")
 	elif game.mode == "wellen":
-		t = "WELLE %d  ·  NOCH %d GEGNER" % [game.wave, game.alive(2)]
+		t = ("WAVE %d  ·  %d HOSTILES LEFT" if Lang.code == "en" else "WELLE %d  ·  NOCH %d GEGNER") % [game.wave, game.alive(2)]
 	elif game.mode in ["zone", "kanister", "konvoi"] or game.limit > 0.0:
 		t = _standing()
 	elif game.mode == "banden":
-		t = "%s %d  :  %d %s" % [Net.GANGS[0].to_upper(), game.alive(0), game.alive(1), Net.GANGS[1].to_upper()]
+		t = "%s %d  :  %d %s" % [Lang.t(Net.GANGS[0]).to_upper(), game.alive(0), game.alive(1), Lang.t(Net.GANGS[1]).to_upper()]
 	else:
-		t = "NOCH %d FAHREN" % game.alive()
+		t = ("%d LEFT ALIVE" if Lang.code == "en" else "NOCH %d FAHREN") % game.alive()
 	var cup: Dictionary = game.cfg.get("cup", {})
 	if cup.get("active", false):
-		t = "POKAL %d/%d  ·  %s" % [int(cup.get("round", 1)), Data.CUP_MODES.size(), t]
+		t = ("%s %d/%d  ·  %s") % ["CUP" if Lang.code == "en" else "POKAL", int(cup.get("round", 1)), Data.CUP_MODES.size(), t]
+	if game.mutator > 0 and game.mutator < Data.MUTATORS.size():
+		t = "%s  ·  %s" % [Lang.t(Data.MUTATORS[game.mutator].name).to_upper(), t]
 	var w := font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 44.0
 	if touch:
 		_text(Vector2(0, 158), t, 17, Ui.SAND, HORIZONTAL_ALIGNMENT_CENTER, size.x)
@@ -677,9 +686,9 @@ func _standing() -> String:
 	if game.mode == "konvoi":
 		var conv: Vehicle = game.active_convoy()
 		var m_c: Vehicle = game.me()
-		var role := "ANGREIFER" if (m_c == null or m_c.team == 0) else "ESKORTE"
+		var role := Lang.t("ANGREIFER" if (m_c == null or m_c.team == 0) else "ESKORTE")
 		var hp_pct := ceili(100.0 * conv.armor / conv.armor_max) if conv else 0
-		return "KONVOI %d %%  ·  %s  ·  %s" % [hp_pct, clock, role]
+		return "%s %d %%  ·  %s  ·  %s" % ["CONVOY" if Lang.code == "en" else "KONVOI", hp_pct, clock, role]
 	if game.mode in ["zone", "kanister"]:
 		var m: Vehicle = game.me()
 		var my_s := int(game.score(m.team)) if m else 0
@@ -692,12 +701,13 @@ func _standing() -> String:
 		var tag := ""
 		if game.mode == "kanister":
 			var holder: Vehicle = game.vehicles.get(game.canister_by)
-			tag = "SPRIT: %s  ·  " % (holder.pname.to_upper() if holder else "FREI")
+			tag = ("%s: %s  ·  ") % ["FUEL" if Lang.code == "en" else "SPRIT", holder.pname.to_upper() if holder else Lang.t("FREI")]
 		elif game.zone_owner == -2:
-			tag = "ZONE UMKÄMPFT  ·  "
-		return "%s%s  ·  DU %d/%d%s" % [tag, clock, my_s, int(game.OBJ_GOAL), "  ·  %s %d" % [top_v.pname.to_upper(), int(top_s)] if top_v else ""]
+			tag = Lang.t("ZONE UMKÄMPFT") + "  ·  "
+		var you_s := "YOU" if Lang.code == "en" else "DU"
+		return "%s%s  ·  %s %d/%d%s" % [tag, clock, you_s, my_s, int(game.OBJ_GOAL), "  ·  %s %d" % [top_v.pname.to_upper(), int(top_s)] if top_v else ""]
 	if game.mode == "banden":
-		return "%s %d  :  %d %s  ·  %s" % [Net.GANGS[0].to_upper(), int(game.score(0)), int(game.score(1)), Net.GANGS[1].to_upper(), clock]
+		return "%s %d  :  %d %s  ·  %s" % [Lang.t(Net.GANGS[0]).to_upper(), int(game.score(0)), int(game.score(1)), Lang.t(Net.GANGS[1]).to_upper(), clock]
 	var ladder: bool = game.mode == "leiter"
 	var m: Vehicle = game.me()
 	var first: Vehicle = null
@@ -706,7 +716,10 @@ func _standing() -> String:
 			first = v
 	var t := clock
 	if m:
-		t += "  ·  DU: WAFFE %d VON %d" % [mini(m.rung + 1, Data.LADDER.size()), Data.LADDER.size()] if ladder else "  ·  DU %d" % m.kills
+		if ladder:
+			t += ("  ·  YOU: WEAPON %d/%d" if Lang.code == "en" else "  ·  DU: WAFFE %d VON %d") % [mini(m.rung + 1, Data.LADDER.size()), Data.LADDER.size()]
+		else:
+			t += ("  ·  YOU %d" if Lang.code == "en" else "  ·  DU %d") % m.kills
 	if first:
 		t += "  ·  %s %d" % [first.pname.to_upper(), first.rung + 1 if ladder else first.kills]
 	return t

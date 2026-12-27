@@ -31,7 +31,7 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}, "look_t": 0.0, "was": v.global_position, "flee": 0.0, "aim": Vector3.ZERO, "aim_t": 0.0, "mate": -1, "near": 99.0, "tries": 0})
 	if game.mode == "konvoi" and v.convoy:
 		# Konvoi fährt seine Rundstrecke außen durch die Arena und feuert auf nahe Angreifer
-		var wp: Array = game.CONVOY_ROUTE
+		var wp: Array = game.convoy_route()
 		var idx: int = int(a.get("wp", 0)) % wp.size()
 		var wp_pos: Vector3 = wp[idx]
 		if Vector2(v.global_position.x - wp_pos.x, v.global_position.z - wp_pos.z).length() < 16.0:
@@ -214,7 +214,9 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 			d *= _pressure(v, o, game)
 		if game.mode == "kanister" and o.carrier:
 			d *= 0.35
-		if o.boss or o.convoy:
+		if o.convoy:
+			d *= 0.25
+		elif o.boss:
 			d *= 0.45
 		if d < best:
 			best = d

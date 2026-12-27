@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND13"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND14"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
@@ -18,7 +18,7 @@ var players := {}  # Peer -> {name, kind, ready, sys, team, shop, tune}
 var me := {"name": "Spieler", "kind": 1, "paint": 0, "extra": 0, "ready": false, "sys": "pc", "team": 0, "shop": false}
 var chat_log: Array[Dictionary] = []
 var _spoke := {}  # Peer -> Zeitpunkte der letzten Nachrichten
-var settings := {"mode": "gefecht", "bots": 3, "diff": 1, "arena": -1, "tuning": true, "back": 5, "tod": 0}  # Arena -1: Zufall, tod: Tageszeit 0..3
+var settings := {"mode": "gefecht", "bots": 3, "diff": 1, "arena": -1, "tuning": true, "back": 5, "tod": 0, "mutator": 0}  # Arena -1: Zufall, tod: Tageszeit 0..3, mutator: 0..5
 var _last_arena := -1
 var online := false
 var in_match := false
@@ -424,7 +424,8 @@ func start_match() -> void:
 	if mode in ["zone", "kanister", "konvoi"] and back_min <= 0:
 		back_min = 4 if mode == "konvoi" else 5
 	var cup_info := {"active": cup_active, "round": cup_round, "points": cup_points.duplicate()} if cup_active else {}
-	last_cfg = {"arena": where, "mode": mode, "diff": settings.diff, "back": back_min, "tod": int(settings.get("tod", 0)), "cup": cup_info, "seed": randi() % 100000, "level": level, "roster": roster}
+	var mut: int = clampi(int(settings.get("mutator", 0)), 0, Data.MUTATORS.size() - 1)
+	last_cfg = {"arena": where, "mode": mode, "diff": settings.diff, "back": back_min, "tod": int(settings.get("tod", 0)), "mutator": mut, "cup": cup_info, "seed": randi() % 100000, "level": level, "roster": roster}
 	_begin.rpc(last_cfg)
 
 
@@ -465,7 +466,7 @@ func start_challenge(c: Dictionary) -> void:
 		roster.append({"vid": roster.size(), "peer": 0, "kind": 3, "paint": 5, "extra": 3, "name": "KONVOI-LASTER", "team": 1, "convoy": true,
 			"ups": Garage.random_ups(mini(35, roundi(level * 0.9 + 12))) if tuned else Garage.random_ups(10), "tune": 1})
 	in_match = true
-	last_cfg = {"arena": int(c.arena), "mode": mode, "diff": diff, "back": int(c.get("back", 0)), "tod": int(c.get("tod", 0)),
+	last_cfg = {"arena": int(c.arena), "mode": mode, "diff": diff, "back": int(c.get("back", 0)), "tod": int(c.get("tod", 0)), "mutator": 0,
 		"cup": {}, "challenge": str(c.id), "seed": randi() % 100000, "level": level, "roster": roster}
 	_begin(last_cfg)
 

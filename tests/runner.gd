@@ -30,7 +30,7 @@ func _ready() -> void:
 	Voice.muted = false
 	if kind in ["host", "join"]:
 		_dress()
-	Net.settings = {"mode": mode, "bots": 5, "diff": 1, "arena": int(_arg("arena", "0")), "back": int(_arg("back", "0"))}
+	Net.settings = {"mode": mode, "bots": 5, "diff": 1, "arena": int(_arg("arena", "0")), "back": int(_arg("back", "0")), "mutator": int(_arg("mutator", "0"))}
 	seed(int(_arg("seed", "11")))
 	match kind:
 		"bots":
@@ -162,7 +162,7 @@ func _physics_process(dt: float) -> void:
 	t += dt
 	var g: Node = main.game
 	if not g.active:
-		if t > float(_arg("warten", "40")) and kind != "seiten" and kind != "shots":
+		if t > float(_arg("warten", "40")) and not kind in ["seiten", "shots", "pad"]:
 			print("ZEIT ABGELAUFEN ohne Spiel")
 			get_tree().quit(1)
 		return
@@ -438,6 +438,14 @@ func _pages() -> void:
 	main._challenges()
 	await _wait(0.3)
 	await _snap("menue_herausforderungen")
+	Lang.code = "en"
+	main._home()
+	await _wait(0.3)
+	await _snap("menue_en_home")
+	main._options()
+	await _wait(0.3)
+	await _snap("menue_en_options")
+	Lang.code = "de"
 	main._options()
 	await _wait(0.3)
 	await _snap("menue_optionen")
@@ -537,6 +545,14 @@ func _pad() -> void:
 	main._challenges()
 	await _wait(0.3)
 	await _snap("menue_herausforderungen")
+	Lang.code = "en"
+	main._home()
+	await _wait(0.3)
+	await _snap("menue_en_home")
+	main._options()
+	await _wait(0.3)
+	await _snap("menue_en_options")
+	Lang.code = "de"
 	main._options()
 	await _reach("Einstellungen")
 	await _snap("pad_optionen")
@@ -550,6 +566,12 @@ func _pad() -> void:
 	await _press(JOY_BUTTON_B)
 	await _wait(0.2)
 	print("PAD Mitwirkende zurück zu Einstellungen: ", not main.at_home)
+	main._challenges()
+	await _reach("Herausforderungen")
+	main._handbook(0)
+	await _reach("Karriere")
+	main._handbook(1)
+	await _reach("Arsenal")
 	main._network()
 	await _reach("Netzwerk")
 	var ed: LineEdit = MenuPad.choices(main.screen)[0]

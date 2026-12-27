@@ -1,5 +1,15 @@
 # Änderungen
 
+## 1.0.0
+
+- **Fun-Mutatoren für Solo & Lobby:** Fünf wählbare Chaos-Regeln (*Niedrige Schwerkraft*, *Dauer-Sandsturm*, *Nur schwere Waffen*, *Turbo-Wahnsinn*, *Glaskanonen*), synchronisiert im Netzwerkspiel und direkt im HUD angezeigt
+- **Fotomodus im Solo-Pause-Menü:** Freie Orbit- und Schwenkkamera um das eingefrorene Gefecht (Maus, Tastatur oder Controller-Sticks), ausblendbare Leiste (`H` / `Y`) und direkte Foto-Speicherung (`F12` / `A` nach `user://fotos/`)
+- **Vollständige Zweisprachigkeit (Deutsch / Englisch):** Jetzt komplett durchgezogen – inklusive In-Game-HUD, Warnungen, Abschuss-Rückblick, Werkstatt, Ausbau-Beschreibungen, Karriere, Handbuch, Mutatoren, Fahrzeuge, Waffen, Power-ups und aller sechs Herausforderungen
+- **Konvoi-Balancing & Herausforderungs-Meister:** Arena-spezifische Konvoi-Routen für alle sechs Arenen, feinjustierte Panzerung (3,1×) und konzentrierter Angreifer-Fokus für ausgeglichene 50/50-Partien; Abschluss aller 6 Solo-Herausforderungen schaltet jetzt den Meilenstein *Herausforderungs-Meister* (+500 Bonus-Schrott & Aufkleber) frei
+- **Politur & Qualitätssicherung:** Aktualisierte Screenshots, bereinigte Dokumentation und erweiterte automatische Controller-Tests für alle Seiten (inkl. Herausforderungen, Karriere, Arsenal, Mutatoren & Fotomodus)
+
+Alle Mitspieler brauchen 1.0.0. Dein Schrott, dein Ausbau, deine Meilensteine, Herausforderungen und Lackierungen bleiben erhalten.
+
 ## 0.9.0
 
 - **Zwei neue Fahrzeugklassen (insgesamt 9 Wagen):**

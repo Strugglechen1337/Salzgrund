@@ -181,10 +181,12 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	hold_v = 1.0 + 0.05 * ups[Garage.FAHRWERK]
 	var d: Dictionary = Data.VEHICLES[kind]
 	var s: Vector3 = d.size * (1.32 if convoy else (1.28 if boss else 1.0))
-	armor_max = Data.max_armor(kind) * (1.0 + 0.07 * ups[Garage.PANZER]) * td.armor * (4.2 if convoy else (3.4 if boss else 1.0))
+	armor_max = Data.max_armor(kind) * (1.0 + 0.07 * ups[Garage.PANZER]) * td.armor * (3.1 if convoy else (3.4 if boss else 1.0))
 	armor = armor_max
 	arm_up()
 	mass = d.mass * (1.8 if giant else 1.0)
+	if game.mutator == 1:
+		gravity_scale = 0.52
 	collision_layer = 2
 	collision_mask = 3
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
@@ -521,9 +523,9 @@ func _suspension(dt: float) -> void:
 		turbo_on = can_drive and (((bits & 32) != 0 and turbo > 0.02) or nitro_t > 0.0) and th >= 0.0 and snare_t <= 0.0
 		if turbo_on:
 			if nitro_t <= 0.0:
-				turbo = maxf(0.0, turbo - 0.33 * dt / ((1.0 + 0.09 * ups[Garage.TURBO]) * turbo_mult))
-			top *= 1.55
-			acc *= 2.3
+				turbo = maxf(0.0, turbo - 0.33 * dt / ((1.0 + 0.09 * ups[Garage.TURBO]) * turbo_mult * (1.4 if game.mutator == 4 else 1.0)))
+			top *= 1.95 if game.mutator == 4 else 1.55
+			acc *= 2.8 if game.mutator == 4 else 2.3
 			th = 1.0
 			gas = 1.0
 		var want := th * top
@@ -531,10 +533,11 @@ func _suspension(dt: float) -> void:
 		brake_on = can_drive and (brake or (th < -0.15 and vf > 1.5))
 		# Handbremse mit Gas ist Driften, ohne Gas ist sie eine Bremse
 		drifting = brake and absf(vs) > 2.0 and absf(vf) > 5.0
+		var charge_k := 2.4 if game.mutator == 4 else 1.0
 		if drifting:
-			turbo = minf(1.0, turbo + (0.16 + 0.03 * absf(vs)) * dt * (1.0 + 0.12 * ups[Garage.TURBO]))
+			turbo = minf(1.0, turbo + (0.16 + 0.03 * absf(vs)) * dt * (1.0 + 0.12 * ups[Garage.TURBO]) * charge_k)
 		elif not turbo_on:
-			turbo = minf(1.0, turbo + 0.05 * dt * (1.0 + 0.12 * ups[Garage.TURBO]))
+			turbo = minf(1.0, turbo + 0.05 * dt * (1.0 + 0.12 * ups[Garage.TURBO]) * charge_k)
 		if dash_t <= 0.0:
 			# Voller Zug erst nach dem Anrollen, gegen Ende geht dem Motor die Luft aus
 			var ease := clampf(vf * th / maxf(top, 1.0), 0.0, 1.0)
