@@ -33,6 +33,8 @@ const MOUNTS: Array[Dictionary] = [
 	{"front": Vector3(0, -0.22, -2.2), "roof": Vector3(0, 0.32, 0.25), "rear": Vector3(0.75, 0.45, 1.9), "side": Vector3(0, -0.3, 1.2)},
 	{"front": Vector3(0, -0.1, -2.12), "roof": Vector3(0, 0.55, -0.1), "rear": Vector3(0.45, 0.1, 1.9), "side": Vector3(0, -0.2, 0.9)},
 	{"front": Vector3(0, -0.28, -2.5), "roof": Vector3(0, 0.40, 0.3), "rear": Vector3(0.72, 0.05, 2.1), "side": Vector3(0, -0.2, 1.2)},
+	{"front": Vector3(0, -0.15, -2.65), "roof": Vector3(0, 0.88, 0.2), "rear": Vector3(0.88, 0.24, 2.42), "side": Vector3(0, 0.1, 0.6)},
+	{"front": Vector3(0, -0.1, -1.78), "roof": Vector3(0, 0.56, 0.28), "rear": Vector3(0.45, 0.14, 1.92), "side": Vector3(0, -0.18, 0.65)},
 ]
 ## Ausbau: je Wagen fünf Stufen. gain beschreibt eine Stufe, die Wirkung steht in vehicle.gd und game.gd.
 enum { MOTOR, PANZER, FAHRWERK, DACH, ROHRE, RAMME, TURBO }
@@ -61,7 +63,7 @@ const MILESTONES: Array[Dictionary] = [
 static var scrap := 0  # insgesamt gesammelt
 static var spent := 0  # davon in Ausbauten gesteckt
 static var ups: Array = Data.VEHICLES.map(func(_v: Dictionary) -> Array: return none())
-static var tunes: Array[int] = [0, 0, 0, 0, 0, 0, 0]  # gewählte Abstimmung je Wagen (Data.TUNES)
+static var tunes: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0]  # gewählte Abstimmung je Wagen (Data.TUNES)
 static var rounds := 0
 static var wins := 0
 static var kills := 0

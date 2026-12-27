@@ -16,6 +16,10 @@ const VEHICLES: Array[Dictionary] = [
 		"size": Vector3(1.9, 1.0, 4.1), "special": "Enterhaken", "icon": "haken", "text": "Offener Buggy aus Rohren und Trotz. Der Enterhaken trifft hart und reißt das Ziel heran."},
 	{"name": "Keiler", "crew": "Staubreiter", "speed": 9, "accel": 7, "armor": 6, "handling": 5, "mass": 1700.0, "engine": 0,
 		"size": Vector3(1.9, 1.04, 4.75), "special": "Breitseite", "icon": "salve", "text": "Straßenkreuzer aus der guten alten Zeit, breit und bissig. Die Breitseite jagt fünf Kanonenschüsse hintereinander geradeaus."},
+	{"name": "Bison", "crew": "Kesselwacht", "speed": 5, "accel": 5, "armor": 9, "handling": 6, "mass": 2800.0, "engine": 0,
+		"size": Vector3(2.2, 1.38, 5.2), "special": "Schutzschild", "icon": "schild", "text": "Gepanzerter Halbketten-Umbau, dreht selbst im Stand eng ein. Der Schutzschild legt eine Kuppel um den Wagen und sprengt Angreifer weg."},
+	{"name": "Skorpion", "crew": "Staubreiter", "speed": 10, "accel": 10, "armor": 3, "handling": 10, "mass": 780.0, "engine": 1,
+		"size": Vector3(1.75, 0.96, 4.05), "special": "Brandspur", "icon": "flamme", "text": "Leichtes Endzeit-Dreirad mit spitzer Gabel und freiem Heckmotor. Die Brandspur zündet einen Schub und hinterlässt ein Meer aus Feuer."},
 ]
 
 enum { MG, ROHR, SPUER, MOERSER, MINE, SCHROT, SPEZIAL, FLAMME, SAEGE, BLITZ, DREH, HARPUNE, HAGEL, SCHIENE, TURM, KRAEHE, HAFT }
@@ -76,7 +80,7 @@ const ARENAS: Array[Dictionary] = [
 	{"id": "canyon", "name": "Roter Canyon", "text": "Tafelberge, Felsbögen und Staubpisten. Wer oben auf dem Plateau steht, hat das Sagen."},
 	{"id": "hafen", "name": "Schiffsfriedhof", "text": "Ein zerbrochener Rost-Frachter im trockenen Meeresboden: befahrbarer Rumpf, Container-Gassen und Hafenkräne."},
 ]
-const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "zone": "König der Düne", "kanister": "Sprit-Raub", "wellen": "Überfall (gemeinsam)"}
+const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "zone": "König der Düne", "kanister": "Sprit-Raub", "konvoi": "Konvoi", "wellen": "Überfall (gemeinsam)"}
 const TIMES: Array[String] = ["Standard", "Mittag", "Abendrot", "Nacht"]
 const CUP_MODES: Array[String] = ["gefecht", "zone", "kanister"]
 ## Waffenleiter: Jeder Abschuss mit der aktuellen Waffe bringt die nächste, der Abschuss mit der letzten gewinnt.

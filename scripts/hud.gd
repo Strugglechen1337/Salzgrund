@@ -462,17 +462,22 @@ func _damage_arcs(v: Vehicle) -> void:
 		draw_arc(center, rad, dir_ang - 0.34, dir_ang + 0.34, 16, Color(1.0, 0.22, 0.12, a * 0.9), 7.0 + 4.0 * pwr, true)
 
 
-## Lebensbalken für den Boss-Laster im Überfall.
+## Lebensbalken für den Boss-Laster im Überfall oder den gepanzerten Konvoi.
 func _boss_bar() -> void:
 	var boss: Vehicle = game.active_boss()
-	if boss == null:
+	var conv: Vehicle = game.active_convoy() if boss == null else null
+	var target_v: Vehicle = boss if boss != null else conv
+	if target_v == null:
 		return
+	var is_conv := boss == null
 	var w := minf(420.0, size.x * 0.45)
 	var x := (size.x - w) * 0.5
 	var y := 180.0 if touch else 58.0
 	draw_rect(Rect2(x - 8, y - 4, w + 16, 40), Color(0.08, 0.05, 0.04, 0.82))
-	_text(Vector2(x, y + 13), "BOSS: %s" % boss.pname, 15, Ui.RUST.lightened(0.15), HORIZONTAL_ALIGNMENT_CENTER, w)
-	_bar(Rect2(x, y + 18, w, 12), clampf(boss.armor / boss.armor_max, 0.0, 1.0), Ui.RUST, 0.0, 10)
+	var col := Ui.AMBER if is_conv else Ui.RUST
+	var lbl := ("KONVOI: %s  (%d %%)" % [target_v.pname, ceili(100.0 * target_v.armor / target_v.armor_max)]) if is_conv else ("BOSS: %s" % target_v.pname)
+	_text(Vector2(x, y + 13), lbl, 15, col.lightened(0.15), HORIZONTAL_ALIGNMENT_CENTER, w)
+	_bar(Rect2(x, y + 18, w, 12), clampf(target_v.armor / target_v.armor_max, 0.0, 1.0), col, 0.0, 10)
 
 
 func _reticle(v: Vehicle) -> void:
@@ -588,9 +593,12 @@ func _radar(v: Vehicle) -> void:
 		if o == v or o.state == Vehicle.DEAD or (o.fog_t > 0.0 and o.team != v.team):
 			continue
 		var d := _map(v, ang2, r, o.global_position).limit_length(r - 7.0)
-		var rad := 7.5 if o.boss else 4.5
+		var rad := 8.0 if o.convoy else (7.5 if o.boss else 4.5)
 		draw_circle(c + d, rad + 1.5, Color("17130f"))
-		draw_circle(c + d, rad, Color("8d867a") if o.state == Vehicle.WRECK else (Color("ff2010") if o.boss else (Ui.GREEN if o.team == v.team else Color("ff4a2a"))))
+		var dot_c := Color("8d867a") if o.state == Vehicle.WRECK else (Ui.AMBER if o.convoy else (Color("ff2010") if o.boss else (Ui.GREEN if o.team == v.team else Color("ff4a2a"))))
+		draw_circle(c + d, rad, dot_c)
+		if o.convoy and o.state == Vehicle.ALIVE:
+			draw_arc(c + d, rad + 2.5, 0, TAU, 16, Color.WHITE, 1.5, true)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -10), c + Vector2(7, 8), c + Vector2(0, 4), c + Vector2(-7, 8)]), Ui.AMBER)
 
 
@@ -645,7 +653,7 @@ func _top() -> void:
 		t = "PROBEFAHRT  ·  PAUSE FÜR WERKSTATT"
 	elif game.mode == "wellen":
 		t = "WELLE %d  ·  NOCH %d GEGNER" % [game.wave, game.alive(2)]
-	elif game.mode in ["zone", "kanister"] or game.limit > 0.0:
+	elif game.mode in ["zone", "kanister", "konvoi"] or game.limit > 0.0:
 		t = _standing()
 	elif game.mode == "banden":
 		t = "%s %d  :  %d %s" % [Net.GANGS[0].to_upper(), game.alive(0), game.alive(1), Net.GANGS[1].to_upper()]
@@ -666,6 +674,12 @@ func _top() -> void:
 func _standing() -> String:
 	var left := maxi(0, ceili(game.limit - game.time))
 	var clock := "%d:%02d" % [left / 60, left % 60]
+	if game.mode == "konvoi":
+		var conv: Vehicle = game.active_convoy()
+		var m_c: Vehicle = game.me()
+		var role := "ANGREIFER" if (m_c == null or m_c.team == 0) else "ESKORTE"
+		var hp_pct := ceili(100.0 * conv.armor / conv.armor_max) if conv else 0
+		return "KONVOI %d %%  ·  %s  ·  %s" % [hp_pct, clock, role]
 	if game.mode in ["zone", "kanister"]:
 		var m: Vehicle = game.me()
 		var my_s := int(game.score(m.team)) if m else 0

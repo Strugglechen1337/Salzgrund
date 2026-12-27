@@ -20,6 +20,8 @@ const STYLE: Array[Array] = [
 	[14.0, 0.75, 0.38, 0.35], # 4 Natter: schneller Rammstoß/Flanke
 	[15.0, 0.25, 0.42, 0.48], # 5 Kojote: beweglicher Jäger
 	[12.0, 0.40, 0.34, 0.52], # 6 Keiler: Breitseite auf mittlere Distanz
+	[2.0, 0.85, 0.24, 0.50],  # 7 Bison: schwerer Anker & Rammbock
+	[18.0, 0.20, 0.48, 0.32], # 8 Skorpion: rasender Hit-and-Run-Flankierer
 ]
 
 
@@ -27,6 +29,27 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	var a: Dictionary = v.ai
 	if a.is_empty():
 		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}, "look_t": 0.0, "was": v.global_position, "flee": 0.0, "aim": Vector3.ZERO, "aim_t": 0.0, "mate": -1, "near": 99.0, "tries": 0})
+	if game.mode == "konvoi" and v.convoy:
+		# Konvoi fährt seine Rundstrecke außen durch die Arena und feuert auf nahe Angreifer
+		var wp: Array = game.CONVOY_ROUTE
+		var idx: int = int(a.get("wp", 0)) % wp.size()
+		var wp_pos: Vector3 = wp[idx]
+		if Vector2(v.global_position.x - wp_pos.x, v.global_position.z - wp_pos.z).length() < 16.0:
+			idx = (idx + 1) % wp.size()
+			a.wp = idx
+			wp_pos = wp[idx]
+		a.want = "roam"
+		a.goal = wp_pos
+		a.t = 0.4
+		var near_f: Vehicle = null
+		var near_d := 65.0
+		for o: Vehicle in game.vehicles.values():
+			if o.state == Vehicle.ALIVE and o.team != v.team and o.fog_t <= 0.0:
+				var d_o := v.global_position.distance_to(o.global_position)
+				if d_o < near_d:
+					near_d = d_o
+					near_f = o
+		a.foe = near_f.vid if near_f else -1
 	if game.mode == "probe":
 		# Zielwagen in der Probefahrt drehen ruhig ihre Runden und schießen nicht zurück
 		a.t -= dt
@@ -191,8 +214,8 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 			d *= _pressure(v, o, game)
 		if game.mode == "kanister" and o.carrier:
 			d *= 0.35
-		if o.boss:
-			d *= 0.65
+		if o.boss or o.convoy:
+			d *= 0.45
 		if d < best:
 			best = d
 			a.foe = o.vid
@@ -221,6 +244,13 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 			if p.type in FIX and a.skip.get(id, 0.0) <= game.time and v.global_position.distance_to(p.pos) < 70.0:
 				need_fix = true
 				break
+	# Im Konvoi-Modus schützen Verteidiger (Team 1) den Konvoi, Angreifer (Team 0) jagen ihn
+	if not need_fix and game.mode == "konvoi" and not v.convoy:
+		var cv: Vehicle = game.active_convoy()
+		if cv and v.team == cv.team and v.global_position.distance_to(cv.global_position) > 38.0:
+			a.want = "roam"
+			a.goal = cv.global_position + cv.global_basis.x * (12.0 if v.vid % 2 else -12.0)
+			return
 	# Zielmodi: Zone erobern oder Kanister schnappen / verteidigen
 	if not need_fix and game.mode == "zone":
 		var zd := Vector2(v.global_position.x - game.zone_pos.x, v.global_position.z - game.zone_pos.z).length()
@@ -341,7 +371,7 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 		if fmod(a.wob, 2.2) < 0.9 + 1.3 * skill:
 			v.bits |= 2
 		if v.special > 0 and v.cd_wpn <= 0.0 and randf() < 0.02 + 0.05 * skill:
-			var reach_of: float = [60.0, 35.0, 21.0, 17.0, 24.0, 40.0, 42.0][v.kind]
+			var reach_of: float = [60.0, 35.0, 21.0, 17.0, 24.0, 40.0, 42.0, 26.0, 28.0][clampi(v.kind, 0, 8)]
 			if dist < reach_of:
 				v.bits |= 16
 	if v.slots.is_empty() or v.cd_wpn > 0.0 or _mate_ahead(v, dist, game):

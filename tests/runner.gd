@@ -337,7 +337,7 @@ func _pages() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	await _wait(0.8)
 	await _snap("menue_start")
-	for i in [0, 2, 3, 4, 5] if _arg("nur", "") == "" else []:
+	for i in [0, 2, 3, 4, 5, 7, 8] if _arg("nur", "") == "" else []:
 		Net.me.kind = i
 		main.fresh_card.call()
 		main._show_model()
@@ -435,6 +435,9 @@ func _pages() -> void:
 	await _snap("menue_einladung_nein")
 	Net.online = false
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	main._challenges()
+	await _wait(0.3)
+	await _snap("menue_herausforderungen")
 	main._options()
 	await _wait(0.3)
 	await _snap("menue_optionen")
@@ -506,7 +509,7 @@ func _pad() -> void:
 	await _snap("pad_start")
 	var k: int = Net.me.kind
 	await _press(JOY_BUTTON_RIGHT_SHOULDER)
-	print("PAD RB blättert: ", Net.me.kind == (k + 1) % 7)
+	print("PAD RB blättert: ", Net.me.kind == (k + 1) % Data.VEHICLES.size())
 	await _press(JOY_BUTTON_A)
 	await _wait(0.2)
 	print("PAD A öffnet: ", not main.at_home)
@@ -531,6 +534,9 @@ func _pad() -> void:
 	await _press(JOY_BUTTON_B)
 	await _wait(0.2)
 	print("PAD B zurück: ", main.at_home)
+	main._challenges()
+	await _wait(0.3)
+	await _snap("menue_herausforderungen")
 	main._options()
 	await _reach("Einstellungen")
 	await _snap("pad_optionen")

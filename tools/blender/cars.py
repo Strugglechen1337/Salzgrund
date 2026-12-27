@@ -734,4 +734,95 @@ def keiler(k):
     under(k, r, 1.86, (-1.344, 1.173), -2.1, 2.0, 0.40)
 
 
-ALL = {"fahrzeug0": wespe, "fahrzeug1": dromedar, "fahrzeug2": glutofen, "fahrzeug3": amboss, "fahrzeug4": natter, "fahrzeug5": kojote, "fahrzeug6": keiler}
+def bison(k):
+    """Schwerer Halbketten-Panzerumbau: flache abgeschrägte Wanne, Panzerschürzen, Turmkanzel und Doppel-Auspuff."""
+    r = 0.50
+    k.ground(0.69 + 0.1 + r)
+    b = Body(k,
+             [(-2.42, 0.94), (-1.95, 1.08), (1.95, 1.08), (2.42, 0.96)],
+             [(-2.42, 0.52), (-1.9, 0.42), (1.95, 0.42), (2.42, 0.54)],
+             [(-2.42, 0.86), (-1.65, 1.12), (1.85, 1.12), (2.42, 0.96)],
+             [(-2.42, 0.92), (-1.55, 1.24), (1.85, 1.24), (2.42, 1.04)],
+             "lack", tuck=0.96, square=0.88)
+    b.wheel_y = r + 0.04
+    b.build((-1.65, 0.25, 1.48), r + 0.08, n=36)
+    b.hood(-2.22, -0.82, 0.36)
+    # Gepanzerte Kanzel mit schräger Frontscheibe und Schutzgitter
+    ring = cabin(k, (-0.78, 1.28), (-0.36, 0.96), 0.84, 0.66, 1.22, 1.82, "lack", pillar=0.055, b_post=(0.5,), crown=0.02, bow=0.03)
+    grille(k, ring, 4, range(10, 19), (0.25, 0.55, 0.85))
+    grille(k, ring, 4, range(30, 39), (0.25, 0.55, 0.85))
+    # Kettenkästen / Panzerschürzen hinten für den echten Halbketten-Look
+    for s in (-1, 1):
+        c = "lr"[s > 0]
+        k.box("dunkel", (0.48, 0.36, 2.38), (s * 0.92, 0.84, 0.86), bev=0.03)
+        k.on(c + "2_schuerze", k.box, "lack2", (0.06, 0.52, 2.48), (s * 1.13, 0.72, 0.86), (0, 0, s * -6), 0.015, seg=1)
+        k.on(c + "2_schuerze", k.rivets, [(s * 1.17, y, z) for y in (0.52, 0.90) for z in (-0.2, 0.35, 0.9, 1.45, 1.95)], 0.02)
+        k.on(c + "3_kotv", k.fender, s * 1.04, -1.65, r + 0.09, 0.24, "stahl", r)
+        # Doppelte hohe Auspuffschlote hinten
+        k.on("h2_auspuff", pipes, k, s * 0.78, 0.92, 1.35, 2.26, 0.062, up=0.95)
+        k.on("h2_kanister", jerry, k, s * 0.44, 1.28, 2.08, "rost" if s < 0 else "lack2", 0)
+        headlamp(k, s * 0.66, 1.02, -2.38, 0.115)
+        tail(k, s * 0.72, 0.92, 2.44, 0.22, 0.10)
+        mg(k, s * 0.68, 1.34, -1.42, 0.92)
+        # Seitliche Munitionskisten & Zusatzpanzerung
+        k.on("a2_panzer", k.box, "stahl", (0.07, 0.44, 1.5), (s * 1.11, 0.88, -0.82), bev=0.015, seg=1)
+        k.on("a4_panzer", k.box, "rost", (0.08, 0.48, 0.95), (s * 1.12, 1.18, 1.68), (0, 0, s * 10), 0.015, seg=1)
+    # Schwerer keilförmiger Front-Räumschild (abreißbar)
+    k.on("v1_buegel", k.box, "stahl", (2.16, 0.56, 0.24), (0, 0.54, -2.58), (-22, 0, 0), 0.03)
+    k.on("v1_buegel", k.box, "warn", (2.18, 0.14, 0.26), (0, 0.76, -2.52), (-22, 0, 0), 0.02)
+    k.on("v1_buegel", bullbar, k, 0.96, 0.54, 1.05, -2.56, "stahl", 0.042, 2)
+    # Dachluke & Antenne auf der Kanzel
+    k.cyl("stahl", 0.34, 0.08, (0.0, 1.87, 0.32), (0, 0, 0), 18, 0.02)
+    k.tube("dunkel", [(-0.62, 1.84, 0.82), (-0.68, 2.65, 0.96)], 0.008, 5)
+    under(k, r, 1.92, (-1.65, 0.25, 1.48), -2.2, 2.2, 0.52)
+
+
+def skorpion(k):
+    """Schnelles Endzeit-Dreirad-Trike: schmale spitze Gabel vorn mit Einzelrad, breite Hinterachse, offener Käfig und Stachel-Heck."""
+    r = 0.42
+    k.ground(0.48 + 0.1 + r)
+    # Schmal zulaufender spitzer Rumpf (hinten breit für Motor & Hinterachse, vorn schmal für die Gabel)
+    b = Body(k,
+             [(-1.72, 0.18), (-1.15, 0.36), (-0.35, 0.62), (0.65, 0.78), (1.65, 0.72), (1.98, 0.48)],
+             [(-1.72, 0.52), (-0.95, 0.38), (1.45, 0.36), (1.98, 0.46)],
+             [(-1.72, 0.72), (-0.85, 0.84), (0.85, 0.92), (1.98, 0.88)],
+             [(-1.72, 0.76), (-0.85, 0.92), (0.85, 1.02), (1.98, 0.94)],
+             "lack", tuck=0.88, square=0.25)
+    b.wheel_y = r + 0.04
+    b.build((1.18,), r + 0.08, n=32)
+    # Vordere Gabelholme rund um das zentrierte Vorderrad (z = -1.48)
+    for s in (-1, 1):
+        k.tube("stahl", [(s * 0.21, r, -1.48), (s * 0.22, 0.96, -1.04), (s * 0.18, 1.12, -0.82)], 0.038, 10)
+        k.tube("dunkel", [(s * 0.21, r + 0.06, -1.48), (s * 0.26, 0.58, -0.78)], 0.026, 8)
+    k.cyl("dunkel", 0.042, 0.48, (0, r, -1.48), (0, 0, 90), 12)
+    k.on("v1_buegel", k.fender, 0.0, -1.48, r + 0.09, 0.28, "lack2", r)
+    k.on("v2_haube", k.box, "lack", (0.44, 0.14, 0.84), (0, 0.96, -0.78), (12, 0, 0), 0.04, top=(0.72, 0.85))
+    # Offener Überrollkäfig und Sitz
+    seats(k, 0.18, 0.62, w=0.0)
+    k.box("glas", (0.64, 0.24, 0.04), (0, 1.08, -0.34), (-38, 0, 0), 0.01)
+    for s in (-1, 1):
+        c = "lr"[s > 0]
+        k.tube("stahl", [(s * 0.42, 0.88, -0.42), (s * 0.44, 1.36, -0.05), (s * 0.46, 1.42, 0.62), (s * 0.58, 0.96, 1.22)], 0.032, 9)
+        # Seitliche Tanks & Schutzbleche hinten
+        k.on(c + "2_tank", k.cyl, "lack2", 0.14, 0.88, (s * 0.72, 0.68, 0.12), (90, 0, 0), 16, 0.04)
+        k.on(c + "3_koth", k.fender, s * 0.82, 1.18, r + 0.08, 0.34, "rost", r)
+        # Hochgezogene Skorpion-Auspuffrohre hinten
+        k.on("h2_auspuff", pipes, k, s * 0.34, 0.84, 0.88, 1.88, 0.048, up=0.52)
+        headlamp(k, s * 0.24, 0.88, -1.16, 0.085)
+        tail(k, s * 0.42, 0.84, 1.98, 0.14, 0.08)
+        mg(k, s * 0.48, 0.98, -0.58, 0.72)
+        k.on("a1_gitter", k.tube, "dunkel", [(s * 0.32, 1.0, -0.38), (s * 0.36, 1.34, -0.06)], 0.014, 5)
+        k.on("a2_panzer", k.box, "stahl", (0.04, 0.34, 0.92), (s * 0.80, 0.68, 0.12), (0, 0, s * -12), 0.012, seg=1)
+        k.on("a4_panzer", k.box, "rost", (0.05, 0.30, 0.72), (s * 0.74, 0.96, 1.24), (0, 0, s * 14), 0.012, seg=1)
+    k.tube("stahl", [(-0.44, 1.36, -0.05), (0.44, 1.36, -0.05)], 0.03, 8)
+    k.tube("stahl", [(-0.46, 1.42, 0.62), (0.46, 1.42, 0.62)], 0.03, 8)
+    # Freiliegender Heckmotor & Skorpion-Stachel-Spoiler
+    k.box("dunkel", (0.56, 0.34, 0.68), (0, 1.06, 1.22), bev=0.03)
+    k.on("h2_fluegel", k.box, "lack2", (1.28, 0.07, 0.34), (0, 1.56, 1.82), (-18, 0, 0), 0.015)
+    for s in (-1, 1):
+        k.on("h2_fluegel", k.box, "stahl", (0.05, 0.52, 0.18), (s * 0.44, 1.26, 1.72), (16, 0, 0), 0.01)
+    # Hinterachse
+    k.cyl("dunkel", 0.055, 1.56, (0, r, 1.18), (0, 0, 90), 12)
+
+
+ALL = {"fahrzeug0": wespe, "fahrzeug1": dromedar, "fahrzeug2": glutofen, "fahrzeug3": amboss, "fahrzeug4": natter, "fahrzeug5": kojote, "fahrzeug6": keiler, "fahrzeug7": bison, "fahrzeug8": skorpion}

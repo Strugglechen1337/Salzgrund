@@ -10,8 +10,10 @@ const WHEELS := [
 	[0.40, 0.32, [Vector3(-0.83, 0, -1.363), Vector3(0.83, 0, -1.363), Vector3(-0.84, 0, 1.285), Vector3(0.84, 0, 1.285)]],
 	[0.46, 0.34, [Vector3(-0.77, 0, -1.4), Vector3(0.77, 0, -1.4), Vector3(-0.96, 0, 1.35), Vector3(0.96, 0, 1.35)]],
 	[0.40, 0.30, [Vector3(-0.81, 0, -1.344), Vector3(0.81, 0, -1.344), Vector3(-0.82, 0, 1.173), Vector3(0.82, 0, 1.173)]],
+	[0.50, 0.38, [Vector3(-0.96, 0, -1.65), Vector3(0.96, 0, -1.65), Vector3(-0.96, 0, 0.25), Vector3(0.96, 0, 0.25), Vector3(-0.96, 0, 1.48), Vector3(0.96, 0, 1.48)]],
+	[0.42, 0.34, [Vector3(0.0, 0, -1.48), Vector3(-0.82, 0, 1.18), Vector3(0.82, 0, 1.18)]],
 ]
-const WHEEL := ["rad", "rad", "rad", "rad_amboss", "rad2", "rad_kojote", "rad2"]
+const WHEEL := ["rad", "rad", "rad", "rad_amboss", "rad2", "rad_kojote", "rad2", "rad_amboss", "rad_kojote"]
 ## Wagen mit eigenen Bildern (tools/wagen_bilder.py)
 const PICTURE := {2: "glutofen", 3: "amboss"}
 ## Wo die Teile des Ausbaus sitzen: Motor, Dach, Raketenrohre, Ramme, Turboflaschen
@@ -23,6 +25,8 @@ const FITTINGS: Array[Array] = [
 	[Vector3(0, 0.08, 1.3), Vector3(0, 0.34, 0.22), Vector3(0, 0.05, 0.05), Vector3(0, -0.3, -2.2), Vector3(0, 0.06, 1.85)],
 	[Vector3(0, 0.1, 1.4), Vector3(0, 0.68, 0.2), Vector3(0, 0.12, 0.1), Vector3(0, -0.2, -2.1), Vector3(0, 0.1, 1.5)],
 	[Vector3(0, -0.08, -1.42), Vector3(0, 0.36, 0.35), Vector3(0, 0.06, 0.2), Vector3(0, -0.36, -2.52), Vector3(0, 0.33, 0.9)],
+	[Vector3(0, 0.14, -1.55), Vector3(0, 0.88, 0.22), Vector3(0, 0.34, 0.52), Vector3(0, -0.22, -2.68), Vector3(0, 0.44, 1.78)],
+	[Vector3(0, 0.18, 1.22), Vector3(0, 0.58, 0.28), Vector3(0, 0.08, 0.25), Vector3(0, -0.18, -1.82), Vector3(0, 0.2, 1.48)],
 ]
 static var _kits := {}
 
@@ -138,4 +142,4 @@ static func build(kind: int, paint := 0, extra := 0, ups: Array = [], skin := {}
 			hub.get_child(0).add_child(Models.node("ausbau_dorn", Transform3D(Basis(Vector3.UP, 0.0 if p.x > 0.0 or single else PI), Vector3.ZERO)))
 		root.add_child(hub)
 		nodes.append(hub)
-	return {"root": root, "wheels": nodes, "steer": 2, "radius": spec[0], "body": body, "parts": parts, "kit": kit, "turret": turret, "mat": mat}
+	return {"root": root, "wheels": nodes, "steer": 1 if nodes.size() == 3 else 2, "radius": spec[0], "body": body, "parts": parts, "kit": kit, "turret": turret, "mat": mat}

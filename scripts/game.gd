@@ -13,6 +13,7 @@ const COMEBACK := 2.5  # Sekunden vom Totalschaden bis zum Wiedereinstieg
 const OBJ_GOAL := 100.0
 const ZONE_R := 11.5
 const BOSS_NAMES: Array[String] = ["EISENFRESSER", "ROSTKÖNIG", "SALZBRECHER"]
+const CONVOY_ROUTE: Array[Vector3] = [Vector3(64, 0, -64), Vector3(-64, 0, -64), Vector3(-64, 0, 64), Vector3(64, 0, 64)]
 
 var active := false
 var running := false
@@ -101,6 +102,7 @@ var zone_fx: Node3D
 var canister_pos := Vector3.ZERO
 var canister_by := -1
 var canister_fx: Node3D
+var convoy_stage := 3  # 75 %, 50 %, 25 % Panzerung -> Konvoi wirft Ladung ab
 
 
 func host() -> bool:
@@ -427,6 +429,7 @@ func clear() -> void:
 	canister_pos = Vector3.ZERO
 	canister_by = -1
 	canister_fx = null
+	convoy_stage = 3
 	Sfx.engine_off()
 	Sfx.set_storm(0.0)
 	Livery.trim_cache()
@@ -496,6 +499,13 @@ func step_spec(dir: int) -> void:
 func active_boss() -> Vehicle:
 	for v: Vehicle in vehicles.values():
 		if v.boss and v.state == Vehicle.ALIVE:
+			return v
+	return null
+
+
+func active_convoy() -> Vehicle:
+	for v: Vehicle in vehicles.values():
+		if v.convoy and v.state == Vehicle.ALIVE:
 			return v
 	return null
 
@@ -767,6 +777,15 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 		if a and a != v:
 			_note(by, 1, minf(amount, v.armor))
 		v.armor -= amount
+		if v.convoy and v.armor > 0.0:
+			var frac := v.armor / v.armor_max
+			if convoy_stage > 0 and frac <= float(convoy_stage) * 0.25:
+				convoy_stage -= 1
+				var pct := (convoy_stage + 1) * 25
+				ev("say", ["FUNK: Konvoi bei %d %% Panzerung – Ladung abgeworfen!" % pct])
+				var drop_t: int = [Data.P_WUT, Data.P_SPEZIAL, Data.P_FLICK][convoy_stage % 3]
+				var dp := arms.floor_at(v.global_position - v.forward() * 5.0) + Vector3.UP * 1.2
+				_spawn_pickup(drop_t, dp, -1, false)
 		if v.armor > 0.0 and v.armor < closest_hp[1]:
 			closest_hp = [v.pname, v.armor]
 		if a and a != v and a.leech_t > 0.0 and a.state == Vehicle.ALIVE:
@@ -778,6 +797,8 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 			if v.boss:
 				boss_killed = true
 				ev("say", ["BOSS ZERSTÖRT! %s geht in Flammen auf!" % v.pname])
+			elif v.convoy:
+				ev("say", ["KONVOI ZERSTÖRT! %s geht in Flammen auf!" % v.pname])
 			if mode == "kanister" and canister_by == v.vid:
 				_drop_canister(arms.floor_at(v.global_position) + Vector3.UP * 1.2)
 			ev("state", [v.vid, Vehicle.WRECK, by, weapon])
@@ -868,7 +889,7 @@ func _rules(dt: float) -> void:
 		return
 	if limit > 0.0:
 		for v: Vehicle in vehicles.values():
-			if v.state == Vehicle.DEAD:
+			if v.state == Vehicle.DEAD and not v.convoy:
 				due[v.vid] = due.get(v.vid, COMEBACK) - dt
 				if due[v.vid] <= 0.0:
 					due.erase(v.vid)
@@ -877,7 +898,7 @@ func _rules(dt: float) -> void:
 	if storm_wait <= 0.0:
 		storm_wait = arena.look.storm_every
 		ev("storm", [])
-	if mode in ["gefecht", "banden", "zone", "kanister"]:
+	if mode in ["gefecht", "banden", "zone", "kanister", "konvoi"]:
 		supply_wait -= dt
 		if supply_wait <= 0.0:
 			supply_wait = 58.0
@@ -893,6 +914,12 @@ func _rules(dt: float) -> void:
 			var v: Vehicle = vehicles.values().pick_random()
 			var p := v.global_position + v.linear_velocity * 1.0 + Vector3(randf_range(-13, 13), 1, randf_range(-13, 13))
 			arms.strike(arms.floor_at(p), 4.5, 1.1, 22.0, -1, Arsenal.BOLT)
+	if mode == "konvoi":
+		if active_convoy() == null:
+			_finish("Konvoi zerstört! Die Angreifer gewinnen!", 0)
+		elif limit > 0.0 and time >= limit:
+			_finish("Der Konvoi ist durchgekommen! Die Eskorte gewinnt!", 1)
+		return
 	if mode == "zone":
 		_zone_tick(dt)
 		if limit > 0.0 and time >= limit and not over:

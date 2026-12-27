@@ -22,7 +22,9 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 - **3-Runden-Pokal** über wechselnde Spielarten und Arenen, plus abgeworfene **Versorgungskapseln** und **Staubteufel** im Sandsturm
 - **Drop-in-Multiplayer & Lobby mit Chat:** Nachzügler können laufenden Runden direkt als Zuschauer beitreten und ab der nächsten Runde mitfahren; auf dem Handy mit fertigen Kurznachrichten
 - **Sprachchat** in Lobby und Runde: immer offen, jederzeit stummzuschalten
-- **Sieben Autos** mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
+- **Neun Autos** (inkl. Halbketten-Umbau **Bison** und Endzeit-Dreirad **Skorpion**) mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
+- **Solo-Herausforderungen:** Sechs feste Szenarien mit vorgegebenem Fahrzeug und Arena für Bonus-Schrott
+- **Zweisprachigkeit (Deutsch / Englisch):** Direkt in den Einstellungen umschaltbar
 - **15 Waffen zum Aufsammeln**, viele mit zweiter Schussart, und **14 Power-ups**
 - **Schadensmodell je Zone**: Dellen, Einschusslöcher und Ruß, dann klappern Türen und Hauben, bis sie abreißen. Auch Räder gehen verloren, dann zieht der Wagen zur Seite. Treffer an der Front kosten Motorleistung
 - **Feuer und Explosionen aus einer echten Gassimulation**
@@ -99,6 +101,8 @@ Es gibt keinen Server dazwischen. Der Code enthält die Internetadresse des Gast
 | Glutofen | Kesselwacht | Feuersturm | Pick-up mit Brennstofftank |
 | Amboss | Kesselwacht | Druckwelle | Sechsradlaster, kaum kleinzukriegen |
 | Kojote | Kesselwacht | Enterhaken | offener Buggy, reißt Gegner heran |
+| Bison | Kesselwacht | Schutzschild | gepanzerter Halbketten-Umbau, dreht im Stand eng ein |
+| Skorpion | Staubreiter | Brandspur | leichtes Endzeit-Dreirad, rasend schnell und hinterlässt Feuerfelder |
 
 ## Steuerung
 
@@ -123,6 +127,7 @@ Alle Tastatur-Tasten lassen sich in den Einstellungen frei belegen. Auf dem Touc
 - **Waffenleiter:** Alle starten mit derselben Waffe, jeder Abschuss bringt die nächste. Wer mit der achten und letzten (Sägewerfer) trifft, gewinnt.
 - **König der Düne:** Eine wandernde Zone in der Arena erobern und halten – wer zuerst 100 Punkte sammelt oder nach Ablauf der Zeit führt, gewinnt.
 - **Sprit-Raub:** Einen brennenden Spritkanister schnappen und gegen alle Verfolger verteidigen, bis die 100 Punkte voll sind.
+- **Konvoi:** Ein schwer gepanzerter Konvoi-Tanklaster fährt mit Eskorte durch die Arena und wirft unterwegs Ladung ab – Angreifer müssen ihn zerstören, bevor die Zeit abläuft.
 - **Überfall:** Gemeinsam gegen immer größere Wellen – jede vierte Welle rückt ein gepanzerter **Boss-Laster** mit Eskorte an. Fehlen Mitspieler, springt die KI ein. Wer ausfällt, ist zur nächsten Welle wieder dabei.
 
 ## Selbst bauen

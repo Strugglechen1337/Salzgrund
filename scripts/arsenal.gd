@@ -348,6 +348,25 @@ func _special(v: Vehicle) -> void:
 					if me:
 						_shot(Data.SPEZIAL, me, me.muzzle(-1.0 if i % 2 == 0 else 1.0), me.aim_dir(game.vehicles.get(aim), 0.4, 86.0) * 86.0, -1)
 						me.apply_central_impulse(-me.forward() * me.mass * 0.9))
+		7:
+			# Bison: Schutzschild-Kuppel + Abstoß-Druckwelle ringsum
+			v.shield_t = maxf(v.shield_t, 5.2)
+			for o: Vehicle in game.vehicles.values():
+				if o.team != v.team and o.state == Vehicle.ALIVE:
+					var d := o.global_position - v.global_position
+					if d.length() < 16.0:
+						game.damage(o, 24.0, v.vid, Data.SPEZIAL, (d.normalized() * 14.0 + Vector3.UP * 8.0) * o.mass, v.global_position)
+		8:
+			# Skorpion: Brandspur – heftiger Schub und vier brennende Feuerlachen hinterher
+			v.linear_velocity = v.forward() * 44.0 + Vector3.UP * 1.5
+			v.turbo = minf(1.0, v.turbo + 0.45)
+			var vid := v.vid
+			for i in 4:
+				after(i * 0.28, func() -> void:
+					var me := _living(vid)
+					if me:
+						game.next_id += 1
+						game.ev("field", [game.next_id, floor_at(me.global_position - me.forward() * 3.0), 4.6, 7.0, me.vid, me.team]))
 
 
 func _shot(w: int, v: Vehicle, pos: Vector3, vel: Vector3, target: int) -> void:
@@ -792,6 +811,12 @@ func e_special(vid: int) -> void:
 		4:
 			Fx.ring(game.fx, p, 5.0, Color(0.5, 0.85, 1.0, 0.8), 0.3)
 			Sfx.at("sprung", p, 5.0)
+		7:
+			Fx.ring(game.fx, p, 16.0, Color(0.42, 0.78, 1.0, 0.9), 0.45)
+			Sfx.at("welle", p, 4.0, 1.2)
+		8:
+			Fx.ring(game.fx, p, 5.5, Color(1.0, 0.45, 0.12, 0.9), 0.35)
+			Sfx.at("sprung", p, 4.0, 1.25)
 	game.feed.emit("%s: %s!" % [v.pname, Data.VEHICLES[v.kind].special], Ui.AMBER)
 
 

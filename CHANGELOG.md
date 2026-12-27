@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.9.0
+
+- **Zwei neue Fahrzeugklassen (insgesamt 9 Wagen):**
+  - **Bison (Kesselwacht):** Gepanzerter Halbketten-Umbau mit 6 Rädern, engem Wenden auf der Stelle und Spezialwaffe **Schutzschild** (Schutzkuppel + Druckwelle)
+  - **Skorpion (Staubreiter):** Ultraleichtes Endzeit-Dreirad mit freiem Heckmotor, wendiger 3-Rad-Physik und Spezialwaffe **Brandspur** (Vorwärtsschub + vier Feuerfelder)
+- **Neuer Spielmodus „Konvoi“:** Ein schwer gepanzerter Konvoi-Tanklaster zieht mit seiner Eskorte seine Runden durch die Arena und wirft bei 75 %, 50 % und 25 % Panzerung Beute ab – die Angreifer müssen ihn stoppen, bevor die Zeit abläuft (solo und im Netzwerk mit Teamwahl Angriff/Eskorte)
+- **Solo-Herausforderungen:** Sechs feste Szenarien (*Rost-Taufe*, *Sturmreiter*, *Fels in der Brandung*, *Klingenmeister*, *Konvoi-Knacker*, *Kessel-Albtraum*) mit vorgegebenem Fahrzeug, Arena und Bonus-Schrott (150–350 Schrott)
+- **Zweisprachigkeit (Deutsch / Englisch):** Umschaltbare Spielsprache in den Einstellungen für Menüs, Optionen und Spielarten
+
+Alle Mitspieler brauchen 0.9.0. Dein Schrott, dein Ausbau und deine Lackierungen bleiben erhalten.
+
 ## 0.8.0
 
 - **Neue 6. Arena „Schiffsfriedhof“:** Ein zerbrochener Rost-Frachter mitten im trockenen Meeresboden mit befahrbarem Rumpf-Tunnel, Container-Gassen, Sprungschanzen und Hafenkränen

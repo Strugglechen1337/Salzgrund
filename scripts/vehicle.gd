@@ -10,7 +10,7 @@ const CLOCKS := ["stun_t", "snare_t", "shield_t", "boost_t", "fog_t", "nitro_t",
 ## Zustände, die als Bit zu den Mitspielern gehen, mit Dauer für deren Anzeige
 const FLAGS := [["shield_t", 8.0], ["boost_t", 10.0], ["fog_t", 10.0], ["burn_t", 1.0], ["beam_t", 1.0], ["stun_t", 1.0], ["snare_t", 1.0], ["flat_t", 1.0],
 	["nitro_t", 6.0], ["spike_t", 12.0], ["magnet_t", 14.0], ["rapid_t", 10.0], ["leech_t", 12.0], ["drone_t", 12.0], ["flame_t", 0.3]]
-const MOTOR := [0, 1, 1, 2, 3, 0, 3]  # Klangfarbe des Motors je Fahrzeug
+const MOTOR := [0, 1, 1, 2, 3, 0, 3, 2, 1]  # Klangfarbe des Motors je Fahrzeug
 const DROP_AT := [0.3, 0.55, 0.8]  # Zonenschaden, ab dem Teile der Stufe 1 bis 3 abfallen
 
 var game: Node3D
@@ -117,6 +117,7 @@ var extra := 0
 var ups: Array = []
 var tune := 0
 var boss := false
+var convoy := false  # gepanzerter Konvoi-Tanklaster im Konvoi-Modus
 var carrier := false
 var dmg_mult := 1.0
 var ram_mult := 1.0
@@ -168,20 +169,22 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	ups = Garage.tidy_ups(info.get("ups"))
 	tune = clampi(int(info.get("tune", 0)), 0, Data.TUNES.size() - 1)
 	boss = bool(info.get("boss", false))
+	convoy = bool(info.get("convoy", false))
+	var giant := boss or convoy
 	var td: Dictionary = Data.TUNES[tune]
 	dmg_mult = td.dmg
 	ram_mult = td.ram
 	turbo_mult = td.turbo
-	top_v = Data.top_speed(kind) * (1.0 + 0.03 * ups[Garage.MOTOR]) * td.speed * (0.9 if boss else 1.0)
+	top_v = Data.top_speed(kind) * (1.0 + 0.03 * ups[Garage.MOTOR]) * td.speed * (0.72 if convoy else (0.9 if boss else 1.0))
 	pull_v = Data.acceleration(kind) * (1.0 + 0.06 * ups[Garage.MOTOR]) * td.speed
 	turn_v = Data.turn_rate(kind) * (1.0 + 0.04 * ups[Garage.FAHRWERK]) * td.turn
 	hold_v = 1.0 + 0.05 * ups[Garage.FAHRWERK]
 	var d: Dictionary = Data.VEHICLES[kind]
-	var s: Vector3 = d.size * (1.28 if boss else 1.0)
-	armor_max = Data.max_armor(kind) * (1.0 + 0.07 * ups[Garage.PANZER]) * td.armor * (3.4 if boss else 1.0)
+	var s: Vector3 = d.size * (1.32 if convoy else (1.28 if boss else 1.0))
+	armor_max = Data.max_armor(kind) * (1.0 + 0.07 * ups[Garage.PANZER]) * td.armor * (4.2 if convoy else (3.4 if boss else 1.0))
 	armor = armor_max
 	arm_up()
-	mass = d.mass * (1.6 if boss else 1.0)
+	mass = d.mass * (1.8 if giant else 1.0)
 	collision_layer = 2
 	collision_mask = 3
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
@@ -202,8 +205,8 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	anchors = [Vector3(-s.x * 0.45, 0, -s.z * 0.38), Vector3(s.x * 0.45, 0, -s.z * 0.38), Vector3(-s.x * 0.45, 0, s.z * 0.38), Vector3(s.x * 0.45, 0, s.z * 0.38)]
 	var built := VehicleBuilder.build(kind, paint, extra, ups, skin, info.get("art", PackedByteArray()))
 	visual = built.root
-	if boss:
-		visual.scale = Vector3.ONE * 1.28
+	if giant:
+		visual.scale = Vector3.ONE * (1.32 if convoy else 1.28)
 	body = built.body
 	parts = built.parts
 	kit = built.kit
@@ -212,7 +215,7 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 		turret_base = turret.transform
 	wheels = built.wheels
 	steer_count = built.steer
-	wheel_r = built.radius * (1.28 if boss else 1.0)
+	wheel_r = built.radius * (1.32 if convoy else (1.28 if boss else 1.0))
 	hubs_at.assign(wheels.map(func(w: Node3D) -> Vector3: return w.position))
 	add_child(visual)
 	if not sim:
@@ -315,33 +318,34 @@ func _make_fx(s: Vector3) -> void:
 	motor.max_distance = 80.0
 	motor.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP
 	add_child(motor)
-	if game.mode == "banden" or boss:
+	if game.mode in ["banden", "konvoi"] or boss or convoy:
 		_make_marker(s)
 
 
-## Deutliche Erkennung am Wagen: Bandenfahne im Team-Modus, roter Signalmast am Boss-Laster.
+## Deutliche Erkennung am Wagen: Bandenfahne im Team-Modus, roter/goldener Signalmast am Boss/Konvoi.
 func _make_marker(s: Vector3) -> void:
 	team_fx = Node3D.new()
-	var col := Color("ff3d1e") if boss else (Ui.AMBER if team == 0 else Color("58c4ff"))
+	var big := boss or convoy
+	var col := Color("ffbb22") if convoy else (Color("ff3d1e") if boss else (Ui.AMBER if team == 0 else Color("58c4ff")))
 	var k := MeshKit.new()
-	var h := 2.4 if boss else 1.75
+	var h := 2.6 if big else 1.75
 	k.rod(Vector3(0, 0, 0), Vector3(0, h, 0), 0.04, Color("2a2825"), 6)
 	var pole := MeshInstance3D.new()
 	pole.mesh = k.commit()
 	team_fx.add_child(pole)
 	var flag := MeshInstance3D.new()
 	var q := BoxMesh.new()
-	q.size = Vector3(0.08, 0.48 if boss else 0.36, 0.95 if boss else 0.72)
+	q.size = Vector3(0.08, 0.52 if big else 0.36, 1.05 if big else 0.72)
 	var fm := StandardMaterial3D.new()
 	fm.albedo_color = col
 	fm.emission_enabled = true
 	fm.emission = col
-	fm.emission_energy_multiplier = 1.6 if boss else 1.1
+	fm.emission_energy_multiplier = 1.8 if big else 1.1
 	q.material = fm
 	flag.mesh = q
 	flag.position = Vector3(0, h - 0.22, 0.42)
 	team_fx.add_child(flag)
-	team_fx.position = Vector3(-s.x * 0.36, s.y * 0.42, s.z * 0.36) / (1.28 if boss else 1.0)
+	team_fx.position = Vector3(-s.x * 0.36, s.y * 0.42, s.z * 0.36) / (1.32 if convoy else (1.28 if boss else 1.0))
 	visual.add_child(team_fx)
 
 
@@ -565,7 +569,11 @@ func _suspension(dt: float) -> void:
 		if bare >= 0:
 			# Die schleifende Achse zieht den Wagen deutlich auf ihre Seite
 			st = clampf(st + (-0.24 if bare % 2 == 0 else 0.24) * clampf(absf(vf) / 12.0, 0.0, 1.0), -1.0, 1.0)
-		var rate := -st * turn_v * clampf(vf / 7.5, -1.0, 1.0) * (1.55 if brake else 1.0)
+		# Halbketten-Panzer (Bison) dreht auch bei niedrigem Tempo fast auf der Stelle
+		var turn_factor := clampf(vf / 7.5, -1.0, 1.0)
+		if kind == 7 and absf(turn_factor) < 0.55 and can_drive:
+			turn_factor = 0.55 if vf >= -0.5 else -0.55
+		var rate := -st * turn_v * turn_factor * (1.55 if brake else 1.0)
 		rate *= lerpf(1.0, 0.78, clampf(absf(vf) / Data.FAST, 0.0, 1.0))
 		var yaw := angular_velocity.dot(up)
 		angular_velocity += up * (rate - yaw) * minf(1.0, 5.0 * dt) * grip_k
@@ -767,7 +775,12 @@ func _show_damage() -> void:
 func _show_wheel(vf: float) -> void:
 	var want := lost_wheel
 	if state == ALIVE:
-		want = bare if bare < 2 or wheels.size() == 4 else bare + 2
+		if bare < 0:
+			want = -1
+		elif wheels.size() == 3:
+			want = 0 if bare < 2 else bare - 1
+		else:
+			want = bare if bare < 2 or wheels.size() == 4 else bare + 2
 	elif lost_wheel < 0:
 		want = (vid * 7 + int(global_position.x)) % wheels.size()
 	if want != lost_wheel:
@@ -912,8 +925,9 @@ func _process(dt: float) -> void:
 	visual.global_transform = shown() * sway
 	# Der Bodenschatten liegt auf Höhe der Reifenaufstände und verschwindet im Sprung
 	var tread := 0.0
-	for i in 4:
-		tread += (wheels[i].global_position - shown().origin).dot(global_basis.y) * 0.25
+	var wc := mini(4, wheels.size())
+	for i in wc:
+		tread += (wheels[i].global_position - shown().origin).dot(global_basis.y) / float(maxi(1, wc))
 	under.global_transform = shown() * Transform3D(Basis.IDENTITY, Vector3(0, tread - wheel_r + 0.07, 0))
 	under.visible = grounded > 1 or not sim
 	skid_t -= dt

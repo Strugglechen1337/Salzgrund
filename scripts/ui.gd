@@ -116,7 +116,7 @@ static func theme() -> Theme:
 
 static func label(text: String, size := 20, col := SAND) -> Label:
 	var l := Label.new()
-	l.text = text
+	l.text = Lang.t(text)
 	l.add_theme_font_size_override("font_size", size)
 	l.add_theme_color_override("font_color", col)
 	return l
@@ -167,7 +167,7 @@ static func hazard(c: CanvasItem, r: Rect2, col := AMBER) -> void:
 
 static func button(text: String, action: Callable, width := 0, icon := "") -> Button:
 	var b := Button.new()
-	b.text = text
+	b.text = Lang.t(text)
 	b.custom_minimum_size = Vector2(width, 54)
 	if icon != "":
 		b.icon = Data.icon(icon)

@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND12"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND13"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
@@ -366,6 +366,7 @@ func _chat(id: int, who: String, text: String) -> void:
 
 ## Nur Gastgeber: Teilnehmerliste zusammenstellen und überall starten.
 func start_match() -> void:
+	Challenges.active_id = ""
 	for id in players:
 		players[id].ready = false
 	var roster: Array[Dictionary] = []
@@ -375,32 +376,43 @@ func start_match() -> void:
 	var tuned: bool = settings.get("tuning", true) and settings.mode != "leiter"
 	var level := 0.0
 	var mode: String = settings.mode
+	var team_mode := mode in ["banden", "konvoi"]
 	var team_counts := [0, 0]
 	for id in list:
-		var chosen_team: int = int(list[id].get("team", roster.size() % 2)) if mode == "banden" else 0
+		var chosen_team := 0
 		if mode == "banden":
+			chosen_team = int(list[id].get("team", roster.size() % 2))
+		elif mode == "konvoi":
+			chosen_team = int(list[id].get("team", 0)) if online else 0
+		if team_mode:
 			team_counts[chosen_team] += 1
 		roster.append({"vid": roster.size(), "peer": id, "kind": list[id].kind, "paint": list[id].paint, "extra": list[id].extra, "name": list[id].name, "skin": list[id].skin,
 			"art": (Livery.arts[list[id].kind] if id == 1 else arts.get(id, PackedByteArray())) if list[id].skin.on else PackedByteArray(),
 			"ups": list[id].ups if tuned else Garage.none(), "tune": int(list[id].get("tune", 0)) if tuned else 0, "team": chosen_team})
 		level += Garage.total(roster[-1].ups) / float(list.size())
-	var bots: int = clampi(settings.bots, 0, 8 - roster.size())
+	var max_bots := 7 if mode == "konvoi" else 8
+	var bots: int = clampi(settings.bots, 0, max_bots - roster.size())
 	if roster.size() + bots < 2 and mode != "wellen":
 		bots = 1
+	if mode == "konvoi" and roster.size() + bots < 3:
+		bots = maxi(bots, 3 - roster.size())
 	if mode == "wellen":
 		# Allein gegen eine ganze Bande wäre witzlos: bis zu drei Wagen fahren zusammen
 		bots = maxi(0, 3 - roster.size())
 	for i in bots:
 		var bteam := 0
-		if mode == "banden":
+		if team_mode:
 			bteam = 0 if team_counts[0] <= team_counts[1] else 1
 			team_counts[bteam] += 1
 		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(), "paint": randi() % Garage.PAINTS.size() if randf() < 0.6 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.5 else 0, "name": names[i], "team": bteam,
 			"ups": Garage.random_ups(roundi(level * [0.6, 0.95, 1.2][settings.diff] * randf_range(0.8, 1.2))) if tuned else Garage.none(), "tune": randi() % Data.TUNES.size() if tuned and randf() < 0.4 else 0})
+	if mode == "konvoi":
+		roster.append({"vid": roster.size(), "peer": 0, "kind": 3, "paint": 5, "extra": 3, "name": "KONVOI-LASTER", "team": 1, "convoy": true,
+			"ups": Garage.random_ups(mini(35, roundi(level * 0.9 + 12))) if tuned else Garage.random_ups(10), "tune": 1})
 	for i in roster.size():
 		if mode == "wellen":
 			roster[i].team = 1
-		elif mode != "banden":
+		elif not team_mode:
 			roster[i].team = i
 	in_match = true
 	# Zufall: nie zweimal dieselbe hintereinander
@@ -409,11 +421,53 @@ func start_match() -> void:
 		where = (_last_arena + 1 + randi() % (Data.ARENAS.size() - 1)) % Data.ARENAS.size() if _last_arena >= 0 else randi() % Data.ARENAS.size()
 	_last_arena = where
 	var back_min: int = {"wellen": 0, "leiter": 10}.get(mode, int(settings.get("back", 0)))
-	if mode in ["zone", "kanister"] and back_min <= 0:
-		back_min = 5
+	if mode in ["zone", "kanister", "konvoi"] and back_min <= 0:
+		back_min = 4 if mode == "konvoi" else 5
 	var cup_info := {"active": cup_active, "round": cup_round, "points": cup_points.duplicate()} if cup_active else {}
 	last_cfg = {"arena": where, "mode": mode, "diff": settings.diff, "back": back_min, "tod": int(settings.get("tod", 0)), "cup": cup_info, "seed": randi() % 100000, "level": level, "roster": roster}
 	_begin.rpc(last_cfg)
+
+
+## Feste Solo-Herausforderung mit vorgegebenem Auto, Arena und Regeln.
+func start_challenge(c: Dictionary) -> void:
+	cup_active = false
+	Challenges.active_id = str(c.id)
+	var k: int = clampi(int(c.kind), 0, Data.VEHICLES.size() - 1)
+	var tuned: bool = bool(c.get("tuning", true))
+	var mode: String = str(c.mode)
+	var diff: int = clampi(int(c.get("diff", 1)), 0, 2)
+	var my_ups: Array = Garage.ups[k].duplicate() if tuned else Garage.none()
+	var my_tune: int = Garage.tunes[k] if tuned else 0
+	var my_team := 1 if mode == "wellen" else 0
+	var roster: Array[Dictionary] = [{
+		"vid": 0, "peer": my_id(), "kind": k, "paint": me.paint, "extra": me.extra, "name": me.name,
+		"skin": Livery.skins[k].duplicate(true), "art": Livery.arts[k] if Livery.skins[k].on else PackedByteArray(),
+		"ups": my_ups, "tune": my_tune, "team": my_team,
+	}]
+	var level := float(Garage.total(my_ups))
+	var names := Data.BOT_NAMES.duplicate()
+	names.shuffle()
+	var bots: int = clampi(int(c.get("bots", 3)), 1, 6)
+	var team_counts := [1 if my_team == 0 else 0, 1 if my_team == 1 else 0]
+	for i in bots:
+		var bteam := i + 1
+		if mode == "wellen":
+			bteam = 1
+		elif mode == "konvoi":
+			bteam = 0 if team_counts[0] <= team_counts[1] else 1
+			team_counts[bteam] += 1
+		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(),
+			"paint": randi() % Garage.PAINTS.size() if randf() < 0.6 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.5 else 0,
+			"name": names[i], "team": bteam,
+			"ups": Garage.random_ups(roundi(level * [0.6, 0.95, 1.2][diff] * randf_range(0.8, 1.15))) if tuned else Garage.none(),
+			"tune": randi() % Data.TUNES.size() if tuned and randf() < 0.4 else 0})
+	if mode == "konvoi":
+		roster.append({"vid": roster.size(), "peer": 0, "kind": 3, "paint": 5, "extra": 3, "name": "KONVOI-LASTER", "team": 1, "convoy": true,
+			"ups": Garage.random_ups(mini(35, roundi(level * 0.9 + 12))) if tuned else Garage.random_ups(10), "tune": 1})
+	in_match = true
+	last_cfg = {"arena": int(c.arena), "mode": mode, "diff": diff, "back": int(c.get("back", 0)), "tod": int(c.get("tod", 0)),
+		"cup": {}, "challenge": str(c.id), "seed": randi() % 100000, "level": level, "roster": roster}
+	_begin(last_cfg)
 
 
 ## 3-Runden-Pokal: drei wechselnde Spielarten und Arenen mit Gesamtwertung.
@@ -451,6 +505,7 @@ func record_cup(ranked: Array) -> void:
 ## Solo-Probefahrt direkt aus der Werkstatt: eigenes Auto samt aktuellem Ausbau gegen Ziel-Attrappen.
 func start_probe() -> void:
 	cup_active = false
+	Challenges.active_id = ""
 	var info := _clean(mine())
 	var roster: Array[Dictionary] = [
 		{"vid": 0, "peer": my_id(), "kind": info.kind, "paint": info.paint, "extra": info.extra, "name": info.name, "skin": info.skin,

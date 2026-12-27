@@ -128,6 +128,10 @@ func _load() -> void:
 		var un: Variant = c.get_value("werkstatt", "meilensteine", {})
 		if un is Dictionary:
 			Garage.unlocked = un
+		var ch: Variant = c.get_value("werkstatt", "aufgaben", {})
+		if ch is Dictionary:
+			Challenges.done = ch
+		Lang.code = "en" if str(c.get_value("me", "sprache", "de")) == "en" else "de"
 		for k in [["paint", Garage.PAINTS], ["extra", Garage.EXTRAS]]:
 			var i := clampi(int(c.get_value("me", k[0], 0)), 0, k[1].size() - 1)
 			Net.me[k[0]] = i if Garage.open(k[1], i) else 0
@@ -199,6 +203,8 @@ func _save() -> void:
 		for k in ["mode", "arena", "bots", "diff", "tuning", "back", "tod"]:
 			c.set_value("regeln", k, Net.settings.get(k))
 	c.set_value("me", "hud_scale", Hud.hud_scale)
+	c.set_value("me", "sprache", Lang.code)
+	c.set_value("werkstatt", "aufgaben", Challenges.done)
 	c.set_value("me", "volume", Sfx.volume)
 	c.set_value("me", "music", Sfx.music)
 	c.set_value("me", "stimmen", Voice.volume)
@@ -378,7 +384,7 @@ func _option(box: Container, title: String, names: Array, index: int, changed: C
 	row.add_child(l)
 	var o := OptionButton.new()
 	for n in names:
-		o.add_item(str(n))
+		o.add_item(Lang.t(str(n)))
 	o.select(index)
 	o.custom_minimum_size = Vector2(0, 48)
 	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -532,23 +538,36 @@ func _car_card(right: float) -> void:
 
 func _home() -> void:
 	var box := _page()
+	box.add_theme_constant_override("separation", 6)
 	at_home = true
-	_head(box, "SALZGRUND", 74)
-	var l := Ui.label("Der Sprit ist knapp, die Straße gehört dem Letzten, der noch fährt.", 17, Ui.MUTED)
+	_head(box, "SALZGRUND", 70)
+	var l := Ui.label("Der Sprit ist knapp, die Straße gehört dem Letzten, der noch fährt.", 16, Ui.MUTED)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(l)
-	box.add_child(_gap(8))
+	box.add_child(_gap(4))
 	var b := Ui.button("Gegen die KI", _solo, 0, "wut")
-	box.add_child(b)
-	box.add_child(Ui.button("Netzwerkspiel", _network, 0, "krone"))
-	box.add_child(Ui.button("Werkstatt", _workshop, 0, "reparatur"))
-	box.add_child(Ui.button("Karriere & Arsenal", _handbook, 0, "stern"))
-	box.add_child(Ui.button("Einstellungen", _options, 0, "lader"))
+	var btns: Array[Button] = [
+		b,
+		Ui.button("Herausforderungen", _challenges, 0, "stern"),
+		Ui.button("Netzwerkspiel", _network, 0, "krone"),
+		Ui.button("Werkstatt", _workshop, 0, "reparatur"),
+		Ui.button("Karriere & Arsenal", _handbook, 0, "rakete"),
+		Ui.button("Einstellungen", _options, 0, "lader"),
+	]
 	if not OS.has_feature("mobile"):
-		box.add_child(Ui.button("Beenden", func() -> void: get_tree().quit()))
-	box.add_child(_gap(8))
+		btns.append(Ui.button("Beenden", func() -> void: get_tree().quit()))
+	for btn: Button in btns:
+		btn.custom_minimum_size.y = 48
+		box.add_child(btn)
+	box.add_child(_gap(4))
 	box.add_child(Ui.label("Version " + ReleaseUpdater.version(), 14, Ui.MUTED))
 	_focus(b)
+
+
+func _challenges() -> void:
+	var box := _page(640, false)
+	_head(box, "HERAUSFORDERUNGEN", 42)
+	Menus.challenges(self, box)
 
 
 func _gap(h: float) -> Control:
@@ -577,7 +596,7 @@ func _match_options(box: Container, bots_text: String) -> void:
 	var later := []  # Liste, weil Lambdas Zuweisungen von außen nicht sehen
 	var fits := func() -> void:
 		# Leiter läuft immer weiter, Überfall belebt zur nächsten Welle, Zielmodi haben Zeitlimit
-		var free: bool = Net.settings.mode in ["gefecht", "banden", "zone", "kanister"]
+		var free: bool = Net.settings.mode in ["gefecht", "banden", "zone", "kanister", "konvoi"]
 		later[0].disabled = not free
 		later[0].modulate.a = 1.0 if free else 0.4
 	var kind := _option(place, "Modus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
@@ -989,11 +1008,12 @@ func _fill_lobby() -> void:
 		n.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(_ear(id))
 		row.add_child(n)
-		if Net.settings.mode == "banden":
+		if Net.settings.mode in ["banden", "konvoi"]:
 			var t_idx: int = int(p.get("team", 0))
 			var t_col := Ui.AMBER if t_idx == 0 else Color("58c4ff")
+			var t_lbl: String = (["Angriff", "Eskorte"][t_idx]) if Net.settings.mode == "konvoi" else Net.GANGS[t_idx].substr(0, 6)
 			if id == Net.my_id():
-				var tb := Ui.button(Net.GANGS[t_idx].substr(0, 6), func() -> void:
+				var tb := Ui.button(t_lbl, func() -> void:
 					Net.me.team = 1 - int(Net.me.get("team", 0))
 					Net.changed_me())
 				tb.custom_minimum_size = Vector2(78, 30)
@@ -1001,7 +1021,7 @@ func _fill_lobby() -> void:
 				tb.add_theme_color_override("font_color", t_col)
 				row.add_child(tb)
 			else:
-				row.add_child(Ui.label(Net.GANGS[t_idx].substr(0, 6), 14, t_col))
+				row.add_child(Ui.label(t_lbl, 14, t_col))
 		if p.get("shop", false):
 			row.add_child(Ui.icon("pinsel", 16, Ui.AMBER))
 		row.add_child(Ui.label(Data.VEHICLES[p.kind].name, 16, Ui.MUTED))
@@ -1076,6 +1096,10 @@ func _options() -> void:
 		Arena.quality = i
 		_graphics()
 		_save())
+	_option(box, "Sprache", ["Deutsch", "English"], 1 if Lang.code == "en" else 0, func(i: int) -> void:
+		Lang.code = "en" if i == 1 else "de"
+		_save()
+		_options())
 	var hs_row := HBoxContainer.new()
 	var hsl := Ui.label("HUD-Größe", 18, Ui.MUTED)
 	hsl.custom_minimum_size.x = 120
@@ -1547,6 +1571,10 @@ func _pause_options() -> void:
 		Arena.quality = i
 		_graphics()
 		_save())
+	_option(box, "Sprache", ["Deutsch", "English"], 1 if Lang.code == "en" else 0, func(i: int) -> void:
+		Lang.code = "en" if i == 1 else "de"
+		_save()
+		_options())
 	var hs_row := HBoxContainer.new()
 	var hsl := Ui.label("HUD-Größe", 17, Ui.MUTED)
 	hsl.custom_minimum_size.x = 120
@@ -1625,6 +1653,12 @@ func _ended(title: String, won: bool) -> void:
 		var my_v: Vehicle = game.me()
 		reward = Garage.earn(mine, won, game.wave, game.difficulty, game.mode, arena_id, my_v.kind if my_v else -1, game.boss_killed)
 		_save()
+	var ch_id := Challenges.active_id
+	var ch_bonus := 0
+	if ch_id != "":
+		ch_bonus = Challenges.complete(ch_id, won, game.boss_killed)
+		if ch_bonus > 0:
+			_save()
 	await get_tree().create_timer(2.4).timeout
 	if not game.active or not game.over:
 		return
@@ -1662,6 +1696,11 @@ func _ended(title: String, won: bool) -> void:
 		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(hl)
+	if ch_bonus > 0:
+		var ch_lbl := Ui.label("Herausforderung gemeistert! +%d Bonus-Schrott" % ch_bonus, 20, Ui.AMBER)
+		ch_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		box.add_child(ch_lbl)
+		Sfx.ui("fund", -1.0)
 	if not reward.is_empty():
 		var r := Ui.label("+%d Schrott, du hast jetzt %d zum Ausbauen" % [reward[0], Garage.money()], 19, Ui.GREEN)
 		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1684,7 +1723,16 @@ func _ended(title: String, won: bool) -> void:
 		_leave_game()
 		_workshop(), 0, "reparatur")
 	box.add_child(b)
-	if Net.is_host():
+	if ch_id != "":
+		var ch_def := Challenges.by_id(ch_id)
+		if not ch_def.is_empty():
+			var retry := Ui.button("Nochmal versuchen", func() -> void: Net.start_challenge(ch_def), 0, "flamme")
+			box.add_child(retry)
+			b = retry
+		box.add_child(Ui.button("Herausforderungen", func() -> void:
+			_leave_game()
+			_challenges(), 0, "stern"))
+	elif Net.is_host():
 		if Net.cup_active and Net.cup_round < Data.CUP_MODES.size():
 			var nb := Ui.button("Pokal-Runde %d starten" % (Net.cup_round + 1), Net.next_cup_round, 0, "krone")
 			box.add_child(nb)
