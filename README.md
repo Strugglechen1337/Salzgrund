@@ -92,7 +92,7 @@ Es gibt keinen Server dazwischen. Der Code enthält die Internetadresse des Gast
 | Wespe | Staubreiter | Wespenschwarm | leicht, wendig, sechs kleine Raketen auf einmal |
 | Dromedar | Staubreiter | Stahlnetz | Geländewagen für jede Düne |
 | Natter | Staubreiter | Rammstoß | flach und am schnellsten |
-| Keiler | Staubreiter | Breitseite | breites Coupé, fünf Kanonenschüsse hintereinander |
+| Keiler | Staubreiter | Breitseite | breiter Straßenkreuzer, fünf Kanonenschüsse hintereinander |
 | Glutofen | Kesselwacht | Feuersturm | Pick-up mit Brennstofftank |
 | Amboss | Kesselwacht | Druckwelle | Sechsradlaster, kaum kleinzukriegen |
 | Kojote | Kesselwacht | Enterhaken | offener Buggy, reißt Gegner heran |

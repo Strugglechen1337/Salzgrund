@@ -4,12 +4,12 @@ class_name VehicleBuilder
 # Radius, Breite, Radmitten
 const WHEELS := [
 	[0.38, 0.26, [Vector3(-0.77, 0, -1.325), Vector3(0.77, 0, -1.325), Vector3(-0.77, 0, 1.135), Vector3(0.77, 0, 1.135)]],
-	[0.5, 0.31, [Vector3(-0.80, 0, -1.3), Vector3(0.80, 0, -1.3), Vector3(-0.80, 0, 1.32), Vector3(0.80, 0, 1.32)]],
+	[0.48, 0.31, [Vector3(-0.82, 0, -1.458), Vector3(0.82, 0, -1.458), Vector3(-0.82, 0, 1.21), Vector3(0.82, 0, 1.21)]],
 	[0.46, 0.33, [Vector3(-0.87, 0, -1.70), Vector3(0.87, 0, -1.70), Vector3(-0.87, 0, 1.35), Vector3(0.87, 0, 1.35)]],
 	[0.56, 0.38, [Vector3(-0.87, 0, -2.1), Vector3(0.87, 0, -2.1), Vector3(-0.87, 0, 1.08), Vector3(0.87, 0, 1.08), Vector3(-0.87, 0, 2.2), Vector3(0.87, 0, 2.2)]],
 	[0.40, 0.32, [Vector3(-0.83, 0, -1.363), Vector3(0.83, 0, -1.363), Vector3(-0.84, 0, 1.285), Vector3(0.84, 0, 1.285)]],
 	[0.46, 0.34, [Vector3(-0.77, 0, -1.4), Vector3(0.77, 0, -1.4), Vector3(-0.96, 0, 1.35), Vector3(0.96, 0, 1.35)]],
-	[0.39, 0.30, [Vector3(-0.80, 0, -1.48), Vector3(0.80, 0, -1.48), Vector3(-0.82, 0, 1.42), Vector3(0.82, 0, 1.42)]],
+	[0.40, 0.30, [Vector3(-0.81, 0, -1.344), Vector3(0.81, 0, -1.344), Vector3(-0.82, 0, 1.173), Vector3(0.82, 0, 1.173)]],
 ]
 const WHEEL := ["rad", "rad", "rad", "rad_amboss", "rad2", "rad_kojote", "rad2"]
 ## Wagen mit eigenen Bildern (tools/wagen_bilder.py)
@@ -17,12 +17,12 @@ const PICTURE := {2: "glutofen", 3: "amboss"}
 ## Wo die Teile des Ausbaus sitzen: Motor, Dach, Raketenrohre, Ramme, Turboflaschen
 const FITTINGS: Array[Array] = [
 	[Vector3(0, 0.08, -1.42), Vector3(0, 0.62, 0.2), Vector3(0, 0.12, 0.35), Vector3(0, -0.2, -2.24), Vector3(0, 0.62, 0.78)],
-	[Vector3(0, 0.12, -1.3), Vector3(0, 0.72, -0.22), Vector3(0, 0.3, 0.5), Vector3(0, -0.1, -2.05), Vector3(0, 0.72, 1.42)],
+	[Vector3(0, 0.14, -1.55), Vector3(0, 0.62, -0.3), Vector3(0, 0.22, 0.3), Vector3(0, -0.2, -2.35), Vector3(0, 0.62, 0.2)],
 	[Vector3(0, 0.36, -1.75), Vector3(0, 1.12, -0.7), Vector3(0, 0.36, 0.55), Vector3(0, -0.24, -2.45), Vector3(0, 0.92, 1.75)],
 	[Vector3(0, 0.16, -2.15), Vector3(0, 1.42, -0.75), Vector3(0, 0.62, 0.4), Vector3(0, -0.28, -3.15), Vector3(0, 0.62, 1.7)],
 	[Vector3(0, 0.08, 1.3), Vector3(0, 0.34, 0.22), Vector3(0, 0.05, 0.05), Vector3(0, -0.3, -2.2), Vector3(0, 0.06, 1.85)],
 	[Vector3(0, 0.1, 1.4), Vector3(0, 0.68, 0.2), Vector3(0, 0.12, 0.1), Vector3(0, -0.2, -2.1), Vector3(0, 0.1, 1.5)],
-	[Vector3(0, -0.08, -1.4), Vector3(0, 0.41, 0.28), Vector3(0, 0.06, 0.2), Vector3(0, -0.36, -2.52), Vector3(0, 0.02, 1.85)],
+	[Vector3(0, -0.08, -1.42), Vector3(0, 0.36, 0.35), Vector3(0, 0.06, 0.2), Vector3(0, -0.36, -2.52), Vector3(0, 0.33, 0.9)],
 ]
 static var _kits := {}
 

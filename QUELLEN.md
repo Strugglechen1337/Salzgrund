@@ -9,7 +9,9 @@ Salzgrund benutzt freie Werke anderer. Danke an alle, die sie teilen! Alles, was
 | Im Spiel | Vorlage | Urheber |
 |---|---|---|
 | Wespe | [Kiri '86 - Low poly model](https://sketchfab.com/3d-models/kiri-86-low-poly-model-5c17c582ef9549798f694b660feea42a) | [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky) |
+| Dromedar | [Lightbody Lifted '85 - Low poly model](https://sketchfab.com/3d-models/lightbody-lifted-85-low-poly-model-67beae18c3d24be68f9c8f0ec382d8e3) | [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky) |
 | Natter | [Doutrive '78 - Low poly model](https://sketchfab.com/3d-models/doutrive-78-low-poly-model-30700a84311c4bea9ef722f0773ce92a) | [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky) |
+| Keiler | [Fairheaven LT '80 - Low poly model](https://sketchfab.com/3d-models/fairheaven-lt-80-low-poly-model-e2678da920cc4be68dbc193727919ffb) | [Daniel Zhabotinsky](https://sketchfab.com/DanielZhabotinsky) |
 | Glutofen | [Rusty Abandoned Truck with Interior - Game Ready](https://sketchfab.com/3d-models/rusty-abandoned-truck-with-interior-game-ready-68f715c39c07464db59e099bb8dc2d4e) | [Rashad Ibrahimli](https://sketchfab.com/rashad-ibrahimli) |
 | Amboss | [M939 utility truck](https://sketchfab.com/3d-models/m939-utility-truck-7613cbde1857466ab4dd49b44fbfb959) | [42manako](https://sketchfab.com/42manako) |
 | Kojote | [Low Poly Buggy](https://sketchfab.com/3d-models/low-poly-buggy-d6de00127af54aafaf6f120a366c6f2f) | [ivan](https://sketchfab.com/ivan884000) |

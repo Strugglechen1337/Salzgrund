@@ -5,7 +5,7 @@ const VEHICLES: Array[Dictionary] = [
 	{"name": "Wespe", "crew": "Staubreiter", "speed": 9, "accel": 9, "armor": 3, "handling": 9, "mass": 900.0, "engine": 0,
 		"size": Vector3(1.8, 0.9, 4.2), "special": "Wespenschwarm", "icon": "schwarm", "text": "Alter Rallyewagen, leicht und giftig. Der Schwarm jagt sechs kleine Raketen auf alles in Reichweite."},
 	{"name": "Dromedar", "crew": "Staubreiter", "speed": 7, "accel": 6, "armor": 6, "handling": 6, "mass": 1500.0, "engine": 0,
-		"size": Vector3(1.85, 1.2, 4.1), "special": "Stahlnetz", "icon": "netz", "text": "Geländewagen, der jede Düne schluckt. Das Stahlnetz bremst den Gegner fast bis zum Stillstand."},
+		"size": Vector3(1.9, 1.2, 4.6), "special": "Stahlnetz", "icon": "netz", "text": "Geländewagen, der jede Düne schluckt. Das Stahlnetz bremst den Gegner fast bis zum Stillstand."},
 	{"name": "Glutofen", "crew": "Kesselwacht", "speed": 6, "accel": 6, "armor": 7, "handling": 5, "mass": 1900.0, "engine": 0,
 		"size": Vector3(1.95, 1.2, 5.1), "special": "Feuersturm", "icon": "flamme", "text": "Pick-up mit Brennstofftank und Dachlanze. Der Feuersturm röstet alles vor der Motorhaube."},
 	{"name": "Amboss", "crew": "Kesselwacht", "speed": 4, "accel": 4, "armor": 10, "handling": 4, "mass": 3000.0, "engine": 0,
@@ -15,7 +15,7 @@ const VEHICLES: Array[Dictionary] = [
 	{"name": "Kojote", "crew": "Kesselwacht", "speed": 8, "accel": 8, "armor": 5, "handling": 8, "mass": 1100.0, "engine": 1,
 		"size": Vector3(1.9, 1.0, 4.1), "special": "Enterhaken", "icon": "haken", "text": "Offener Buggy aus Rohren und Trotz. Der Enterhaken trifft hart und reißt das Ziel heran."},
 	{"name": "Keiler", "crew": "Staubreiter", "speed": 9, "accel": 7, "armor": 6, "handling": 5, "mass": 1700.0, "engine": 0,
-		"size": Vector3(1.9, 1.04, 4.75), "special": "Breitseite", "icon": "salve", "text": "Coupé aus der guten alten Zeit, breit und bissig. Die Breitseite jagt fünf Kanonenschüsse hintereinander geradeaus."},
+		"size": Vector3(1.9, 1.04, 4.75), "special": "Breitseite", "icon": "salve", "text": "Straßenkreuzer aus der guten alten Zeit, breit und bissig. Die Breitseite jagt fünf Kanonenschüsse hintereinander geradeaus."},
 ]
 
 enum { MG, ROHR, SPUER, MOERSER, MINE, SCHROT, SPEZIAL, FLAMME, SAEGE, BLITZ, DREH, HARPUNE, HAGEL, SCHIENE, TURM, KRAEHE, HAFT }
