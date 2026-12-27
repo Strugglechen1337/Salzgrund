@@ -1,0 +1,20 @@
+class_name Credits
+## Urheber der freien Werke im Spiel. Ausführlich mit Links in QUELLEN.md.
+
+const LIST := [
+	["Wagen (CC BY 4.0, für das Spiel umgebaut)", """Glutofen nach „Rusty Abandoned Truck with Interior - Game Ready“ von Rashad Ibrahimli
+Amboss nach „M939 utility truck“ von 42manako
+Kojote nach „Low Poly Buggy“ von ivan
+Quelle: sketchfab.com, Lizenz: creativecommons.org/licenses/by/4.0"""],
+	["Musik (CC0)", """vitalezzz: Desert Settlement
+Tsorthan Grove: Fight or Flee
+Kistol: Untitled Metal Track
+nene: Once More, Boss Battle #8 Metal, Fight for Better Future
+Spring Spring: Kohle und Stahl, kemischer Kriegsproduktion"""],
+	["Geräusche (CC0)", """rubberduck, bart, Joth, TinyWorlds, NenadSimic, qubodup, theMinesAreShakin, Luke.RUSTLTD
+Schüsse: The Free Firearm Sound Library von Ben Jaszczak, Brian Nelson, Kevin Heras und Matthew Nanney
+Quelle: opengameart.org"""],
+	["Oberflächen, Himmel, Felsen und Kleinteile (CC0)", "Poly Haven, polyhaven.com"],
+	["Explosionen (CC0)", "Unity Labs Paris, VFX Image Sequences"],
+	["Technik", "Godot Engine (MIT-Lizenz), godotengine.org/license"],
+]

@@ -932,8 +932,38 @@ func _options() -> void:
 		box.add_child(l)
 	if updater:
 		box.add_child(Ui.button("Nach Updates suchen", updater.check))
+	box.add_child(Ui.button("Mitwirkende und Lizenzen", _credits))
 	var b := Ui.button("Zurück", _home)
 	page.add_child(b)
+	_focus(b)
+
+
+## Nennt alle, deren freie Werke im Spiel stecken. Die CC-BY-Wagen verlangen das ausdrücklich.
+func _credits() -> void:
+	var box := _page(620, false)
+	_head(box, "MITWIRKENDE")
+	var roll := ScrollContainer.new()
+	roll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	roll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	roll.focus_mode = Control.FOCUS_ALL
+	box.add_child(roll)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 6)
+	roll.add_child(list)
+	for part: Array in Credits.LIST:
+		list.add_child(Ui.label(part[0], 18, Ui.AMBER))
+		var l := Ui.label(part[1], 15, Ui.SAND)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.custom_minimum_size.x = 580
+		list.add_child(l)
+	roll.gui_input.connect(func(e: InputEvent) -> void:
+		for d in [["ui_down", 70], ["ui_up", -70]]:
+			if e.is_action_pressed(d[0], true) and (d[1] < 0 and roll.scroll_vertical > 0 or d[1] > 0 and roll.scroll_vertical < list.size.y - roll.size.y):
+				roll.scroll_vertical += d[1]
+				roll.accept_event())
+	var b := Ui.button("Zurück", _options)
+	box.add_child(b)
 	_focus(b)
 
 

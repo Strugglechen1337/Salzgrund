@@ -93,6 +93,10 @@ def fels():
 
 
 def waffen():
+    # Echte Schüsse, einzeln aus den Aufnahmen geschnitten; etwas vom gerechneten Klang gibt dem Bord-MG sein Metall
+    put("mg", [drive(mix((take("w_gewehr.wav", 0.95 + 0.03 * i, t, 0.42), 1.0, 0), (made("mg"), 0.35, 0)), 1.7) for i, t in enumerate((0.58, 3.22, 5.99, 9.12))])
+    put("dreh", [drive(mix((take("w_schnell.wav", 1.12 + 0.03 * i, t, 0.26), 1.0, 0), (made("dreh"), 0.4, 0)), 1.7) for i, t in enumerate((0.93, 4.35, 8.21))])
+    put("schrot", [drive(mix((take(f, 0.86, t, 1.3), 1.0, 0), (made("schrot"), 0.45, 0)), 1.9) for f, t in (("w_schrot1.wav", 0.75), ("w_schrot1.wav", 4.54), ("w_schrot2.wav", 0.66))])
     put("moerser", [drive(mix((take("knall/cannon_02.ogg", 0.8), 0.8, 0), (made("moerser"), 0.8, 0)), 1.6)])
     put("rakete", [mix((made("rakete"), 1.0, 0), (band(take("rakete.wav", 1.6, sec=0.9), 40, 900), 0.6, 0))])
     put("donner", [drive(mix((take("chunky.mp3", 0.75, sec=4.2), 1.0, 0), (band(take("fern.wav", 0.8, sec=4.0), 25, 180), 1.0, 0), (made("donner"), 0.5, 0)), 1.8)], q=5)

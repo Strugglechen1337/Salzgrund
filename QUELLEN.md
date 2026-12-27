@@ -1,0 +1,55 @@
+# Quellen und Lizenzen
+
+Salzgrund benutzt freie Werke anderer. Danke an alle, die sie teilen! Alles, was hier nicht steht, ist für das Spiel entstanden.
+
+## Wagen: CC BY 4.0
+
+[Namensnennung 4.0 International](https://creativecommons.org/licenses/by/4.0/deed.de). Die Modelle wurden verändert: auf Spielmaße gebracht, vereinfacht, in abreißbare Teile zerlegt, neu eingefärbt und um Waffen, Panzerung und Anbauten ergänzt (`tools/blender/wagen.py`, `tools/blender/cars.py`, `tools/wagen_bilder.py`).
+
+| Im Spiel | Vorlage | Urheber |
+|---|---|---|
+| Glutofen | [Rusty Abandoned Truck with Interior - Game Ready](https://sketchfab.com/3d-models/rusty-abandoned-truck-with-interior-game-ready-68f715c39c07464db59e099bb8dc2d4e) | [Rashad Ibrahimli](https://sketchfab.com/rashad-ibrahimli) |
+| Amboss | [M939 utility truck](https://sketchfab.com/3d-models/m939-utility-truck-7613cbde1857466ab4dd49b44fbfb959) | [42manako](https://sketchfab.com/42manako) |
+| Kojote | [Low Poly Buggy](https://sketchfab.com/3d-models/low-poly-buggy-d6de00127af54aafaf6f120a366c6f2f) | [ivan](https://sketchfab.com/ivan884000) |
+
+## Oberflächen, Himmel, Felsen und Kleinteile: CC0
+
+[Poly Haven](https://polyhaven.com)
+
+- **Boden und Bauteile:** rocky_trail_02, mud_cracked_dry_03, coast_sand_01, cliff_side, asphalt_04, green_metal_rust, rusty_metal_02, metal_plate_02, concrete_wall_003, cracked_concrete_wall, red_brick, wood_planks_dirt, rusty_metal_04, rock_boulder_dry
+- **Himmel:** wasteland_clouds_puresky, kloofendal_48d_partly_cloudy_puresky, overcast_soil_puresky, quarry_04_puresky, rogland_clear_night
+- **Modelle:** boulder_01, namaqualand_boulder_03, namaqualand_boulder_04, old_tyre, Barrel_01, barrel_03, concrete_road_barrier_02, covered_car, metal_jerrycan, portable_generator, old_military_crate, wooden_crate_02, dead_tree_trunk_02
+
+## Explosionen: CC0
+
+VFX Image Sequences von Unity Labs Paris (Explosion00, Explosion01-light, Explosion02HD)
+
+## Musik: CC0
+
+Alle Stücke stammen von [OpenGameArt](https://opengameart.org).
+
+| Stück | Urheber |
+|---|---|
+| Desert Settlement (Menü) | vitalezzz |
+| Fight or Flee | Tsorthan Grove |
+| Untitled Metal Track | Kistol |
+| Once More, Boss Battle #8 Metal, Fight for Better Future | nene |
+| KOHLE UND STAHL KEMISCHER KRIEGSPRODUKTION | Spring Spring |
+
+## Geräusche: CC0
+
+Ebenfalls von [OpenGameArt](https://opengameart.org), im Spiel neu gemischt (`tools/klang.py`):
+
+- rubberduck: 100 CC0 metal and wood SFX, 25 CC0 bang/firework SFX, 75 CC0 breaking/falling/hit SFX
+- bart: Chain winch sounds, 68 Workshop Sounds
+- The Free Firearm Sound Library, aufgenommen von Ben Jaszczak, Brian Nelson, Kevin Heras und Matthew Nanney
+- Joth: Chunky Explosion
+- TinyWorlds: Explosion
+- NenadSimic: Muffled Distant Explosion
+- qubodup: Synthesized explosion
+- theMinesAreShakin: Rocket Engine
+- Luke.RUSTLTD: wind1
+
+## Technik
+
+[Godot Engine](https://godotengine.org/license), MIT-Lizenz

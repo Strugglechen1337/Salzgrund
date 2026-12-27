@@ -292,6 +292,9 @@ func _pages() -> void:
 		main._show_model()
 		await _wait(0.2)
 		await _snap("menue_wagen%d" % i)
+	main._credits()
+	await _wait(0.5)
+	await _snap("mitwirkende")
 	Net.me.kind = 1
 	Garage.scrap = 2600
 	Net.me.kind = 6
