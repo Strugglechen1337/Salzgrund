@@ -11,8 +11,8 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 
 | | |
 |---|---|
-| ![Explosion](docs/explosion.jpg) | ![Flammenwerfer](docs/feuer.jpg) |
-| ![Schaden](docs/schaden.jpg) | ![Lobby](docs/lobby.jpg) |
+| ![Explosion](docs/explosion.jpg) | ![Ausgebrannter Laster im Canyon](docs/feuer.jpg) |
+| ![Natter mit abgerissenem Rad](docs/schaden.jpg) | ![Lobby](docs/lobby.jpg) |
 
 ## Was drinsteckt
 
