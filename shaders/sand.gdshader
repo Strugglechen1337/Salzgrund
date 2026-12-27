@@ -15,6 +15,9 @@ uniform vec3 crust : source_color = vec3(0.76, 0.72, 0.65);
 uniform float salty = 1.0; // Anteil heller Salzkruste
 uniform float bedrock = 1.0; // 0: steile Hänge bleiben Sand statt Fels
 uniform float piste = 0.0; // 1: Wege sind Staubpisten statt Asphalt
+// Bodenkarten der Arena (arena.gd, _footprint): Schatten am Fuß der Dinge und Fahrspuren
+uniform sampler2D ground_shade : repeat_disable, filter_linear_mipmap, hint_default_black;
+uniform sampler2D ground_marks : repeat_disable, filter_linear_mipmap_anisotropic, hint_default_black;
 #include "res://shaders/rock.gdshaderinc"
 varying vec3 wp;
 varying vec3 wn;
@@ -101,8 +104,16 @@ void fragment() {
 	}
 	float deep = smoothstep(-0.8, -3.6, wp.y) * flat_;
 	c = mix(c, c * vec3(0.72, 0.62, 0.55), deep);
+	vec2 map = p / 240.0 + 0.5;
+	float under = texture(ground_shade, map).r;
+	float mark = texture(ground_marks, map).r * (0.65 + 0.7 * n2) * (1.0 - 0.5 * road) * (1.0 - smoothstep(50.0, 110.0, dist));
+	// Fahrspuren: verdichtet, dunkler, mit Profil quer zur Spur
+	c *= 1.0 - 0.42 * clamp(mark, 0.0, 1.0);
+	bump *= 1.0 - 0.5 * mark;
+	// Rund um Bauten liegt Dreck und kommt weniger Himmelslicht hin
+	c *= mix(vec3(1.0), vec3(0.40, 0.37, 0.36), under);
 	ALBEDO = c * mix(0.62, 1.0, shade);
-	AO = shade;
+	AO = shade * (1.0 - 0.6 * under);
 	AO_LIGHT_AFFECT = 0.15;
 	ROUGHNESS = rough;
 	SPECULAR = 0.3;

@@ -11,7 +11,7 @@ const FAR := 8.0  # Raster außerhalb der Arena
 const TILES := 5  # Gelände in Kacheln: Mobilgeräte beleuchten jedes Stück nur mit acht Lampen
 ## Licht und Luft. Jede Arena ändert davon, was sie braucht.
 const MOOD := {
-	"fog": Color("ad8562"), "density": 0.0042, "ambient": 0.95, "exposure": 1.05, "saturation": 0.90,
+	"fog": Color("b08e70"), "density": 0.0034, "ambient": 0.95, "exposure": 1.05, "saturation": 0.90,
 	"sun": Color("ffcf9e"), "power": 2.2, "angle": Vector3(-26, 138, 0),
 	"low": Vector3(0.82, 0.54, 0.31), "mid": Vector3(0.47, 0.42, 0.39), "high": Vector3(0.12, 0.17, 0.22), "halo": Vector3(1.0, 0.50, 0.18), "night": 0.0,
 	"photo": "dunst", "tone": Color(1.22, 0.99, 0.80, 0.7), "gain": 1.25, "haze": 6.5,
@@ -43,6 +43,7 @@ var wind: CPUParticles3D
 var storm := 0.0
 var calm := -1.0  # Nebeldichte bei klarem Wetter
 var wind_dir := Vector3(1, 0, 0)
+var ground_mat: ShaderMaterial
 var mobile := false
 ## Grafikstufe aus den Einstellungen: 0 schnell, 1 ausgewogen, 2 schön
 static var quality := 2
@@ -77,8 +78,11 @@ func build(seed_value: int) -> void:
 		var p := Vector3(s.x, height(s.x, s.y) + 2.0, s.y)
 		spawns.append(Transform3D(Basis.looking_at(Vector3(-p.x, 0, -p.z)), p))
 		keep.append(Vector3(s.x, s.y, 9))
+	Models.tint(look.used.lerp(look.dust, 0.35), 1.0 - 0.5 * look.night)
 	furnish()
 	_grass()
+	_litter()
+	_footprint()
 	_wind()
 
 
@@ -199,7 +203,8 @@ static func environment(m := MOOD) -> WorldEnvironment:
 	e.glow_bloom = 0.04
 	e.glow_hdr_luminance_cap = 5.0
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.08
+	e.adjustment_contrast = 1.12
+	e.adjustment_color_correction = _grade()
 	e.adjustment_saturation = m.saturation
 	if RenderingServer.get_current_rendering_method() == "forward_plus":
 		e.ssao_enabled = quality > 0
@@ -215,6 +220,17 @@ static func environment(m := MOOD) -> WorldEnvironment:
 		e.volumetric_fog_sky_affect = 0.0
 	we.environment = e
 	return we
+
+
+## Farbtrennung wie im Film: kühle Schatten, warme Lichter. Kostet nichts und nimmt den braunen Schleier.
+static func _grade() -> GradientTexture1D:
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.25, 0.5, 0.75, 1.0])
+	g.colors = PackedColorArray([Color(0.0, 0.003, 0.014), Color(0.228, 0.245, 0.272), Color(0.508, 0.503, 0.496), Color(0.785, 0.758, 0.724), Color(1.0, 0.985, 0.955)])
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	t.width = 256
+	return t
 
 
 static func sunlight(m := MOOD) -> DirectionalLight3D:
@@ -306,6 +322,7 @@ func _terrain() -> void:
 		for i in w:
 			hs[j * w + i] = height(-HALF + (i - 1) * CELL, -HALF + (j - 1) * CELL)
 	var mat := sand(Color.WHITE, look)
+	ground_mat = mat
 	var faces := PackedVector3Array()
 	var per := n / TILES
 	for tz in TILES:
@@ -663,6 +680,179 @@ func _grass() -> void:
 	for t in tiles.values():
 		var mi := _many(Models.mesh("gras"), t, 62.0)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Steinchen, Scherben und Blechfetzen in kleinen Gruppen, damit der Boden aus der Nähe nicht leer wirkt.
+func _litter() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = noise.seed + 31
+	var kinds: Array[Mesh] = [_clump(r, false), _clump(r, false), _clump(r, true)]
+	var tiles := {}
+	for i in int((1100 if mobile else 2600) * (quality + 1) / 3.0):
+		var p := Vector3(r.randf_range(-106, 106), 0, r.randf_range(-106, 106))
+		# Auf der Straße liegt weniger, am Rand der Wege am meisten
+		var road := paved(p.x, p.z)
+		if r.randf() < road * 0.75:
+			continue
+		p.y = height(p.x, p.z)
+		var up := Vector3(height(p.x - 1.0, p.z) - height(p.x + 1.0, p.z), 2.0, height(p.x, p.z - 1.0) - height(p.x, p.z + 1.0)).normalized()
+		if up.y < 0.8:
+			continue
+		var key := Vector3i(floori(p.x / 40.0), floori(p.z / 40.0), 2 if r.randf() < look.get("scrap", 0.22) else i % 2)
+		if not tiles.has(key):
+			tiles[key] = [] as Array[Transform3D]
+		var turn := Basis(Quaternion(Vector3.UP, up)) * Basis(Vector3.UP, r.randf() * TAU)
+		tiles[key].append(Transform3D(turn * Basis.from_scale(Vector3.ONE * r.randf_range(0.6, 1.5)), p))
+	for key in tiles:
+		_many(kinds[key.z], tiles[key], 58.0).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+func _clump(r: RandomNumberGenerator, scrap: bool) -> Mesh:
+	var k := MeshKit.new()
+	for i in 7:
+		var at := Vector3(r.randf_range(-0.8, 0.8), 0, r.randf_range(-0.8, 0.8))
+		var turn := Basis(Vector3.UP, r.randf() * TAU)
+		if scrap and i % 3 > 0:
+			# Verbogener Blechfetzen
+			var w := r.randf_range(0.04, 0.13)
+			var l := r.randf_range(0.08, 0.26)
+			var h := r.randf_range(0.02, 0.10)
+			var col: Color = [Color("3e2519"), Color("45413b"), Color("272421"), Color("55311d")][r.randi() % 4]
+			var a := at + turn * Vector3(-w, 0.015, -l)
+			var b := at + turn * Vector3(w, h, -l * 0.7)
+			var c := at + turn * Vector3(w * 0.8, 0.02, l)
+			var d := at + turn * Vector3(-w * 0.9, h * 0.7, l * 0.8)
+			k.tri(a, b, c, col, at + Vector3.DOWN)
+			k.tri(a, c, d, col.lightened(0.08), at + Vector3.DOWN)
+			continue
+		var s := r.randf_range(0.035, 0.13) * (1.5 if i == 0 else 1.0)
+		var stone: Color = look.rock_pale.lerp(look.rock_dark, r.randf()).lerp(look.light, 0.25)
+		var ring: Array[Vector3] = []
+		for q in 5:
+			var way := Vector2.from_angle(TAU * q / 5.0 + r.randf_range(-0.3, 0.3)) * s * r.randf_range(0.8, 1.25)
+			ring.append(at + turn * Vector3(way.x, s * r.randf_range(0.0, 0.25), way.y))
+		var top := at + Vector3(r.randf_range(-0.3, 0.3) * s, s * r.randf_range(0.5, 0.9), r.randf_range(-0.3, 0.3) * s)
+		for q in 5:
+			var foot := Vector3(ring[q].x, -0.03, ring[q].z)
+			var foot2 := Vector3(ring[(q + 1) % 5].x, -0.03, ring[(q + 1) % 5].z)
+			k.tri(ring[q], ring[(q + 1) % 5], top, stone, at)
+			k.tri(foot, foot2, ring[q], stone.darkened(0.35), at)
+			k.tri(foot2, ring[(q + 1) % 5], ring[q], stone.darkened(0.35), at)
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = k.verts
+	arr[Mesh.ARRAY_NORMAL] = k.norms
+	arr[Mesh.ARRAY_COLOR] = k.cols
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.vertex_color_is_srgb = true
+	mat.roughness = 0.9
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mesh.surface_set_material(0, mat)
+	return mesh
+
+
+## Bodenkarte: weiche Schatten rund um alles, was steht, und Fahrspuren. Eine Textur für die ganze Arena, deshalb auch auf dem Handy billig.
+func _footprint() -> void:
+	const N := 512
+	const T := 1024
+	var px := HALF * 2.0 / N
+	var shade := PackedByteArray()
+	shade.resize(N * N)
+	var things := []
+	for cs in solid.get_children():
+		if cs is CollisionShape3D:
+			things.append([cs.shape, cs.transform])
+	for p in props:
+		if is_instance_valid(p.get("node")):
+			for cs in p.node.get_children():
+				if cs is CollisionShape3D:
+					things.append([cs.shape, p.node.transform * cs.transform])
+	for t in things:
+		var half := Vector3.ZERO
+		var disc := false
+		if t[0] is BoxShape3D:
+			half = t[0].size * 0.5
+		elif t[0] is CylinderShape3D:
+			half = Vector3(t[0].radius, t[0].height * 0.5, t[0].radius)
+			disc = true
+		else:
+			continue
+		if half.y > 30.0:
+			continue
+		var xf: Transform3D = t[1]
+		var b := xf.basis
+		var low: float = xf.origin.y - (absf(b.x.y) * half.x + absf(b.y.y) * half.y + absf(b.z.y) * half.z)
+		var gap: float = low - height(xf.origin.x, xf.origin.z)
+		if gap > 6.0:
+			continue
+		var deep := 0.8 * smoothstep(6.0, 0.2, gap)
+		var soft := 0.75 + maxf(gap, 0.0) * 0.5 + minf(half.y, 3.0) * 0.18
+		# Achsen auf den Boden gelegt; gekippte Teile zählen mit ihrer Länge
+		var ax := Vector2(b.x.x, b.x.z)
+		var az := Vector2(b.z.x, b.z.z)
+		if ax.length() < 0.2 or az.length() < 0.2:
+			continue
+		var hx := half.x * ax.length()
+		var hz := half.z * az.length()
+		ax = ax.normalized()
+		az = az.normalized()
+		var reach := Vector2(hx, hz).length() + soft * 3.0
+		var mid := Vector2(xf.origin.x, xf.origin.z)
+		for j in range(maxi(0, int((mid.y - reach + HALF) / px)), mini(N - 1, int((mid.y + reach + HALF) / px)) + 1):
+			for i in range(maxi(0, int((mid.x - reach + HALF) / px)), mini(N - 1, int((mid.x + reach + HALF) / px)) + 1):
+				var d := Vector2((i + 0.5) * px - HALF, (j + 0.5) * px - HALF) - mid
+				var out: float
+				if disc:
+					out = maxf(0.0, d.length() - hx)
+				else:
+					out = Vector2(maxf(0.0, absf(d.dot(ax)) - hx), maxf(0.0, absf(d.dot(az)) - hz)).length()
+				if out < soft * 3.0:
+					var at := j * N + i
+					var k := deep * exp(-out / soft)
+					# Mehrere Dinge nebeneinander verstärken sich, laufen aber nie voll
+					var was := shade[at] / 255.0
+					shade[at] = int(255.0 * (was + k - was * k))
+	var marks := PackedByteArray()
+	marks.resize(T * T)
+	var fine := HALF * 2.0 / T
+	var r := RandomNumberGenerator.new()
+	r.seed = noise.seed + 77
+	for n in 34:
+		var p := Vector2(r.randf_range(-90, 90), r.randf_range(-90, 90))
+		var way := r.randf() * TAU
+		var bend := 0.0
+		var power := r.randf_range(0.35, 0.95)
+		var long := r.randi_range(180, 620)
+		var spin := n % 9 == 0  # Donuts
+		for i in long:
+			if spin:
+				bend = 0.045
+			elif i % 40 == 0:
+				bend = r.randf_range(-0.014, 0.014)
+			if not spin and rim_of(p.x, p.y) > WALL - 12.0:
+				bend = 0.04 * signf(Vector2.from_angle(way).cross(-p))
+			way += bend
+			var dir := Vector2.from_angle(way)
+			p += dir * fine
+			var fade := power * minf(1.0, minf(i, long - i) / 60.0)
+			for s in [-0.82, 0.82]:
+				var w: Vector2 = p + dir.orthogonal() * s
+				var x := int((w.x + HALF) / fine)
+				var y := int((w.y + HALF) / fine)
+				if x < 1 or y < 1 or x > T - 2 or y > T - 2 or shade[(y / 2) * N + x / 2] > 110:
+					continue
+				var at := y * T + x
+				marks[at] = maxi(marks[at], int(255.0 * fade))
+				# Zweite Reihe quer zur Fahrt, sonst reißt die Spur auf
+				at += 1 if absf(dir.y) > absf(dir.x) else T
+				marks[at] = maxi(marks[at], int(170.0 * fade))
+	for m in [["ground_shade", shade, N], ["ground_marks", marks, T]]:
+		var img := Image.create_from_data(m[2], m[2], false, Image.FORMAT_L8, m[1])
+		img.generate_mipmaps()
+		ground_mat.set_shader_parameter(m[0], ImageTexture.create_from_image(img))
 
 
 func _many(mesh: Mesh, xfs: Array[Transform3D], reach: float) -> MultiMeshInstance3D:

@@ -12,6 +12,8 @@ uniform vec4 look_b[22]; // Staub, Relief, Maßstab, Leuchten
 uniform vec3 half_size = vec3(0.0); // halbe Fahrzeugmaße, 0 = keine Schadenszonen
 uniform vec3 accent : source_color = vec3(0.1);
 uniform int pattern = 0; // 1 Rennstreifen, 2 Tarnung, 3 Warnbalken, 4 zweifarbig, 5 Flammen, 6 Tiger, 7 Gold
+uniform vec3 earth : source_color = vec3(0.68, 0.61, 0.51); // Staub dieser Arena
+uniform float fill = 1.0; // Aufhellung für Wagen, nachts schwächer
 uniform float raw = 0.0; // 1: Lack großteils ab, roher Stahl
 // Eigenes Bild auf dem Lack (scripts/livery.gd): Draufsicht, linke und rechte Seite, Bug und Heck untereinander
 uniform sampler2D art : source_color, repeat_disable, filter_linear_mipmap_anisotropic, hint_default_transparent;
@@ -215,7 +217,17 @@ void fragment() {
 	float r = mix(mix(la.y, id == 20 ? 0.9 : 0.42, chip), 0.92, rs) + (lc.x >= 0.0 ? (fine.a - 0.6) * 0.45 : (b.g - 0.5) * 0.25);
 	float d = lb.x * smoothstep(0.35, 0.95, normalize(wup).y) * smoothstep(0.30, 0.62, a.r * 0.7 + (1.0 - ao) * 0.5) + lb.x * 0.45 * (1.0 - ao);
 	d = clamp(d, 0.0, 0.9);
-	col = mix(col, vec3(0.42, 0.33, 0.22), d);
+	if (half_size.x == 0.0) {
+		// Am Sockel hängt hochgespritzte Erde, dadurch steht alles fest auf dem Boden
+		float foot = 1.0 - smoothstep(0.0, 1.1, op.y + (a.r - 0.5) * 1.5);
+		d = max(d, foot * 0.32 * (1.0 - lb.w));
+		ao *= 1.0 - 0.4 * (1.0 - smoothstep(-0.1, 0.55, op.y));
+	} else {
+		// Wagen: Schweller und Räder tragen den Staub der Arena
+		float skirt = smoothstep(0.1, -0.95, op.y / max(half_size.y, 0.1) + (a.r - 0.5) * 0.9);
+		d = max(d, skirt * 0.38 * (1.0 - lb.w));
+	}
+	col = mix(col, earth, d);
 	float hole = 0.0;
 	if (hurt > 0.02 || burnt > 0.0) {
 		// Einschusslöcher sitzen in den Zellmitten, je mehr Schaden desto mehr davon
@@ -245,6 +257,12 @@ void fragment() {
 	AO = ao;
 	AO_LIGHT_AFFECT = 0.35;
 	EMISSION = base[id] * lb.w * (1.0 - burnt) * (1.0 - step(0.6, hurt) * step(0.5, a.r));
+	if (half_size.x > 0.0 && burnt < 1.0) {
+		// Aufhellung vom Boden und Himmelsglanz an den Kanten, damit Wagen auch im Gegenlicht Form behalten
+		float rim_ = pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 3.5);
+		vec3 sky_ = mix(vec3(0.55, 0.48, 0.40), vec3(0.62, 0.72, 0.85), smoothstep(-0.3, 0.6, normalize(wup).y));
+		EMISSION += (col * 0.13 + sky_ * rim_ * 0.16 * (1.0 - 0.6 * r)) * fill * ao * (1.0 - burnt);
+	}
 	if (burnt > 0.0) {
 		EMISSION += vec3(1.0, 0.22, 0.03) * smoothstep(0.70, 0.80, a.r * 0.45 + b.r * 0.6 + sin(TIME * 2.0 + op.x * 3.0) * 0.02) * burnt * 0.9;
 	}

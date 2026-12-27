@@ -128,6 +128,7 @@ var flame_on := false
 var spike_fx: MeshInstance3D
 var drone_fx: Node3D
 var dust: CPUParticles3D
+var under: MeshInstance3D
 var jet: CPUParticles3D
 var smoke: CPUParticles3D
 var flames: AudioStreamPlayer3D
@@ -216,6 +217,16 @@ func _make_fx(s: Vector3) -> void:
 	fire_fx.position = Vector3(0, s.y * 0.35, (-s.z if Data.VEHICLES[kind].engine == 0 else s.z) * 0.28)
 	fire_fx.visible = false
 	add_child(fire_fx)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(s.x + 1.8, s.z + 1.8)
+	var dark := ShaderMaterial.new()
+	dark.shader = load("res://shaders/schatten.gdshader")
+	dark.set_shader_parameter("body", Vector2(s.x, s.z) * 0.5)
+	plane.material = dark
+	under = MeshInstance3D.new()
+	under.mesh = plane
+	under.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(under)
 	dust = Fx.dust()
 	dust.position = Vector3(0, -s.y * 0.5 - 0.4, s.z * 0.4)
 	add_child(dust)
@@ -786,6 +797,12 @@ func _process(dt: float) -> void:
 	_loop(flames, "flamme", flame_on, -2.0)
 	_extras(dt)
 	visual.global_transform = shown() * sway
+	# Der Bodenschatten liegt auf Höhe der Reifenaufstände und verschwindet im Sprung
+	var tread := 0.0
+	for i in 4:
+		tread += (wheels[i].global_position - shown().origin).dot(global_basis.y) * 0.25
+	under.global_transform = shown() * Transform3D(Basis.IDENTITY, Vector3(0, tread - wheel_r + 0.07, 0))
+	under.visible = grounded > 1 or not sim
 	skid_t -= dt
 	if drifting and skid_t <= 0.0:
 		skid_t = 0.04

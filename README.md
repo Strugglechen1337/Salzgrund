@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/titel.jpg" alt="Salzgrund: Keiler mit Schutzschild zwischen Explosionen in der Salzwüste" width="100%"></p>
+<p align="center"><img src="docs/titel.jpg" alt="Salzgrund: Dromedar neben einer Explosion in der Salzschlucht" width="100%"></p>
 
 <h1 align="center">Salzgrund</h1>
 
@@ -11,7 +11,7 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 
 | | |
 |---|---|
-| ![Explosion](docs/explosion.jpg) | ![Ausgebrannter Laster im Canyon](docs/feuer.jpg) |
+| ![Explosion in der Geisterstadt](docs/explosion.jpg) | ![Ausgebrannter Laster im Canyon](docs/feuer.jpg) |
 | ![Natter mit abgerissenem Rad](docs/schaden.jpg) | ![Lobby](docs/lobby.jpg) |
 
 ## Was drinsteckt
@@ -40,7 +40,7 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 |---|---|
 | ![Salzschlucht](docs/schlucht.jpg) **Salzschlucht:** Felswände, Brücken und Sandstürme | ![Raffinerie bei Nacht](docs/raffinerie.jpg) **Raffinerie bei Nacht:** Aus den Leitungen schießen Flammen |
 | ![Schrottplatz](docs/schrottplatz.jpg) **Schrottplatz:** Presse in der Mitte, Kran darüber | ![Versandete Stadt](docs/stadt.jpg) **Versandete Stadt:** Häuserkampf und Treibsand |
-| ![Roter Canyon](docs/canyon.jpg) **Roter Canyon:** Tafelberge, Felsbögen und ein Plateau, von dem man alles sieht | |
+| ![Roter Canyon](docs/canyon.jpg) **Roter Canyon:** Tafelberge, Felsbögen und ein Plateau, von dem man alles sieht | ![Waffenleiter im Canyon](docs/leiter.jpg) **Waffenleiter:** ein Modus für alle Arenen, jeder Abschuss bringt die nächste Waffe |
 
 ## Werkstatt
 
@@ -114,8 +114,9 @@ Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
 
 ## Spielarten
 
-- **Jeder gegen jeden:** Wer zuletzt fährt, gewinnt.
-- **Bande gegen Bande:** Zwei Teams, kein Schaden unter Freunden.
+- **Jeder gegen jeden:** Wer zuletzt fährt, gewinnt. Oder alle steigen nach dem Totalschaden wieder ein, dann zählen nach 3, 5 oder 8 Minuten die Abschüsse.
+- **Bande gegen Bande:** Zwei Teams, kein Schaden unter Freunden, ebenfalls wahlweise mit Wiedereinstieg.
+- **Waffenleiter:** Alle starten mit derselben Waffe, jeder Abschuss bringt die nächste. Wer mit der achten und letzten trifft, gewinnt.
 - **Überfall:** Gemeinsam gegen immer größere Wellen. Fehlen Mitspieler, springt die KI ein. Wer ausfällt, ist zur nächsten Welle wieder dabei.
 
 ## Selbst bauen
@@ -123,7 +124,7 @@ Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
 Gebaut mit Godot 4.7.2. Modelle, Texturen, Musik und Geräusche liegen fertig im Repository. Die Skripte in `tools/` haben sie erzeugt oder aus freien Vorlagen aufbereitet. Die Vorlagen selbst sind nicht dabei, stehen aber mit Links in [QUELLEN.md](QUELLEN.md).
 
 ```bash
-tools/build.sh 0.4.0          # ZIP für Windows und APK für Android nach build/
+tools/build.sh 0.5.0          # ZIP für Windows und APK für Android nach build/
 tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```

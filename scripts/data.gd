@@ -77,7 +77,7 @@ const ARENAS: Array[Dictionary] = [
 ]
 const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "wellen": "Überfall (gemeinsam)"}
 ## Waffenleiter: Jeder Abschuss mit der aktuellen Waffe bringt die nächste, der Abschuss mit der letzten gewinnt.
-const LADDER := [DREH, ROHR, SCHROT, SPUER, BLITZ, FLAMME, HAFT, SCHIENE]
+const LADDER := [DREH, SPUER, SCHROT, SCHIENE, BLITZ, HAFT, FLAMME, ROHR]
 ## Nach dem Totalschaden: 0 heißt zuschauen, sonst Minuten, in denen man immer wieder einsteigt
 const COMEBACK := {0: "Zuschauen", 3: "Weiterfahren, 3 Minuten", 5: "Weiterfahren, 5 Minuten", 8: "Weiterfahren, 8 Minuten"}
 

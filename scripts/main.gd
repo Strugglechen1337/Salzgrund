@@ -245,7 +245,7 @@ func _adapt(dt: float) -> void:
 	var fps := Engine.get_frames_per_second()
 	slow_t = slow_t + dt if fps < 55 else maxf(0.0, slow_t - dt)
 	calm_t = calm_t + dt if fps >= 59 else 0.0
-	if slow_t > 1.5 and v.scaling_3d_scale > sharp * 0.56:
+	if slow_t > 0.9 and v.scaling_3d_scale > sharp * 0.56:
 		slow_t = 0.0
 		settle = minf(settle * 2.0, 120.0)
 		v.scaling_3d_scale = maxf(sharp * 0.55, v.scaling_3d_scale - sharp * 0.08)
@@ -537,12 +537,12 @@ func _match_options(box: Container, bots_text: String) -> void:
 		place = HBoxContainer.new()
 		place.add_theme_constant_override("separation", 8)
 		box.add_child(place)
-	var later: OptionButton
+	var later := []  # Liste, weil Lambdas Zuweisungen von außen nicht sehen
 	var fits := func() -> void:
 		# Die Leiter läuft immer weiter, beim Überfall geht es zur nächsten Welle zurück ins Spiel
 		var free: bool = Net.settings.mode in ["gefecht", "banden"]
-		later.disabled = not free
-		later.modulate.a = 1.0 if free else 0.4
+		later[0].disabled = not free
+		later[0].modulate.a = 1.0 if free else 0.4
 	var kind := _option(place, "Modus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
 		Net.settings.mode = modes[i]
 		fits.call()
@@ -550,14 +550,16 @@ func _match_options(box: Container, bots_text: String) -> void:
 	var where := _option(place, "Arena", ["Zufall"] + Data.ARENAS.map(func(a: Dictionary) -> String: return a.name), Net.settings.arena + 1, func(i: int) -> void:
 		Net.settings.arena = i - 1
 		_keep_rules())
+	var slim := func(o: OptionButton) -> void:
+		o.get_parent().get_child(0).hide()
+		o.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		o.clip_text = true
+		o.add_theme_font_size_override("font_size", 15)
+		o.custom_minimum_size.y = 42
 	if lobby:
-		for o: OptionButton in [kind, where]:
-			o.get_parent().get_child(0).hide()
-			o.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			o.get_parent().size_flags_stretch_ratio = 1.15 if o == kind else 1.0
-			o.clip_text = true
-			o.add_theme_font_size_override("font_size", 15)
-			o.custom_minimum_size.y = 42
+		slim.call(kind)
+		slim.call(where)
+		kind.get_parent().size_flags_stretch_ratio = 1.15
 		where.set_item_text(0, "Arena: Zufall")
 	# KI-Zahl und Stärke teilen sich eine Zeile
 	var row := HBoxContainer.new()
@@ -565,9 +567,10 @@ func _match_options(box: Container, bots_text: String) -> void:
 	box.add_child(row)
 	var left := HBoxContainer.new()
 	row.add_child(left)
-	_option(left, bots_text, range(0, 8), Net.settings.bots, func(i: int) -> void:
+	var many := _option(left, bots_text, range(0, 8), Net.settings.bots, func(i: int) -> void:
 		Net.settings.bots = i
-		_keep_rules()).custom_minimum_size.x = 84
+		_keep_rules())
+	many.custom_minimum_size.x = 84
 	var right := HBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(right)
@@ -575,15 +578,26 @@ func _match_options(box: Container, bots_text: String) -> void:
 		Net.settings.diff = i
 		_keep_rules())
 	strength.get_parent().get_child(0).hide()
+	MenuPad.pair.call_deferred(many, strength)
 	strength.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var waits := Data.COMEBACK.keys()
+	var again := func(i: int) -> void:
+		Net.settings.back = waits[i]
+		_keep_rules()
 	if lobby:
-		_option(box, "Ausbau", ["Zählt", "Alle Wagen gleich"], 0 if Net.settings.get("tuning", true) else 1, func(i: int) -> void:
+		var pair := HBoxContainer.new()
+		pair.add_theme_constant_override("separation", 8)
+		box.add_child(pair)
+		var tuned := _option(pair, "Ausbau", ["Ausbau zählt", "Alle Wagen gleich"], 0 if Net.settings.get("tuning", true) else 1, func(i: int) -> void:
 			Net.settings.tuning = i == 0
 			_keep_rules())
-	var waits := Data.COMEBACK.keys()
-	later = _option(box, "Totalschaden" if not lobby else "Nach K.o.", Data.COMEBACK.values(), maxi(0, waits.find(Net.settings.back)), func(i: int) -> void:
-		Net.settings.back = waits[i]
-		_keep_rules())
+		var back := _option(pair, "Nach K.o.", waits.map(func(m: int) -> String: return "K.o.: weiter, %d Min." % m if m > 0 else "K.o.: zuschauen"), maxi(0, waits.find(Net.settings.back)), again)
+		slim.call(tuned)
+		slim.call(back)
+		back.get_parent().size_flags_stretch_ratio = 1.15
+		later.append(back)
+	else:
+		later.append(_option(box, "Totalschaden", Data.COMEBACK.values(), maxi(0, waits.find(Net.settings.back)), again))
 	fits.call()
 
 

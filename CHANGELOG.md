@@ -1,5 +1,19 @@
 # Änderungen
 
+## 0.5.0
+
+- Neues Fahrgefühl: Die Wagen beschleunigen gemächlicher, fahren langsamer und lenken weicher. Das Heck schiebt in Kurven nach, die Karosserie neigt sich, jedes Rad federt einzeln. Der Turbo ist jetzt der deutliche Schub
+- Weniger Hakeln: Wagen gleiten an Felskanten und Pfosten ab, statt daran hängen zu bleiben, und die Kamera folgt ruhiger
+- Neuer Modus Waffenleiter: Alle starten mit derselben Waffe, jeder Abschuss bringt die nächste. Wer mit der letzten trifft, gewinnt
+- Einstellbar: Nach dem Totalschaden zuschauen oder nach kurzer Pause weiterfahren. Mit Weiterfahren gewinnt, wer in der Zeit die meisten Abschüsse schafft
+- Alle Menüs lassen sich mit dem Controller bedienen
+- Schönere Arenen: klarere Luft, Schatten rund um Bauten und unter den Wagen, Fahrspuren, Steine und Schrottteile am Boden
+- Wagen mit mehr Glanz und Staub, auch im Gegenlicht gut zu erkennen
+- Musik etwas lauter, Geräusche etwas leiser
+- Spieleinstellungen bleiben bis zum nächsten Mal gespeichert
+
+Alle Mitspieler brauchen 0.5.0. Dein Schrott und dein Ausbau bleiben erhalten.
+
 ## 0.4.0
 
 - Neue Grafik: fotografierte Böden, Felsen, Metalle und Himmel in allen fünf Arenen

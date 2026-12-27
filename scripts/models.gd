@@ -59,6 +59,10 @@ static var _grain: Texture2D
 
 
 ## Rot: grobe Wolken, Grün: feines Korn, Blau: Abstand zum Zellrand (Risse und Löcher).
+static var _earth := Color("ada083")
+static var _fill := 1.0
+
+
 static func grain() -> Texture2D:
 	if _grain == null:
 		_grain = load("res://assets/koernung.png")
@@ -108,9 +112,20 @@ static func material(paint := {}, half := Vector3.ZERO, keep := true) -> ShaderM
 	m.set_shader_parameter("accent", Color(paint.get("accent", "1a1a1a")))
 	m.set_shader_parameter("pattern", paint.get("pattern", 0))
 	m.set_shader_parameter("raw", paint.get("raw", 0.0))
+	m.set_shader_parameter("earth", _earth)
+	m.set_shader_parameter("fill", _fill)
 	if keep:
 		_mats[key] = m
 	return m
+
+
+## Staubfarbe und Aufhellung der aktuellen Arena für alles Gebaute und alle Wagen.
+static func tint(earth: Color, fill := 1.0) -> void:
+	_earth = earth
+	_fill = fill
+	for m: ShaderMaterial in _mats.values():
+		m.set_shader_parameter("earth", earth)
+		m.set_shader_parameter("fill", fill)
 
 
 static func photo(pic: String, paint := {}) -> StandardMaterial3D:

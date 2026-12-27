@@ -370,7 +370,7 @@ func _add_vehicle(info: Dictionary, spawn: int) -> void:
 	vehicles[v.vid] = v
 	if mode == "leiter":
 		# Kurze Duelle, damit die Leiter vorankommt
-		v.armor_max *= 0.42
+		v.armor_max *= 0.35
 		v.armor = v.armor_max
 		v.climb(0)
 	if v.peer == Net.my_id():

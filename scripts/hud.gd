@@ -305,16 +305,16 @@ func _speedo(v: Vehicle) -> void:
 	draw_circle(c, r + 6, Color(0.1, 0.09, 0.08, 0.82))
 	draw_arc(c, r + 6, 0, TAU, 60, Color("7a6c58"), 4, true)
 	draw_arc(c, r + 1, 0, TAU, 60, Color("17130f"), 5, true)
-	for i in 21:
-		var a := a0 + span * i / 20.0
+	for i in 17:
+		var a := a0 + span * i / 16.0
 		var d := Vector2.from_angle(a)
 		var main := i % 4 == 0
-		draw_line(c + d * (r - 6), c + d * (r - (18 if main else 12)), Color(Ui.RUST if i >= 16 else Ui.SAND, 0.95 if main else 0.5), 3.0 if main else 1.5, true)
+		draw_line(c + d * (r - 6), c + d * (r - (18 if main else 12)), Color(Ui.RUST if i >= 13 else Ui.SAND, 0.95 if main else 0.5), 3.0 if main else 1.5, true)
 		if main:
 			_text(c + d * (r - 31) + Vector2(-20, 5), str(i * 10), 13, Ui.MUTED, HORIZONTAL_ALIGNMENT_CENTER, 40)
 	if v.turbo > 0.01:
 		draw_arc(c, r - 2, a0, a0 + span * v.turbo, 40, Color("bdf0ff") if v.turbo_on else Color("4ab4dc"), 5, true)
-	var n := Vector2.from_angle(a0 + span * clampf(needle / 200.0, 0.0, 1.05))
+	var n := Vector2.from_angle(a0 + span * clampf(needle / 160.0, 0.0, 1.05))
 	draw_line(c - n * 12, c + n * (r - 16), Ui.RUST, 4, true)
 	draw_circle(c, 9, Color("8d867a"))
 	draw_circle(c, 5, Color("2c2a27"))
@@ -335,6 +335,11 @@ func _slots(v: Vehicle) -> void:
 		y = 76.0
 	for i in 4:
 		var r := Rect2(x + i * (w + 8), y, w, h)
+		if game.mode == "leiter":
+			# Nur die eine Waffe, in der Mitte
+			if i > 0:
+				break
+			r.position.x = (size.x - w) * 0.5
 		var filled := i < v.slots.size()
 		var on := filled and i == v.slot
 		var ammo := ""

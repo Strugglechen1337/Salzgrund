@@ -8,11 +8,11 @@ const DRIFTS := [[Vector2(-36, 58), 15.0, 2.6], [Vector2(62, -20), 15.0, 2.4], [
 
 func mood() -> Dictionary:
 	return {
-		"fog": Color("c4a67c"), "density": 0.0036, "ambient": 0.92, "exposure": 0.86, "saturation": 1.04,
+		"fog": Color("c4a67c"), "density": 0.0029, "ambient": 0.92, "exposure": 0.86, "saturation": 1.04,
 		"sun": Color("fff0d2"), "power": 2.3, "angle": Vector3(-46, -38, 0),
 		"low": Vector3(0.80, 0.66, 0.47), "mid": Vector3(0.52, 0.56, 0.58), "high": Vector3(0.17, 0.29, 0.42), "halo": Vector3(0.80, 0.62, 0.36), "photo": "schleier", "tone": Color(1.12, 1.0, 0.86, 0.75), "gain": 1.35, "haze": 6.0,
 		"storm_every": 44.0, "storm_fog": Color("94683c"),
-		"light": Color("b08c64"), "dark": Color("8f7050"), "used": Color("7f674c"), "slope": Color("a5825a"), "dust": Color("a8865e"), "salty": 0.0, "bedrock": 0.0,
+		"light": Color("b08c64"), "dark": Color("8f7050"), "used": Color("7f674c"), "slope": Color("a5825a"), "dust": Color("a8865e"), "salty": 0.0, "scrap": 0.4, "bedrock": 0.0,
 	}
 
 
@@ -60,7 +60,7 @@ func furnish() -> void:
 	_clutter()
 	_beyond()
 	_junk(13, ["faesser2", "planenwagen", "planenwagen", "holzkiste", "kanister", "munitionskiste", "stromerzeuger"])
-	_stones(0, 70)
+	_stones(16, 150)
 
 
 func _houses() -> void:

@@ -134,7 +134,7 @@ func _spot(v: Vehicle) -> void:
 	had.append(v.linear_velocity.length())
 	if had.size() > 6:
 		var gone: float = had.pop_front() - had[-1]
-		if gone > 5.0 and v.state == Vehicle.ALIVE:
+		if gone > 5.0 and v.contact_monitor and v.state == Vehicle.ALIVE:
 			var on := v.get_colliding_bodies()
 			var what: String = "nichts" if on.is_empty() else ("Wagen" if on[0] is Vehicle else ("Gerät" if on[0].has_meta("prop") else "Fels"))
 			if what == "Fels":
@@ -733,6 +733,14 @@ func _views() -> void:
 		for q in int(float(_arg("zeit", "0.6")) * 60.0):
 			a.act(1.0 / 60.0, null)
 			await get_tree().process_frame
+		if _arg("mess", "") != "":
+			# Ruhiges Bild: mittlere Zeit je Bild über gut eine Sekunde
+			await _wait(0.4)
+			var n0 := Engine.get_frames_drawn()
+			var u0 := Time.get_ticks_usec()
+			await _wait(1.2)
+			print("MESS %d: %.1f ms, %d Aufrufe" % [i, (Time.get_ticks_usec() - u0) / 1000.0 / (Engine.get_frames_drawn() - n0), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
+			continue
 		await _snap(_arg("name", "arena") + str(i))
 	print("FPS %d, Draw Calls %d" % [Engine.get_frames_per_second(), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)])
 	get_tree().quit()
