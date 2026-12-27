@@ -917,9 +917,14 @@ func _process(dt: float) -> void:
 	under.global_transform = shown() * Transform3D(Basis.IDENTITY, Vector3(0, tread - wheel_r + 0.07, 0))
 	under.visible = grounded > 1 or not sim
 	skid_t -= dt
-	if drifting and skid_t <= 0.0:
-		skid_t = 0.04
-		game.skid(self)
+	if state == ALIVE and (not sim or grounded > 1) and skid_t <= 0.0:
+		if drifting:
+			skid_t = 0.04
+			game.skid(self, true)
+		elif absf(vf) > 8.5 and (absf(wheel_at) > 0.35 or brake_on):
+			# Feine Reifenspuren auch bei scharfen Kurven und Bremsungen im Sand
+			skid_t = 0.09
+			game.skid(self, false)
 	dust.emitting = absf(vf) > 6.5 and (not sim or grounded > 1)
 	if tire_smoke:
 		tire_smoke.emitting = drifting and state == ALIVE and (not sim or grounded > 1) and not fog

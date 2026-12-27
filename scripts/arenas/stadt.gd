@@ -106,6 +106,7 @@ func _station() -> void:
 	for z in [-5.6, 5.8]:
 		_drum(xf * Vector3(5.6, 0, z))
 	_drum(xf * Vector3(-6.4, 0, 3.8))
+	_megatank(xf * Vector3(-8.5, 0, -4.5), 12.0)
 	pickup_spots.append_array([xf * Vector3(0, 1.2, 0), xf * Vector3(0, 1.2, 9)])
 
 

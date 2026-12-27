@@ -1657,6 +1657,11 @@ func _ended(title: String, won: bool) -> void:
 			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			grid.add_child(n)
 		grid.add_child(Ui.label(prizes.get(v.vid, ""), 16, Ui.RUST.lightened(0.25)))
+	if not game.match_highlights.is_empty():
+		var hl := Ui.label("  ·  ".join(game.match_highlights), 15, Ui.AMBER)
+		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		hl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(hl)
 	if not reward.is_empty():
 		var r := Ui.label("+%d Schrott, du hast jetzt %d zum Ausbauen" % [reward[0], Garage.money()], 19, Ui.GREEN)
 		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

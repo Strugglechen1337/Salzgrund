@@ -80,6 +80,18 @@ var kill_by := -1  # Abschuss-Rückblick: wer hat uns erledigt
 var kill_weapon := -1
 var kill_cam_t := 0.0
 var supply_wait := 52.0  # Sekunden bis zur nächsten Versorgungskapsel
+var devil_on := false  # Staubteufel im Sandsturm
+var devil_pos := Vector3.ZERO
+var devil_dir := Vector3.FORWARD
+var devil_fx: Node3D
+var devil_t := 0.0
+var funk_30 := false  # CB-Funk "Letzte 30 Sekunden"
+# Witzige Runden-Rekorde ("Momente des Gefechts")
+var air_from := {}  # vid -> Absprungpunkt
+var best_jump := ["", 0.0]  # [Name, Meter]
+var wheels_torn := 0
+var closest_hp := ["", 999.0]  # [Name, tiefste überlebte HP]
+var match_highlights: Array[String] = []
 # Zielmodi: König der Düne (zone) und Sprit-Raub (kanister)
 var obj_scores := {}  # team -> Punkte bis OBJ_GOAL
 var zone_pos := Vector3.ZERO
@@ -166,8 +178,11 @@ func _gun(vid: int, weapon: int, from: Vector3, to: Vector3, hit: int) -> void:
 		Fx.sparks(fx, to, Color("ffd27a"), 6 if hit == 2 else 3)
 	Sfx.at("dreh" if hot else "mg", from, -6.0 if hot else -5.0)
 	if hit == 2:
-		if randf() < 0.3:
-			Sfx.at("kling", to, -10.0)
+		if randf() < 0.35:
+			Sfx.at("kling", to, -8.0, randf_range(1.1, 1.45))
+			# Sichtbarer Querschläger: Funkenstrahl prallt schräg von der Panzerung ab
+			var ric_dir := ((from - to).normalized() + Vector3(randf_range(-0.7, 0.7), randf_range(0.3, 0.9), randf_range(-0.7, 0.7))).normalized()
+			Fx.line(fx, to, to + ric_dir * randf_range(4.5, 9.0), Color(1.0, 0.9, 0.55, 0.9), 0.05, 0.08)
 		if vid == local_vid:
 			combo_shown.emit(1.0, 0.0, -1)
 
@@ -207,9 +222,10 @@ func start(c: Dictionary) -> void:
 	if v:
 		# Anflug von schräg oben während des Countdowns
 		cam.global_position = v.global_position + Vector3(0, 13, 0) - v.forward() * 30.0 + v.global_basis.x * 16.0
-	countdown = 3.6
+	countdown = 0.0 if c.get("late", false) else 3.6
 	count_shown = 0
-	hold = true
+	hold = not c.get("late", false)
+	running = bool(c.get("late", false))
 	hold_t = 0.0
 	frames = 0
 	smooth = 0
@@ -284,7 +300,7 @@ func _make_skids() -> void:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	q.material = m
 	skids.mesh = q
-	skids.instance_count = 500
+	skids.instance_count = 900
 	for i in skids.instance_count:
 		skids.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), Vector3(0, -60, 0)))
 	var mi := MultiMeshInstance3D.new()
@@ -295,18 +311,19 @@ func _make_skids() -> void:
 	skid_next = 0
 
 
-func skid(v: Vehicle) -> void:
+func skid(v: Vehicle, heavy := true) -> void:
 	var vel := v.linear_velocity if v.sim else v.net_vel
 	vel.y = 0.0
 	if vel.length() < 3.0:
 		return
+	var sc := Vector3(1.0, 1.0, 1.0) if heavy else Vector3(0.72, 1.0, 0.85)
 	for i in range(v.steer_count, v.wheels.size()):
 		var p: Vector3 = v.wheels[i].global_position
 		var hit := arms.ray(p, p + Vector3.DOWN * (v.wheel_r + 0.5), 1)
 		if hit.is_empty():
 			continue
 		var n: Vector3 = hit.normal
-		skids.set_instance_transform(skid_next, Transform3D(Basis.looking_at(vel.normalized().slide(n).normalized(), n), hit.position + n * 0.05))
+		skids.set_instance_transform(skid_next, Transform3D(Basis.looking_at(vel.normalized().slide(n).normalized(), n).scaled(sc), hit.position + n * 0.05))
 		skid_next = (skid_next + 1) % skids.instance_count
 
 
@@ -392,6 +409,16 @@ func clear() -> void:
 	kill_weapon = -1
 	kill_cam_t = 0.0
 	supply_wait = 52.0
+	devil_on = false
+	devil_pos = Vector3.ZERO
+	devil_fx = null
+	devil_t = 0.0
+	funk_30 = false
+	air_from = {}
+	best_jump = ["", 0.0]
+	wheels_torn = 0
+	closest_hp = ["", 999.0]
+	match_highlights = []
 	obj_scores = {}
 	zone_pos = Vector3.ZERO
 	zone_owner = -1
@@ -524,7 +551,9 @@ func _physics_process(dt: float) -> void:
 			arms.drive(v, dt)
 			if running and not over:
 				_note(v.vid, 5, absf(v.speed_fwd()) * dt)
+				_track_feats(v)
 		_pickups_tick(dt)
+		_devil_tick(dt)
 		_rules(dt)
 		snap_t -= dt
 		if snap_t <= 0.0 and Net.online:
@@ -670,7 +699,18 @@ func damage_prop(i: int, amount: float, by: int) -> void:
 	if p.hp > 0.0:
 		return
 	ev("prop", [i])
-	if p.explosive:
+	if p.get("mega", false):
+		ev("say", ["FUNK: Treibstofftank gesprengt! Alles in Deckung!"])
+		arms.blast.call_deferred(p.pos, 16.0, 72.0, by, Arsenal.AROUND)
+		for k in 3:
+			var a := TAU * k / 3.0 + randf()
+			var fp := arms.floor_at(p.pos + Vector3(cos(a), 0, sin(a)) * 6.5)
+			next_id += 1
+			ev("field", [next_id, fp, 5.5, 9.0, by, -1])
+		arms.after(0.28, func() -> void:
+			if active:
+				arms.blast(p.pos + Vector3(3.0, 1.0, -2.0), 11.0, 34.0, by, Arsenal.AROUND))
+	elif p.explosive:
 		arms.blast.call_deferred(p.pos, 8.0, 38.0, by, Arsenal.AROUND)
 	elif randf() < 0.6:
 		_spawn_pickup(_roll(), arms.floor_at(p.pos) + Vector3.UP * 1.2, -1, false)
@@ -714,7 +754,10 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 	if v.shield_t > 0.0:
 		amount *= 0.12
 	if v.state == Vehicle.ALIVE:
+		var had_wheel := v.bare
 		v.hurt_zone(amount, from)
+		if had_wheel < 0 and v.bare >= 0:
+			wheels_torn += 1
 		if from.is_finite() and amount >= 1.5 and v.peer != 0:
 			if v.vid == local_vid:
 				hit_from.emit(from, amount)
@@ -724,6 +767,8 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 		if a and a != v:
 			_note(by, 1, minf(amount, v.armor))
 		v.armor -= amount
+		if v.armor > 0.0 and v.armor < closest_hp[1]:
+			closest_hp = [v.pname, v.armor]
 		if a and a != v and a.leech_t > 0.0 and a.state == Vehicle.ALIVE:
 			a.mend(amount * 0.35 / a.armor_max)
 		if v.armor <= 0.0:
@@ -837,6 +882,10 @@ func _rules(dt: float) -> void:
 		if supply_wait <= 0.0:
 			supply_wait = 58.0
 			_drop_supply()
+	if limit > 0.0 and not funk_30 and limit - time <= 30.0 and limit - time > 5.0:
+		funk_30 = true
+		ev("say", ["FUNK: Letzte 30 Sekunden – alles nach vorn!"])
+		Sfx.ui("sirene", -6.0)
 	if arena.storm > 0.7:
 		bolt_wait -= dt
 		if bolt_wait <= 0.0:
@@ -1022,6 +1071,79 @@ func _next_wave() -> void:
 	ev("wave", [next_n, infos])
 
 
+func _track_feats(v: Vehicle) -> void:
+	if v.state != Vehicle.ALIVE:
+		air_from.erase(v.vid)
+		return
+	if v.grounded == 0:
+		if not air_from.has(v.vid):
+			air_from[v.vid] = v.global_position
+	elif air_from.has(v.vid):
+		var start_p: Vector3 = air_from[v.vid]
+		air_from.erase(v.vid)
+		var jump_m := Vector2(v.global_position.x - start_p.x, v.global_position.z - start_p.z).length()
+		if jump_m > best_jump[1] and jump_m < 140.0:
+			best_jump = [v.pname, jump_m]
+
+
+## Staubteufel / kleiner Wirbelsturm während starker Sandstürme: zieht und wirbelt Fahrzeuge hoch.
+func _devil_tick(dt: float) -> void:
+	if arena.storm > 0.35:
+		if not devil_on:
+			devil_on = true
+			devil_pos = nav.random_spot() if nav else Vector3(randf_range(-50, 50), 0, randf_range(-50, 50))
+			devil_dir = Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
+			devil_t = 0.0
+			ev("devil", [devil_pos, true])
+			ev("say", ["FUNK: Staubteufel gesichtet – Abstand halten!"])
+		devil_pos += devil_dir * 13.5 * dt
+		if Vector2(devil_pos.x, devil_pos.z).length() > Arena.WALL - 14.0:
+			devil_dir = (-Vector3(devil_pos.x, 0, devil_pos.z).normalized() + Vector3(randf_range(-0.4, 0.4), 0, randf_range(-0.4, 0.4))).normalized()
+		devil_pos.y = arena.height(devil_pos.x, devil_pos.z)
+		devil_t -= dt
+		if devil_t <= 0.0:
+			devil_t = 0.25
+			ev("devil", [devil_pos, true])
+		for v: Vehicle in vehicles.values():
+			if v.state == Vehicle.ALIVE:
+				var d := devil_pos - v.global_position
+				d.y = 0
+				var dist := d.length()
+				if dist < 13.0:
+					var k := 1.0 - dist / 13.0
+					var swirl := d.normalized().cross(Vector3.UP)
+					v.apply_central_force((d.normalized() * 14.0 + swirl * 18.0 + Vector3.UP * (24.0 * k)) * v.mass * k)
+					v.apply_torque(Vector3.UP * v.mass * 12.0 * k)
+	elif devil_on:
+		devil_on = false
+		ev("devil", [devil_pos, false])
+
+
+func e_devil(pos: Vector3, active_on: bool) -> void:
+	devil_on = active_on
+	devil_pos = pos
+	if active_on and not is_instance_valid(devil_fx):
+		devil_fx = Node3D.new()
+		for h in [1.5, 5.5, 11.0]:
+			var p := Fx.puffs(10 if arena.mobile else 18, 1.3, 3.2 + h * 0.35, [Fx.soil(0.85, 0.0), Fx.soil(0.82, 0.55), Fx.soil(0.75, 0.0)])
+			p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+			p.emission_ring_axis = Vector3.UP
+			p.emission_ring_radius = 1.6 + h * 0.45
+			p.emission_ring_inner_radius = 0.6 + h * 0.25
+			p.direction = Vector3.UP
+			p.initial_velocity_min = 4.0
+			p.initial_velocity_max = 8.0
+			p.orbit_velocity_min = 1.2
+			p.orbit_velocity_max = 2.0
+			p.position.y = h
+			devil_fx.add_child(p)
+		fx.add_child(devil_fx)
+	if is_instance_valid(devil_fx):
+		devil_fx.visible = active_on
+		if active_on:
+			devil_fx.global_position = pos
+
+
 func _finish(title: String, team: int) -> void:
 	over = true
 	var table := {}
@@ -1030,7 +1152,14 @@ func _finish(title: String, team: int) -> void:
 			continue
 		var row: Array = tally.get(v.vid, [0, 0.0, 0.0, 0, 1.0, 0.0])
 		table[v.vid] = [v.kills, roundi(row[1]), roundi(row[2]), int(row[3]), row[4], roundi(row[5])]
-	ev("end", [title, team, table])
+	var hi: Array[String] = []
+	if best_jump[1] >= 12.0:
+		hi.append("Weitester Sprung: %s (%.0f m)" % [best_jump[0], best_jump[1]])
+	if closest_hp[1] < 25.0 and closest_hp[0] != "":
+		hi.append("Knappstes Überleben: %s (%d HP)" % [closest_hp[0], maxi(1, int(closest_hp[1]))])
+	if wheels_torn > 0:
+		hi.append("Abgerissene Räder in dieser Runde: %d" % wheels_torn)
+	ev("end", [title, team, table, hi])
 
 
 func _note(vid: int, what: int, amount: float) -> void:
@@ -1262,7 +1391,10 @@ func e_prop(i: int) -> void:
 			get_tree().create_timer(0.15).timeout.connect(func() -> void:
 				if active and nav:
 					nav.refresh(p.pos))
-	if p.explosive:
+	if p.get("mega", false):
+		banner.emit("TREIBSTOFFTANK EXPLODIERT!", Ui.RUST)
+		boom(p.pos, 13.5)
+	elif p.explosive:
 		boom(p.pos, 8.0)
 	else:
 		Fx.debris(fx, p.pos, 16, {"reifen": Color("22211f"), "beton": Color("8b8378"), "kaktus": Color("5d6b3c")}.get(p.kind, Color("6a4a34")), 9.0)
@@ -1386,9 +1518,10 @@ func e_storm() -> void:
 	Sfx.ui("sirene", -1.0)
 
 
-func e_end(title: String, team: int, table: Dictionary) -> void:
+func e_end(title: String, team: int, table: Dictionary, hi: Array = []) -> void:
 	over = true
 	tally = table
+	match_highlights.assign(hi)
 	var m := me()
 	var won := m != null and m.team == team
 	Sfx.ui("sieg" if won else "aus", 0.0)
@@ -1455,6 +1588,9 @@ func _process(dt: float) -> void:
 		var zc := Ui.AMBER if zone_owner == -1 else (Ui.RUST if zone_owner == -2 else (Ui.GREEN if me() and zone_owner == me().team else Color("ff5a3a")))
 		rm.albedo_color = zc
 		rm.emission = zc
+	if is_instance_valid(devil_fx) and devil_on:
+		devil_fx.global_position = devil_fx.global_position.lerp(devil_pos, 1.0 - exp(-6.0 * dt))
+		devil_fx.rotation.y += dt * 5.0
 	if is_instance_valid(canister_fx) and canister_fx.visible:
 		canister_fx.rotation.y += dt * 2.2
 		canister_fx.position.y = canister_pos.y + sin(Time.get_ticks_msec() * 0.004) * 0.25

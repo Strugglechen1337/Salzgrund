@@ -399,6 +399,19 @@ func _own() -> Dictionary:
 
 func _paint() -> void:
 	var k: int = Net.me.kind
+	body.add_child(Ui.label("Speicherplätze", 16, Ui.AMBER))
+	var slots_row := _grid(Livery.SLOTS)
+	for si in Livery.SLOTS:
+		var sb := Ui.button("Platz %d" % (si + 1), func() -> void:
+			Livery.select_slot(k, si)
+			main._show_model()
+			_store()
+			_fill())
+		sb.custom_minimum_size.y = 38
+		sb.add_theme_font_size_override("font_size", 15)
+		if Livery.active_slot[k] == si:
+			sb.add_theme_stylebox_override("normal", Ui.plate(Color("5c3413"), Ui.AMBER, false, 8, 0.3))
+		slots_row.add_child(_wide(sb))
 	body.add_child(Ui.label("Vorlagen", 16, Ui.AMBER))
 	var grid := _grid(5)
 	for i in Garage.PAINTS.size():

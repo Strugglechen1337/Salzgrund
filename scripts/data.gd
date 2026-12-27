@@ -74,6 +74,7 @@ const ARENAS: Array[Dictionary] = [
 	{"id": "schrottplatz", "name": "Schrottplatz", "text": "Enge Gassen aus Altblech. Die Presse fragt nicht, wer noch drinsitzt."},
 	{"id": "stadt", "name": "Versandete Stadt", "text": "Die Dünen haben die Häuser halb verschluckt, und der nächste Sturm kommt bald."},
 	{"id": "canyon", "name": "Roter Canyon", "text": "Tafelberge, Felsbögen und Staubpisten. Wer oben auf dem Plateau steht, hat das Sagen."},
+	{"id": "hafen", "name": "Schiffsfriedhof", "text": "Ein zerbrochener Rost-Frachter im trockenen Meeresboden: befahrbarer Rumpf, Container-Gassen und Hafenkräne."},
 ]
 const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "zone": "König der Düne", "kanister": "Sprit-Raub", "wellen": "Überfall (gemeinsam)"}
 const TIMES: Array[String] = ["Standard", "Mittag", "Abendrot", "Nacht"]

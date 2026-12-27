@@ -1,5 +1,16 @@
 # Änderungen
 
+## 0.8.0
+
+- **Neue 6. Arena „Schiffsfriedhof“:** Ein zerbrochener Rost-Frachter mitten im trockenen Meeresboden mit befahrbarem Rumpf-Tunnel, Container-Gassen, Sprungschanzen und Hafenkränen
+- **Staubteufel im Sandsturm:** Bei starkem Sturm zieht ein sichtbarer Wirbelsturm durch die Arena und schleudert unvorsichtige Fahrzeuge physikalisch in die Luft
+- **Große Kettenreaktions-Tanks:** Mega-Treibstofftanks in Raffinerie, Versandeter Stadt und Schiffsfriedhof explodieren unter Beschuss mit gewaltiger Nachzündung und drei Brandfeldern
+- **Drop-in-Multiplayer:** Freunde können jetzt auch laufenden Partien beitreten, direkt als Zuschauer zusehen und ab der nächsten Runde mitfahren
+- **3 Lack-Speicherplätze pro Auto:** Im Lack-Editor lassen sich ab sofort drei eigene Designs je Fahrzeug speichern und jederzeit umschalten
+- **Querschläger, Sandspuren & Momente des Gefechts:** Sichtbare Funken-Querschläger an gepanzerten Wagen, dauerhafte feine Reifenspuren in scharfen Kurven, CB-Funk-Warnungen bei Schlüsselmomenten und Runden-Highlights (*Weitester Sprung*, *Knappstes Überleben*, *Abgerissene Räder*) im Auswertungsbildschirm
+
+Alle Mitspieler brauchen 0.8.0. Dein Schrott, dein Ausbau und deine Lackierungen bleiben erhalten.
+
 ## 0.7.0
 
 - **Brems- & Rückfahrlichter:** Rücklichter aller Wagen leuchten beim Bremsen und Driften kräftig rot auf, mischen im Rückwärtsgang helles Licht bei und flackern bei gestörter Elektrik

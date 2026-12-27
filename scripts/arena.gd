@@ -959,6 +959,12 @@ func _drum(p: Vector3) -> void:
 	_prop(Models.mesh("faesser"), p, rng.randf() * 360.0, Vector3(1.9, 1.2, 1.5), Vector3(0.2, 0.6, 0), 12.0, "fass")
 
 
+## Großer Treibstofftank als einmaliges Kettenreaktions-Ziel pro Arena.
+func _megatank(p: Vector3, rot := 0.0) -> void:
+	_prop(Models.mesh("tanklaster", {"lack": "a62a1c", "lack2": "d9981c", "rost": "5e2e1e"}), p, rot, Vector3(2.8, 3.0, 7.6), Vector3(0, 1.5, 0), 90.0, "megatank")
+	keep.append(Vector3(p.x, p.z, 7.0))
+
+
 func _tyres(p: Vector3) -> void:
 	_prop(Models.mesh("reifenstapel"), p, rng.randf() * 360.0, Vector3(2.4, 1.0, 1.8), Vector3(0.1, 0.5, 0.1), 24.0, "reifen")
 
@@ -1007,4 +1013,4 @@ func _prop(mesh: Mesh, p: Vector3, rot: float, size: Vector3, mid: Vector3, hp: 
 	b.add_child(cs)
 	b.set_meta("prop", props.size())
 	add_child(b)
-	props.append({"node": b, "hp": hp, "explosive": kind == "fass", "kind": kind, "pos": p + mid})
+	props.append({"node": b, "hp": hp, "explosive": kind in ["fass", "megatank"], "mega": kind == "megatank", "kind": kind, "pos": p + mid})

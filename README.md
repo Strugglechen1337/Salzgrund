@@ -18,16 +18,16 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 
 - **Bis zu 8 Fahrer** gegen Menschen, gegen die KI oder gemischt
 - **Windows und Android in einer Lobby**, im Heimnetz oder übers Internet mit Einladungscode
-- **Fünf Arenen**, jede mit eigenen Gefahren und wählbarer **Tageszeit** (*Standard*, *Mittag*, *Abendrot*, *Nacht* mit Scheinwerfern)
-- **3-Runden-Pokal** über wechselnde Spielarten und Arenen, plus abgeworfene **Versorgungskapseln** im Gefecht
-- **Lobby mit Chat**, auf dem Handy mit fertigen Kurznachrichten
+- **Sechs Arenen**, jede mit eigenen Gefahren, großen Kettenreaktions-Tanks und wählbarer **Tageszeit** (*Standard*, *Mittag*, *Abendrot*, *Nacht* mit Scheinwerfern)
+- **3-Runden-Pokal** über wechselnde Spielarten und Arenen, plus abgeworfene **Versorgungskapseln** und **Staubteufel** im Sandsturm
+- **Drop-in-Multiplayer & Lobby mit Chat:** Nachzügler können laufenden Runden direkt als Zuschauer beitreten und ab der nächsten Runde mitfahren; auf dem Handy mit fertigen Kurznachrichten
 - **Sprachchat** in Lobby und Runde: immer offen, jederzeit stummzuschalten
 - **Sieben Autos** mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
 - **15 Waffen zum Aufsammeln**, viele mit zweiter Schussart, und **14 Power-ups**
 - **Schadensmodell je Zone**: Dellen, Einschusslöcher und Ruß, dann klappern Türen und Hauben, bis sie abreißen. Auch Räder gehen verloren, dann zieht der Wagen zur Seite. Treffer an der Front kosten Motorleistung
 - **Feuer und Explosionen aus einer echten Gassimulation**
 - **Werkstatt zwischen den Runden**: Motor, Panzerung, Waffen und mehr in fünf Stufen ausbauen (inkl. kostenlosem Zurücksetzen und **Probefahrt** direkt aus der Halle). Jede Stufe sieht man dem Wagen an
-- **Lack-Editor**: den Wagen selbst bemalen und bekleben (mit zusätzlichen Meilenstein-Aufklebern), alle Mitspieler sehen das Ergebnis
+- **Lack-Editor mit 3 Speicherplätzen je Wagen:** den Wagen selbst bemalen und bekleben (mit zusätzlichen Meilenstein-Aufklebern), alle Mitspieler sehen das Ergebnis
 - **Karriere & Arsenal**: Statistiken, Meilensteine und ein kompaktes Nachschlagewerk für alle Waffen, Power-ups und Kampfmechaniken
 - **Rundenauswertung** mit Schaden, Abschüssen und Auszeichnungen
 - **Rock und Metal im Gefecht**, Geräusche aus echten Aufnahmen
@@ -42,7 +42,8 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 |---|---|
 | ![Salzschlucht](docs/schlucht.jpg) **Salzschlucht:** Felswände, Brücken und Sandstürme | ![Raffinerie bei Nacht](docs/raffinerie.jpg) **Raffinerie bei Nacht:** Aus den Leitungen schießen Flammen |
 | ![Schrottplatz](docs/schrottplatz.jpg) **Schrottplatz:** Presse in der Mitte, Kran darüber | ![Versandete Stadt](docs/stadt.jpg) **Versandete Stadt:** Häuserkampf und Treibsand |
-| ![Roter Canyon](docs/canyon.jpg) **Roter Canyon:** Tafelberge, Felsbögen und ein Plateau, von dem man alles sieht | ![Waffenleiter im Canyon](docs/leiter.jpg) **Waffenleiter:** ein Modus für alle Arenen, jeder Abschuss bringt die nächste Waffe |
+| ![Roter Canyon](docs/canyon.jpg) **Roter Canyon:** Tafelberge, Felsbögen und ein Plateau, von dem man alles sieht | ![Schiffsfriedhof](docs/hafen.jpg) **Schiffsfriedhof:** Zerbrochener Rost-Frachter mit befahrbarem Rumpf und Hafenkränen |
+| ![Waffenleiter im Canyon](docs/leiter.jpg) **Waffenleiter:** ein Modus für alle Arenen, jeder Abschuss bringt die nächste Waffe | ![Werkstatt](docs/werkstatt.jpg) **Werkstatt & Probefahrt:** Ausbau, Abstimmungen, 3 Lack-Plätze und direkte Testfahrt |
 
 ## Werkstatt
 

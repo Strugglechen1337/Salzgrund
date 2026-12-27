@@ -177,10 +177,10 @@ func _draw() -> void:
 		_warnings(v)
 		if not touch:
 			_scaled(Vector2(size.x - inset.y, size.y), sc, func() -> void: _speedo(v))
-	elif v and game.running and not game.over:
-		var t := "Ausgeschieden, du schaust zu"
+	elif game.running and not game.over:
+		var t := "Laufende Runde – du schaust zu (nächste Runde dabei)" if v == null else "Ausgeschieden, du schaust zu"
 		var w: Vehicle = game.watching()
-		if game.kill_cam_t > 0.0 and game.vehicles.has(game.kill_by):
+		if v and game.kill_cam_t > 0.0 and game.vehicles.has(game.kill_by):
 			var kv: Vehicle = game.vehicles[game.kill_by]
 			var kw: int = game.kill_weapon
 			var wn: String = CAUSE_NAMES.get(kw, Data.WEAPONS[kw].name if kw >= 0 and kw < Data.WEAPONS.size() else "Treffer")
@@ -191,17 +191,17 @@ func _draw() -> void:
 			_text(Vector2(br.position.x, br.position.y + 24), "ABSCHUSS-RÜCKBLICK", 13, Ui.MUTED, HORIZONTAL_ALIGNMENT_CENTER, bw)
 			_text(Vector2(br.position.x, br.position.y + 47), "Erledigt von %s  ·  %s" % [kv.pname, wn], 21, Ui.AMBER, HORIZONTAL_ALIGNMENT_CENTER, bw)
 			t = ""
-		elif v.state == Vehicle.WRECK:
+		elif v and v.state == Vehicle.WRECK:
 			t = "Dein Wagen brennt aus"
-		elif game.limit > 0.0:
+		elif v and game.limit > 0.0:
 			t = "Weiter in %d" % maxi(1, ceili(v.back_at - game.time))
-		elif game.mode == "wellen":
+		elif v and game.mode == "wellen":
 			t = "Zur nächsten Welle bist du wieder dabei"
 		elif w and w != v:
 			var hint := "LB/RB" if controls.device == "pad" else "%s/%s" % [Controls.key_label("left"), Controls.key_label("right")]
-			t = "Zuschauen: %s  ·  Wechseln: %s" % [w.pname, hint]
+			t = ("Zuschauen (%s): %s  ·  Wechseln: %s" % ["nächste Runde dabei", w.pname, hint]) if v == null else ("Zuschauen: %s  ·  Wechseln: %s" % [w.pname, hint])
 		if t != "":
-			_text(Vector2(0, size.y * 0.8), t, 24, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+			_text(Vector2(0, size.y * 0.8), t, 22, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var y := 214.0
 	for l in lines:
 		_text(Vector2(26 + inset.x, y), l.t, 19, Color(l.c, clampf(l.life, 0, 1)))
@@ -530,6 +530,8 @@ func _warnings(v: Vehicle) -> void:
 		out.append(["REIFEN PLATT", Ui.AMBER])
 	if v.stun_t > 0.5:
 		out.append(["ELEKTRIK GESTÖRT", Color("b7a8ff")])
+	if game.devil_on and v.global_position.distance_to(game.devil_pos) < 26.0:
+		out.append(["STAUBTEUFEL NAHE!", Ui.AMBER])
 	# Oben unter der Restanzeige, damit der eigene Wagen frei bleibt
 	out = out.slice(0, 3)
 	var wide := 0.0

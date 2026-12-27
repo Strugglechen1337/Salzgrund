@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND11"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND12"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
@@ -22,6 +22,7 @@ var settings := {"mode": "gefecht", "bots": 3, "diff": 1, "arena": -1, "tuning":
 var _last_arena := -1
 var online := false
 var in_match := false
+var last_cfg := {}  # laufende Runde, für Nachzügler (Drop-in-Zuschauen)
 var cup_active := false
 var cup_round := 0  # 1..3
 var cup_points := {}  # Name -> Pokalpunkte
@@ -205,13 +206,20 @@ func _hello(info: Dictionary, magic: String) -> void:
 		_deny.rpc_id(id, "Kein Zutritt ohne gültigen Einladungscode. Frag den Gastgeber nach einem neuen.")
 		_kick_later(id, 1.0)
 		return
-	if magic != MAGIC or in_match or players.size() >= MAX_PLAYERS:
-		_deny.rpc_id(id, "Das Spiel läuft schon oder ist voll." if magic == MAGIC else "Andere Spielversion. Bitte auf beiden Geräten aktualisieren.")
+	if magic != MAGIC or players.size() >= MAX_PLAYERS:
+		_deny.rpc_id(id, "Die Lobby ist voll." if magic == MAGIC else "Andere Spielversion. Bitte auf beiden Geräten aktualisieren.")
 		_kick_later(id, 1.0)
 		return
 	players[id] = _clean(info)
 	_push()
-	_chat.rpc(0, "", "%s ist dabei." % players[id].name)
+	if in_match and not last_cfg.is_empty():
+		# Drop-in: Nachzügler steigen direkt als Zuschauer in die laufende Partie ein und fahren nächste Runde mit
+		_chat.rpc(0, "", "%s schaut zu und fährt ab der nächsten Runde mit." % players[id].name)
+		var drop_cfg := last_cfg.duplicate(true)
+		drop_cfg.late = true
+		_begin.rpc_id(id, drop_cfg)
+	else:
+		_chat.rpc(0, "", "%s ist dabei." % players[id].name)
 
 
 ## Wer sich nicht anmeldet, belegt keinen Platz.
@@ -404,7 +412,8 @@ func start_match() -> void:
 	if mode in ["zone", "kanister"] and back_min <= 0:
 		back_min = 5
 	var cup_info := {"active": cup_active, "round": cup_round, "points": cup_points.duplicate()} if cup_active else {}
-	_begin.rpc({"arena": where, "mode": mode, "diff": settings.diff, "back": back_min, "tod": int(settings.get("tod", 0)), "cup": cup_info, "seed": randi() % 100000, "level": level, "roster": roster})
+	last_cfg = {"arena": where, "mode": mode, "diff": settings.diff, "back": back_min, "tod": int(settings.get("tod", 0)), "cup": cup_info, "seed": randi() % 100000, "level": level, "roster": roster}
+	_begin.rpc(last_cfg)
 
 
 ## 3-Runden-Pokal: drei wechselnde Spielarten und Arenen mit Gesamtwertung.
@@ -507,9 +516,9 @@ func _process(dt: float) -> void:
 	if _answer:
 		while _answer.get_available_packet_count() > 0:
 			var msg := _answer.get_packet().get_string_from_utf8()
-			if msg == MAGIC + "?" and not in_match:
+			if msg == MAGIC + "?" and players.size() < MAX_PLAYERS:
 				_answer.set_dest_address(_answer.get_packet_ip(), _answer.get_packet_port())
-				_answer.put_packet((MAGIC + "!" + JSON.stringify({"name": me.name, "n": players.size(), "id": _my_id})).to_utf8_buffer())
+				_answer.put_packet((MAGIC + "!" + JSON.stringify({"name": me.name, "n": players.size(), "id": _my_id, "live": in_match})).to_utf8_buffer())
 	if _probe:
 		_probe_t -= dt
 		if _probe_t <= 0.0:

@@ -61,6 +61,7 @@ func furnish() -> void:
 	_lights()
 	_vents()
 	_pool()
+	_megatank(_ground(16, -22), 35.0)
 	_clutter()
 	_beyond()
 	_junk(9, ["faesser2", "stromerzeuger", "stromerzeuger", "munitionskiste", "kanister", "holzkiste"])

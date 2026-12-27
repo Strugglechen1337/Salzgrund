@@ -14,9 +14,13 @@ const PATTERNS := ["Ohne", "Streifen", "Tarnung", "Balken", "Zweifarbig", "Flamm
 const SWATCHES: Array[String] = ["f2efe6", "9b9a94", "4a4c4e", "151617", "7a1712", "c8281c", "e2561a", "f0a01c", "f4d93a", "9ac43a", "2f6b35", "1d5a5e", "2f9ad0", "1f3f8f", "6b2f8f", "d84a8a"]
 
 const MAX_TEX := 32
+const SLOTS := 3
 
 static var skins: Array[Dictionary] = []
 static var arts: Array[PackedByteArray] = []
+static var active_slot: Array[int] = []  # aktiver Lack-Speicherplatz 0..2 je Wagen
+static var slot_skins: Array = []  # [kind][slot] -> Dictionary
+static var slot_arts: Array = []   # [kind][slot] -> PackedByteArray
 static var _tex := {}
 static var _tex_order: Array[int] = []
 
@@ -25,6 +29,24 @@ static func _static_init() -> void:
 	for i in Data.VEHICLES.size():
 		skins.append(plain(i))
 		arts.append(PackedByteArray())
+		active_slot.append(0)
+		var ss: Array[Dictionary] = []
+		var sa: Array[PackedByteArray] = []
+		for _s in SLOTS:
+			ss.append(plain(i))
+			sa.append(PackedByteArray())
+		slot_skins.append(ss)
+		slot_arts.append(sa)
+
+
+static func select_slot(kind: int, idx: int) -> void:
+	idx = clampi(idx, 0, SLOTS - 1)
+	var prev: int = active_slot[kind]
+	slot_skins[kind][prev] = skins[kind].duplicate(true)
+	slot_arts[kind][prev] = arts[kind]
+	active_slot[kind] = idx
+	skins[kind] = slot_skins[kind][idx].duplicate(true)
+	arts[kind] = slot_arts[kind][idx]
 
 
 ## Ausgangslage: die Werksfarben des Wagens. c: Grundfarbe, Zweitfarbe, Muster, Felgen
@@ -166,8 +188,16 @@ static func sticker(im: Image, icon: Image, kind: int, p: Vector3, n: Vector3, r
 static func save_all(path: String) -> void:
 	var c := ConfigFile.new()
 	for i in skins.size():
-		c.set_value(Data.VEHICLES[i].name, "lack", skins[i])
-		c.set_value(Data.VEHICLES[i].name, "bild", arts[i])
+		var cur: int = active_slot[i]
+		slot_skins[i][cur] = skins[i].duplicate(true)
+		slot_arts[i][cur] = arts[i]
+		var sec: String = Data.VEHICLES[i].name
+		c.set_value(sec, "lack", skins[i])
+		c.set_value(sec, "bild", arts[i])
+		c.set_value(sec, "platz", cur)
+		for s in SLOTS:
+			c.set_value(sec, "lack_%d" % s, slot_skins[i][s])
+			c.set_value(sec, "bild_%d" % s, slot_arts[i][s])
 	c.save(path)
 
 
@@ -176,6 +206,13 @@ static func load_all(path: String) -> void:
 	if c.load(path) != OK:
 		return
 	for i in skins.size():
-		skins[i] = tidy(c.get_value(Data.VEHICLES[i].name, "lack", {}), i)
-		var b: Variant = c.get_value(Data.VEHICLES[i].name, "bild", PackedByteArray())
-		arts[i] = b if b is PackedByteArray and decode(b) else PackedByteArray()
+		var sec: String = Data.VEHICLES[i].name
+		var cur := clampi(int(c.get_value(sec, "platz", 0)), 0, SLOTS - 1)
+		active_slot[i] = cur
+		for s in SLOTS:
+			var raw_s: Variant = c.get_value(sec, "lack_%d" % s, c.get_value(sec, "lack", {}) if s == 0 else {})
+			slot_skins[i][s] = tidy(raw_s, i)
+			var raw_b: Variant = c.get_value(sec, "bild_%d" % s, c.get_value(sec, "bild", PackedByteArray()) if s == 0 else PackedByteArray())
+			slot_arts[i][s] = raw_b if raw_b is PackedByteArray and decode(raw_b) else PackedByteArray()
+		skins[i] = slot_skins[i][cur].duplicate(true)
+		arts[i] = slot_arts[i][cur]
