@@ -57,6 +57,7 @@ var skids: MultiMesh
 var skid_next := 0
 var kick := 0.0
 var cam_blocked := 0.0
+var cam_push := Vector3.ZERO
 var cam_roll := 0.0
 var tally := {}  # vid -> [Abschüsse, Schaden, Eingesteckt, Fundstücke, beste Kette, Strecke], zählt der Gastgeber
 var heat := 0.0  # wie heftig gerade gekämpft wird, steuert die Musik
@@ -1034,7 +1035,7 @@ func _process(dt: float) -> void:
 		want.y += maxf(0.0, 6.6 - want.distance_to(here.origin)) * 0.6
 	var pace := 3.2 if countdown > 0.0 else 7.5
 	want.y = maxf(want.y, arena.height(want.x, want.z) + 1.4)
-	var at := cam.global_position.lerp(want, 1.0 - exp(-pace * dt))
+	var at := (cam.global_position - cam_push).lerp(want, 1.0 - exp(-pace * dt))
 	# Nie in den eigenen Wagen hinein
 	var gap := at - here.origin
 	var least := 4.1 + big
@@ -1048,10 +1049,24 @@ func _process(dt: float) -> void:
 		# Verdeckt etwas Breites das ganze Bild, wird nicht gewartet; dünne Masten huschen vorbei
 		var right := cam.global_basis.x * 0.9
 		wall = not arms.ray(top + right, at + right, 1).is_empty() and not arms.ray(top - right, at - right, 1).is_empty()
-	if cam_blocked > (0.03 if wall else 0.18):
+		# Ein Fels dicht vor der Linse füllt das Bild, auch wenn eine Seite frei ist
+		if not wall and block.position.distance_to(at) < 4.0:
+			wall = not arms.ray(top + right * 0.4, at + right * 0.4, 1).is_empty() and not arms.ray(top - right * 0.4, at - right * 0.4, 1).is_empty()
+	if wall or cam_blocked > 0.18:
 		at = block.position + (top - at).normalized() * 0.4
+		# Eingeklemmt zwischen zwei Wänden: lieber von oben auf den Wagen schauen als aus der Nähe auf den Fels
+		var tight := 1.0 - smoothstep(2.0, 4.5, Vector2(at.x - here.origin.x, at.z - here.origin.z).length())
+		at.y += tight * clampf(under - 3.2, 0.0, 3.6)
+	# Fels ist im Bild zerklüfteter als seine Kollision, darum bleibt die Kamera von Wänden weg
+	var push := Vector3.ZERO
+	for d: Vector3 in [(at - top).normalized(), cam.global_basis.x, -cam.global_basis.x]:
+		var near := arms.ray(at, at + d * 2.4, 1)
+		if not near.is_empty():
+			push -= d * (2.4 - near.position.distance_to(at))
+	cam_push = cam_push.lerp(push, 1.0 - exp(-12.0 * dt))
+	at += cam_push
 	cam.global_position = at
-	var look := here.origin + f * 8.0 + Vector3.UP * 0.7
+	var look := here.origin + f * lerpf(1.2, 8.0, smoothstep(1.5, 5.0, Vector2(at.x - here.origin.x, at.z - here.origin.z).length())) + Vector3.UP * 0.7
 	if cam.global_position.distance_to(look) > 1.0:
 		cam.look_at(look)
 	cam_roll = lerpf(cam_roll, v.steer * clampf(v.speed_fwd() / 34.0, 0.0, 1.2) * (0.06 if v.drifting else 0.028), 1.0 - exp(-4.0 * dt))
