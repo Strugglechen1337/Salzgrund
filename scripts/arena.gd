@@ -179,7 +179,8 @@ static func environment(m := MOOD) -> WorldEnvironment:
 	for k in ["low", "mid", "high", "halo", "night", "tone", "gain", "haze"]:
 		mat.set_shader_parameter(k, m[k])
 	sky.sky_material = mat
-	sky.radiance_size = Sky.RADIANCE_SIZE_128
+	var fp := RenderingServer.get_current_rendering_method() == "forward_plus"
+	sky.radiance_size = Sky.RADIANCE_SIZE_256 if fp and quality > 0 else Sky.RADIANCE_SIZE_128
 	sky.process_mode = Sky.PROCESS_MODE_QUALITY
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
@@ -189,34 +190,44 @@ static func environment(m := MOOD) -> WorldEnvironment:
 		# Der Nachthimmel gibt zu wenig her: gleichmäßiges, bläuliches Restlicht, damit Wagen im Schatten lesbar bleiben
 		e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		e.ambient_light_color = Color("7d8bb0")
-	e.tonemap_mode = Environment.TONE_MAPPER_ACES
-	e.tonemap_exposure = m.exposure
-	e.tonemap_white = 5.0
+	e.tonemap_mode = Environment.TONE_MAPPER_AGX
+	e.tonemap_exposure = m.exposure * 1.04
+	e.tonemap_white = 6.0
 	e.fog_enabled = true
 	e.fog_light_color = m.fog
-	e.fog_density = m.density * (0.8 if quality > 1 and RenderingServer.get_current_rendering_method() == "forward_plus" else 1.0)
-	e.fog_aerial_perspective = 0.35
+	e.fog_density = m.density * (0.8 if quality > 1 and fp else 1.0)
+	e.fog_aerial_perspective = 0.42
 	e.fog_sky_affect = 0.0
-	e.fog_sun_scatter = 0.3 * (1.0 - m.night)
+	e.fog_sun_scatter = 0.36 * (1.0 - m.night)
 	e.glow_enabled = true
-	e.glow_intensity = 0.6 + 0.35 * m.night
-	e.glow_bloom = 0.04
-	e.glow_hdr_luminance_cap = 5.0
+	e.glow_intensity = 0.55 + 0.35 * m.night
+	e.glow_bloom = 0.05
+	e.glow_hdr_luminance_cap = 6.0
 	e.adjustment_enabled = true
-	e.adjustment_contrast = 1.12
+	e.adjustment_contrast = 1.10
 	e.adjustment_color_correction = _grade()
 	e.adjustment_saturation = m.saturation
-	if RenderingServer.get_current_rendering_method() == "forward_plus":
+	if fp:
 		e.ssao_enabled = quality > 0
-		e.ssao_radius = 1.6
-		e.ssao_intensity = 2.2
+		e.ssao_radius = 1.8
+		e.ssao_intensity = 2.4
+		# Indirektes Licht (SSIL) & dezente Spiegelungen (SSR) auf Stufe "Schön": Fels- und Feuerlicht färben Lack und Boden
+		e.ssil_enabled = quality > 1
+		e.ssil_radius = 4.2
+		e.ssil_intensity = 0.85
+		e.ssil_sharpness = 0.85
+		e.ssr_enabled = quality > 1
+		e.ssr_max_steps = 32
+		e.ssr_fade_in = 0.2
+		e.ssr_fade_out = 2.0
+		e.ssr_depth_tolerance = 0.25
 		# Staub in der Luft fängt das Licht: Strahlen durch Felsbögen und Hallen
 		e.volumetric_fog_enabled = quality > 1
 		e.volumetric_fog_density = m.density * (0.75 if m.night < 0.5 else 1.1)
 		e.volumetric_fog_albedo = Color(m.fog).lightened(0.25)
-		e.volumetric_fog_anisotropy = 0.55
-		e.volumetric_fog_length = 110.0
-		e.volumetric_fog_ambient_inject = 0.25
+		e.volumetric_fog_anisotropy = 0.58
+		e.volumetric_fog_length = 120.0
+		e.volumetric_fog_ambient_inject = 0.28
 		e.volumetric_fog_sky_affect = 0.0
 	we.environment = e
 	return we
@@ -239,12 +250,16 @@ static func sunlight(m := MOOD) -> DirectionalLight3D:
 	s.light_color = m.sun
 	s.light_energy = m.power
 	s.shadow_enabled = true
-	s.shadow_blur = 1.2
-	s.directional_shadow_max_distance = 95.0
-	s.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	s.shadow_blur = 1.15
+	s.directional_shadow_max_distance = 135.0 if quality > 0 else 95.0
+	s.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if quality > 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	s.directional_shadow_blend_splits = quality > 0
+	s.shadow_bias = 0.04
+	s.shadow_normal_bias = 1.4
 	if RenderingServer.get_current_rendering_method() != "forward_plus":
 		s.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		s.directional_shadow_max_distance = 60.0
+		s.directional_shadow_blend_splits = false
 	return s
 
 

@@ -21,17 +21,18 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 - **Fünf Arenen**, jede mit eigenen Gefahren
 - **Lobby mit Chat**, auf dem Handy mit fertigen Kurznachrichten
 - **Sprachchat** in Lobby und Runde: immer offen, jederzeit stummzuschalten
-- **Sieben Autos** mit eigenem Fahrgefühl und eigener Spezialwaffe
+- **Sieben Autos** mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
 - **15 Waffen zum Aufsammeln**, viele mit zweiter Schussart, und **14 Power-ups**
 - **Schadensmodell je Zone**: Dellen, Einschusslöcher und Ruß, dann klappern Türen und Hauben, bis sie abreißen. Auch Räder gehen verloren, dann zieht der Wagen zur Seite. Treffer an der Front kosten Motorleistung
 - **Feuer und Explosionen aus einer echten Gassimulation**
-- **Werkstatt zwischen den Runden**: Motor, Panzerung, Waffen und mehr in fünf Stufen ausbauen. Jede Stufe sieht man dem Wagen an
-- **Lack-Editor**: den Wagen selbst bemalen und bekleben, alle Mitspieler sehen das Ergebnis
+- **Werkstatt zwischen den Runden**: Motor, Panzerung, Waffen und mehr in fünf Stufen ausbauen (inkl. kostenlosem Zurücksetzen und **Probefahrt** direkt aus der Halle). Jede Stufe sieht man dem Wagen an
+- **Lack-Editor**: den Wagen selbst bemalen und bekleben (mit zusätzlichen Meilenstein-Aufklebern), alle Mitspieler sehen das Ergebnis
+- **Karriere & Arsenal**: Statistiken, Meilensteine und ein kompaktes Nachschlagewerk für alle Waffen, Power-ups und Kampfmechaniken
 - **Rundenauswertung** mit Schaden, Abschüssen und Auszeichnungen
 - **Rock und Metal im Gefecht**, Geräusche aus echten Aufnahmen
-- **KI, die Wege findet** und im Team zusammenarbeitet
+- **KI mit eigenem Fahrstil je Fahrzeugtyp**, findet Wege und arbeitet im Team zusammen
 - **Drift, Turbo, Sprünge**, zerstörbare Fässer und Sandstürme
-- Steuerung mit **Controller, Touch oder Tastatur und Maus**
+- Steuerung mit **Controller, Touch oder Tastatur und Maus** (inkl. frei belegbarer Tasten, Empfindlichkeit und Kamera-Schwenk)
 - **Updater im Spiel**: neue Versionen lädt das Spiel auf Wunsch selbst
 
 ## Arenen
@@ -74,7 +75,7 @@ Taucht nichts auf, hilft die Adresse, die beim Gastgeber in der Lobby steht. All
 
 ### Sprachchat
 
-Sobald ein Mitspieler da ist, hört ihr euch: in der Lobby, in der Werkstatt und in der Runde. Gesendet wird nur, wenn jemand spricht. Stumm schaltest du dich mit **M**, Select am Controller oder dem Mikrofonknopf, einzelne Mitspieler über den Lautsprecher neben dem Namen. In den Einstellungen lässt sich das Mikrofon ganz abstellen.
+Sobald ein Mitspieler da ist, hört ihr euch: in der Lobby, in der Werkstatt und in der Runde. Gesendet wird wahlweise per Spracherkennung (mit einstellbarer Schwelle und Pegeltest in den Einstellungen) oder per **Push-to-Talk** (**V**). Stumm schaltest du dich mit **M**, Select am Controller oder dem Mikrofonknopf, einzelne Mitspieler über den Lautsprecher neben dem Namen – auch mitten in der Partie über das Pause-Menü. In den Einstellungen lässt sich das Mikrofon ganz abstellen.
 
 Android fragt beim ersten Netzwerkspiel nach dem Mikrofon. Außerhalb von Netzwerkspielen bleibt es zu. Aufgenommen oder gespeichert wird nichts, der Ton geht nur über den Gastgeber an eure Runde und ist dabei nicht verschlüsselt. Mit Kopfhörern klingt es am besten.
 
@@ -108,16 +109,19 @@ Es gibt keinen Server dazwischen. Der Code enthält die Internetadresse des Gast
 | Spezialwaffe | Steuerkreuz hoch | F |
 | Waffe wechseln | LB | E |
 | Chat | Steuerkreuz runter | T |
-| Mikrofon an / aus | Select | M |
+| Mikrofon an / aus / Push-to-Talk | Select | M / V |
+| Kamera schwenken / Rückspiegel | rechter Stick / Stick drücken | Maus (optional) / C |
 
-Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
+Alle Tastatur-Tasten lassen sich in den Einstellungen frei belegen. Auf dem Touchscreen: links lenken und Gas geben, rechts schießen.
 
 ## Spielarten
 
 - **Jeder gegen jeden:** Wer zuletzt fährt, gewinnt. Oder alle steigen nach dem Totalschaden wieder ein, dann zählen nach 3, 5 oder 8 Minuten die Abschüsse.
-- **Bande gegen Bande:** Zwei Teams, kein Schaden unter Freunden, ebenfalls wahlweise mit Wiedereinstieg.
-- **Waffenleiter:** Alle starten mit derselben Waffe, jeder Abschuss bringt die nächste. Wer mit der achten und letzten trifft, gewinnt.
-- **Überfall:** Gemeinsam gegen immer größere Wellen. Fehlen Mitspieler, springt die KI ein. Wer ausfällt, ist zur nächsten Welle wieder dabei.
+- **Bande gegen Bande:** Zwei Teams (frei wählbar in der Lobby, mit Bandenfahnen am Wagen), kein Schaden unter Freunden, ebenfalls wahlweise mit Wiedereinstieg.
+- **Waffenleiter:** Alle starten mit derselben Waffe, jeder Abschuss bringt die nächste. Wer mit der achten und letzten (Sägewerfer) trifft, gewinnt.
+- **König der Düne:** Eine wandernde Zone in der Arena erobern und halten – wer zuerst 100 Punkte sammelt oder nach Ablauf der Zeit führt, gewinnt.
+- **Sprit-Raub:** Einen brennenden Spritkanister schnappen und gegen alle Verfolger verteidigen, bis die 100 Punkte voll sind.
+- **Überfall:** Gemeinsam gegen immer größere Wellen – jede vierte Welle rückt ein gepanzerter **Boss-Laster** mit Eskorte an. Fehlen Mitspieler, springt die KI ein. Wer ausfällt, ist zur nächsten Welle wieder dabei.
 
 ## Selbst bauen
 

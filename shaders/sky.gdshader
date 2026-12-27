@@ -33,8 +33,14 @@ void sky() {
 		float fires = 0.5 + 0.30 * sin(a * 2.0 + 1.0) + 0.18 * sin(a * 3.0 + 4.0) + 0.05 * sin(a * 7.0);
 		col += vec3(0.24, 0.085, 0.022) * night * smoothstep(-0.05, 1.05, fires) * exp(-h * 9.0);
 	}
-	col += halo * pow(s, 7.0) * 0.42 * (1.0 - h * 0.6);
-	vec3 disc = mix(vec3(1.0, 0.78, 0.46), vec3(0.16, 0.17, 0.19) * (0.6 + 0.8 * texture(grain, d.xy * 9.0).r), night);
+	col += halo * pow(s, 7.0) * 0.46 * (1.0 - h * 0.55);
+	// Zarte, langsam ziehende Höhenschleier fangen das Sonnenlicht
+	if (h > 0.02 && night < 0.5) {
+		vec2 drift = d.xz / (h + 0.18) * 0.09 + vec2(TIME * 0.0022, TIME * 0.0008);
+		float wisp = smoothstep(0.42, 0.78, texture(grain, drift).r) * smoothstep(0.02, 0.24, h) * (1.0 - smoothstep(0.55, 0.95, h));
+		col += mix(low * 0.14, halo * 0.28, pow(s, 3.0)) * wisp * (1.0 - storm);
+	}
+	vec3 disc = mix(vec3(1.0, 0.80, 0.50), vec3(0.16, 0.17, 0.19) * (0.6 + 0.8 * texture(grain, d.xy * 9.0).r), night);
 	col += disc * (smoothstep(0.9990, 0.9996, s) * 12.0 + pow(s, 200.0) * 1.8);
 	if (d.y < 0.0) {
 		col = mix(col, low * vec3(0.49, 0.48, 0.52), smoothstep(0.0, -0.2, d.y));

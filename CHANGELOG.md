@@ -1,5 +1,19 @@
 # Änderungen
 
+## 0.6.0 (in Arbeit)
+
+- Zwei neue Zielmodi: **König der Düne** (wandernde Eroberungszone) und **Sprit-Raub** (Spritkanister schnappen und verteidigen)
+- **Boss-Wellen im Überfall**: Jede vierte Welle bringt einen vergrößerten, schwer gepanzerten Boss-Laster mit eigenem Lebensbalken und Eskorte
+- **Probefahrt in der Werkstatt**: Das aktuelle Auto samt Ausbau direkt auf einer Teststrecke mit Zielwagen und Waffen-Reihe ausprobieren
+- **Werkstatt-Tiefe**: Wählbare Fahrzeug-Abstimmung (*Ausgewogen*, *Rammbock*, *Leichtbau*, *Waffenträger*) und kostenloses Zurücksetzen des Ausbaus pro Wagen
+- **Karriere & Arsenal**: Neue Seite für Gesamtstatistiken, Siege nach Arena, Meilensteine (schalten neue Aufkleber im Lack-Editor frei) und ein kompaktes Waffen-, Power-up- und Regel-Handbuch
+- **Pause-Menü & Zuschauer-Komfort**: Einstellungen und Spieler-Stummschalten direkt im laufenden Match; nach dem Ausscheiden lässt sich die Kamera zwischen den verbleibenden Fahrern umschalten
+- **Verbessertes Gefechts-HUD**: Schadensrichtungs-Bögen bei Treffern, blinkendes fehlendes Rad in der Fahrzeug-Silhouette, Tasten-Hinweise an den Waffenslots, besser lesbare Alternativschuss-Anzeige, Tacho bis 200 km/h, Ping-Anzeige und synchronisierte Waffen-Cooldowns für Multiplayer-Gäste
+- **Multiplayer & Sprachchat**: Teamwahl in der Lobby bei *Bande gegen Bande*, Bandenfahnen am Fahrzeug, Werkstatt-Status und Kick-Knopf für den Gastgeber, Zeit-Synchronisation gegen Drift bei Arena-Gefahren, Push-to-Talk, einstellbare Mikrofon-Schwelle und Live-Pegeltest
+- **Steuerung & Kamera**: Frei belegbare Tastatur-Tasten, einstellbare Lenkstärke, Stick-Totzone, Vibration an/aus und optionales Kamera-Schwenken per Maus oder rechtem Stick
+- **Realistischere Grafik & Beleuchtung**: AgX-Tonemapping, 4-stufige Kaskadenschatten bis 135 m, indirektes Licht (SSIL) & Spiegelungen (SSR) auf Stufe „Schön“, physikalischer Klarlack auf Lack/Glas, feines Salzkrusten-Glitzern, geschichtete Fels-Normalen, ziehende Höhenschleier am Himmel und dynamisches Turbo-Auspufflicht
+- **Smartere Beute, Waffenleiter & KI**: Volle Waffenslots ersetzen gezielt den Slot mit dem niedrigsten Munitionsanteil; KI-Fahrer haben eigene Persönlichkeiten je Fahrzeugtyp und spielen aktiv die Zielmodi; Waffenleiter endet jetzt mit dem Sägewerfer und wertet auch Fass-/Ramm-Abschüsse
+
 ## 0.5.0
 
 - Neues Fahrgefühl: Die Wagen beschleunigen gemächlicher, fahren langsamer und lenken weicher. Das Heck schiebt in Kurven nach, die Karosserie neigt sich, jedes Rad federt einzeln. Der Turbo ist jetzt der deutliche Schub

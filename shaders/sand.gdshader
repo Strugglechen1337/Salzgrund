@@ -68,7 +68,9 @@ void fragment() {
 	c = mix(c, mix(pan, soil * cf.rgb / 0.42, 0.28), a_salt);
 	bump = mix(bump, vec3(cn.x, 0.5, cn.y) * 2.0 - 1.0, a_salt);
 	shade = mix(shade, cn.b, a_salt);
-	rough = mix(rough, 0.74, a_salt);
+	// Feines Kristall-Glitzern auf trockener Salzkruste im Sonnenlicht
+	float crystal = smoothstep(0.74, 0.92, texture(grain, p * 3.7 + VIEW.xz * 0.15).b) * a_salt * (1.0 - far);
+	rough = mix(rough, 0.68 - 0.28 * crystal, a_salt);
 	if (road > 0.0) {
 		if (piste > 0.5) {
 			// Staubpiste: hell, glatt gefahren, die Steine liegen am Rand
@@ -112,10 +114,10 @@ void fragment() {
 	bump *= 1.0 - 0.5 * mark;
 	// Rund um Bauten liegt Dreck und kommt weniger Himmelslicht hin
 	c *= mix(vec3(1.0), vec3(0.40, 0.37, 0.36), under);
-	ALBEDO = c * mix(0.62, 1.0, shade);
-	AO = shade * (1.0 - 0.6 * under);
-	AO_LIGHT_AFFECT = 0.15;
-	ROUGHNESS = rough;
-	SPECULAR = 0.3;
-	NORMAL = normalize((VIEW_MATRIX * vec4(n + bump, 0.0)).xyz);
+	ALBEDO = c * mix(0.58, 1.0, shade);
+	AO = shade * (1.0 - 0.65 * under);
+	AO_LIGHT_AFFECT = 0.28;
+	ROUGHNESS = clamp(rough - 0.08 * clamp(mark, 0.0, 1.0), 0.35, 0.98);
+	SPECULAR = mix(0.28, 0.48, a_salt * 0.7 + road * 0.3);
+	NORMAL = normalize((VIEW_MATRIX * vec4(n + bump * (1.16 - 0.45 * far), 0.0)).xyz);
 }

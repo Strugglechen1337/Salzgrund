@@ -250,18 +250,26 @@ void fragment() {
 			r = mix(r, 0.7, crack);
 		}
 	}
-	ALBEDO = col * mix(0.45, 1.0, ao) * mix(1.0, fine.b, 0.6 * lc.w);
+	ALBEDO = col * mix(0.45, 1.0, ao) * mix(1.0, fine.b, 0.65 * lc.w);
 	METALLIC = m * (1.0 - d);
 	// Untergrenze: Spiegelnde Sonne läuft sonst über und strahlt als weißer Fleck
-	ROUGHNESS = clamp(mix(r, 0.95, d), 0.17 + 0.25 * smoothstep(15.0, 70.0, -VERTEX.z), 1.0);
+	ROUGHNESS = clamp(mix(r, 0.95, d), 0.14 + 0.24 * smoothstep(18.0, 80.0, -VERTEX.z), 1.0);
+	SPECULAR = id == 8 ? 0.85 : (id == 4 ? 0.20 : (id < 3 ? 0.58 : 0.42));
+	// Klarlack auf intaktem Autolack und Glas: realistischer Doppellack-Glanz ohne Plastik-Look
+	if ((id < 2 || id == 8) && burnt < 0.8) {
+		float coat_mask = (1.0 - chip) * (1.0 - rs) * (1.0 - d) * (1.0 - raw_) * (1.0 - burnt);
+		float gloss = clamp(1.0 - (la.y - 0.15) * 1.4, 0.0, 1.0);
+		CLEARCOAT = (id == 8 ? 0.95 : 0.72 * gloss) * coat_mask;
+		CLEARCOAT_ROUGHNESS = id == 8 ? 0.05 : clamp(0.08 + la.y * 0.28 + hurt * 0.35, 0.06, 0.65);
+	}
 	AO = ao;
-	AO_LIGHT_AFFECT = 0.35;
+	AO_LIGHT_AFFECT = 0.45;
 	EMISSION = base[id] * lb.w * (1.0 - burnt) * (1.0 - step(0.6, hurt) * step(0.5, a.r));
 	if (half_size.x > 0.0 && burnt < 1.0) {
-		// Aufhellung vom Boden und Himmelsglanz an den Kanten, damit Wagen auch im Gegenlicht Form behalten
-		float rim_ = pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 3.5);
-		vec3 sky_ = mix(vec3(0.55, 0.48, 0.40), vec3(0.62, 0.72, 0.85), smoothstep(-0.3, 0.6, normalize(wup).y));
-		EMISSION += (col * 0.13 + sky_ * rim_ * 0.16 * (1.0 - 0.6 * r)) * fill * ao * (1.0 - burnt);
+		// Dezenter Boden-/Himmels-Reflex statt flacher Aufhellung: Wagen wirken plastischer und schwerer
+		float rim_ = pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 4.0);
+		vec3 sky_ = mix(earth * 0.75, vec3(0.66, 0.76, 0.88), smoothstep(-0.25, 0.65, normalize(wup).y));
+		EMISSION += (col * 0.045 + sky_ * rim_ * 0.10 * (1.0 - 0.55 * r)) * fill * ao * (1.0 - burnt);
 	}
 	if (burnt > 0.0) {
 		EMISSION += vec3(1.0, 0.22, 0.03) * smoothstep(0.70, 0.80, a.r * 0.45 + b.r * 0.6 + sin(TIME * 2.0 + op.x * 3.0) * 0.02) * burnt * 0.9;
