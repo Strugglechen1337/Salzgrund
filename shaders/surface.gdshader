@@ -266,7 +266,7 @@ void fragment() {
 		col = mix(col, vec3(0.004), hole);
 		if (id == 8) {
 			// Glas: Risse, später herausgebrochen
-			float crack = smoothstep(0.10, 0.03, cell.b) * smoothstep(0.2, 0.45, hurt);
+			float crack = smoothstep(0.07, 0.015, cell.b) * smoothstep(0.2, 0.45, hurt) * 0.75;
 			col = mix(col, vec3(0.62, 0.68, 0.70), crack * (1.0 - burnt));
 			r = mix(r, 0.7, crack);
 			// Einschüsse: milchiger Kranz aus zersplittertem Glas um das Loch
