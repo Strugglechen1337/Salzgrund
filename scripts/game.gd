@@ -311,6 +311,12 @@ func _rehearse() -> void:
 	var motor := MeshInstance3D.new()
 	motor.mesh = Models.engine()
 	things.append(motor)
+	things.append(arms.puddle(1, at, 2.0))
+	things.append(arms.rope_node())
+	things.append(Vehicle.wanted_sign())
+	Fx.debris(probe, at, 3, Color.GRAY, 2.0, true)
+	Fx.debris(probe, at, 3, Color.GRAY, 2.0)
+	Fx.ring(probe, at, 3.0, Color(0.45, 0.75, 1.0, 0.5), 0.45)
 	for i in things.size():
 		things[i].position = at + side * (i % 9 - 4.0) + Vector3.UP * (i / 9 - 1.0)
 		probe.add_child(things[i])

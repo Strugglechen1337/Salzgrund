@@ -795,7 +795,7 @@ func e_rail(_vid: int, from: Vector3, to: Vector3) -> void:
 	Sfx.at("schiene", from, 3.0)
 
 
-func e_rope(a: int, b: int, t: float) -> void:
+func rope_node() -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	var c := CylinderMesh.new()
 	c.top_radius = 0.045
@@ -803,12 +803,18 @@ func e_rope(a: int, b: int, t: float) -> void:
 	c.height = 1.0
 	c.radial_segments = 6
 	c.rings = 0
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color("3a3632")
-	m.metallic = 0.7
-	m.roughness = 0.4
-	c.material = m
+	if _rope_mat == null:
+		_rope_mat = StandardMaterial3D.new()
+		_rope_mat.albedo_color = Color("3a3632")
+		_rope_mat.metallic = 0.7
+		_rope_mat.roughness = 0.4
+	c.material = _rope_mat
 	mi.mesh = c
+	return mi
+
+
+func e_rope(a: int, b: int, t: float) -> void:
+	var mi := rope_node()
 	add_child(mi)
 	ropes.append({"a": a, "b": b, "t": t, "node": mi, "tow": t > 4.0})
 	Sfx.at("kette", game.vehicles[b].global_position if game.vehicles.has(b) else Vector3.ZERO)
@@ -834,8 +840,12 @@ func e_field(id: int, pos: Vector3, r: float, t: float, by: int, team: int) -> v
 	Sfx.at("feuer", pos)
 
 
+static var _oil_mat: StandardMaterial3D
+static var _rope_mat: StandardMaterial3D
+
+
 ## Ölfleck: ein unregelmäßiger Fladen, der sich dem Boden anschmiegt.
-func e_oil(id: int, pos: Vector3, r: float, t: float, by: int, team: int) -> void:
+func puddle(id: int, pos: Vector3, r: float) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rnd := RandomNumberGenerator.new()
@@ -859,17 +869,23 @@ func e_oil(id: int, pos: Vector3, r: float, t: float, by: int, team: int) -> voi
 		var j := (i + 1) % n
 		for k in [0, 1 + i, 1 + j, 1 + i, 1 + n + i, 1 + n + j, 1 + i, 1 + n + j, 1 + j, 1 + n + i, 1 + 2 * n + i, 1 + 2 * n + j, 1 + n + i, 1 + 2 * n + j, 1 + n + j]:
 			st.add_index(k)
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.022, 0.016, 0.012, 0.985)
-	m.vertex_color_use_as_albedo = true
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.roughness = 0.2
-	m.metallic_specular = 0.45
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	st.set_material(m)
+	if _oil_mat == null:
+		_oil_mat = StandardMaterial3D.new()
+		_oil_mat.albedo_color = Color(0.022, 0.016, 0.012, 0.985)
+		_oil_mat.vertex_color_use_as_albedo = true
+		_oil_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_oil_mat.roughness = 0.2
+		_oil_mat.metallic_specular = 0.45
+		_oil_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(_oil_mat)
 	var mi := MeshInstance3D.new()
 	mi.mesh = st.commit()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func e_oil(id: int, pos: Vector3, r: float, t: float, by: int, team: int) -> void:
+	var mi := puddle(id, pos, r)
 	add_child(mi)
 	mi.global_position = pos
 	mi.scale = Vector3(0.2, 1.0, 0.2)

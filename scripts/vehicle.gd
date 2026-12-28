@@ -1038,13 +1038,7 @@ func _extras(dt: float) -> void:
 	var wanted: bool = game.mode == "kopfgeld" and game.bounty_target == vid and vid != game.local_vid
 	if wanted and wanted_fx == null:
 		wanted_fx = Node3D.new()
-		var sign := Sprite3D.new()
-		sign.texture = load("res://assets/icons/ziel.svg")
-		sign.pixel_size = 0.009
-		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		sign.modulate = Color("ff5a2a")
-		sign.shaded = false
-		wanted_fx.add_child(sign)
+		wanted_fx.add_child(wanted_sign())
 		wanted_fx.add_child(Fx.beacon(Color("ff4a1e")))
 		add_child(wanted_fx)
 	if wanted_fx:
@@ -1140,3 +1134,14 @@ func use_ammo(n: int) -> void:
 	if slots[slot][1] <= 0:
 		slots.remove_at(slot)
 		slot = 0 if slots.is_empty() else slot % slots.size()
+
+
+## Zielscheibe über dem Wagen, auf den das Kopfgeld steht.
+static func wanted_sign() -> Sprite3D:
+	var sign := Sprite3D.new()
+	sign.texture = load("res://assets/icons/ziel.svg")
+	sign.pixel_size = 0.009
+	sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	sign.modulate = Color("ff5a2a")
+	sign.shaded = false
+	return sign
