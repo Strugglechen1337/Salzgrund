@@ -14,6 +14,8 @@ const PAINTS: Array[Dictionary] = [
 	{"name": "Flammenritt", "need": 1050, "lack": "1a1a1d", "lack2": "8a2a1c", "accent": "e2561a", "pattern": 5},
 	{"name": "Raubkatze", "need": 1400, "lack": "c46a26", "lack2": "1d1714", "accent": "17110e", "pattern": 6},
 	{"name": "Blattgold", "need": 2000, "lack": "d9a437", "lack2": "2a211c", "pattern": 7},
+	{"name": "Blutgeld", "need": 2500, "lack": "5f1116", "lack2": "171718", "accent": "e4ba65", "pattern": 1},
+	{"name": "Wüstensturm", "need": 3000, "lack": "c09a65", "lack2": "382e27", "accent": "e4c990", "pattern": 2},
 ]
 const EXTRAS: Array[Dictionary] = [
 	{"name": "Ohne", "need": 0},
@@ -58,6 +60,8 @@ const MILESTONES: Array[Dictionary] = [
 	{"id": "kanister", "name": "Sprit-Baron", "text": "Eine Runde Sprit-Raub gewinnen", "sticker": "haken"},
 	{"id": "leiter", "name": "Waffenmeister", "text": "Die Waffenleiter abschließen", "sticker": "saege"},
 	{"id": "kills50", "name": "Dauerbrenner", "text": "Insgesamt 50 Abschüsse erzielen", "sticker": "drohne"},
+	{"id": "bounty", "name": "Kopfgeldjäger", "text": "Eine Kopfgeld-Runde gewinnen", "sticker": "ziel"},
+	{"id": "revenge", "name": "Revanche", "text": "In einer Runde Revanche nehmen", "sticker": "revanche"},
 	{"id": "challenger", "name": "Herausforderungs-Meister", "text": "Alle 6 Solo-Herausforderungen abschließen", "sticker": "schild"},
 ]
 
@@ -195,8 +199,8 @@ static func swatch(kind: int, paint: int) -> Array[Color]:
 
 
 ## row: Abschüsse, Schaden, Eingesteckt, Fundstücke, beste Kette, Strecke. Liefert [Schrott, neu Freigeschaltetes].
-static func earn(row: Array, won: bool, wave: int, diff: int, mode := "", arena_id := "", car_kind := -1, killed_boss := false) -> Array:
-	var got := roundi((20.0 + row[1] / 8.0 + row[0] * 25.0 + (50.0 if won else 0.0) + wave * 15.0) * [0.8, 1.0, 1.25][diff])
+static func earn(row: Array, won: bool, wave: int, diff: int, mode := "", arena_id := "", car_kind := -1, killed_boss := false, bounty_points := 0, revenge := 0) -> Array:
+	var got := roundi((20.0 + row[1] / 8.0 + row[0] * 25.0 + (50.0 if won else 0.0) + wave * 15.0 + bounty_points * 5.0) * [0.8, 1.0, 1.25][diff]) + revenge * 15
 	var fresh: Array[String] = []
 	for list: Array[Dictionary] in [PAINTS, EXTRAS]:
 		for e in list:
@@ -225,6 +229,8 @@ static func earn(row: Array, won: bool, wave: int, diff: int, mode := "", arena_
 		"kanister": won and mode == "kanister",
 		"leiter": won and mode == "leiter",
 		"kills50": kills >= 50,
+		"bounty": won and mode == "kopfgeld",
+		"revenge": revenge > 0,
 	}
 	for m in MILESTONES:
 		if checks.get(m.id, false) and not unlocked.get(m.id, false):

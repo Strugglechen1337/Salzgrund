@@ -104,7 +104,7 @@ func ui(sound: String, db := -4.0) -> void:
 
 
 ## Eigener Motor mit angedeuteten Gängen, dazu Turbo und quietschende Reifen.
-func drive(kind: int, speed: float, gas: float, turbo: bool, sliding: bool) -> void:
+func drive(kind: int, speed: float, gas: float, turbo: bool, sliding: bool, damage: float = 0.0) -> void:
 	var s: AudioStream = bank.get("motor%d" % Vehicle.MOTOR[kind])
 	if engine.stream != s:
 		engine.stream = s
@@ -113,7 +113,7 @@ func drive(kind: int, speed: float, gas: float, turbo: bool, sliding: bool) -> v
 	var gear := minf(speed * 3.4, 3.99)
 	var want := 0.72 + 0.16 * floorf(gear) + 0.62 * fposmod(gear, 1.0) if speed > 0.03 else 0.62 + gas * 0.25
 	_rev = lerpf(_rev, want + (0.18 if turbo else 0.0), 0.16)
-	engine.pitch_scale = maxf(0.3, _rev)
+	engine.pitch_scale = maxf(0.3, _rev * (1.0 - clampf(damage, 0.0, 1.0) * 0.12) + sin(Time.get_ticks_msec() * 0.025) * maxf(0.0, damage - 0.4) * 0.08)
 	engine.volume_db = -14.0 + gas * 3.5 + speed * 2.0 + gain()
 	_fade(squeal, -13.0 if sliding else -80.0)
 	_fade(boost, -9.0 if turbo else -80.0)

@@ -80,7 +80,7 @@ const ARENAS: Array[Dictionary] = [
 	{"id": "canyon", "name": "Roter Canyon", "text": "Tafelberge, Felsbögen und Staubpisten. Wer oben auf dem Plateau steht, hat das Sagen."},
 	{"id": "hafen", "name": "Schiffsfriedhof", "text": "Ein zerbrochener Rost-Frachter im trockenen Meeresboden: befahrbarer Rumpf, Container-Gassen und Hafenkräne."},
 ]
-const MODES := {"gefecht": "Jeder gegen jeden", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "zone": "König der Düne", "kanister": "Sprit-Raub", "konvoi": "Konvoi", "wellen": "Überfall (gemeinsam)"}
+const MODES := {"gefecht": "Jeder gegen jeden", "kopfgeld": "Kopfgeld", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "zone": "König der Düne", "kanister": "Sprit-Raub", "konvoi": "Konvoi", "wellen": "Überfall (gemeinsam)"}
 const TIMES: Array[String] = ["Standard", "Mittag", "Abendrot", "Nacht"]
 const MUTATORS: Array[Dictionary] = [
 	{"name": "Aus", "text": "Klassische Salzgrund-Regeln."},

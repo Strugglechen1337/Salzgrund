@@ -8,6 +8,7 @@ var layer: CanvasLayer
 var hud: Hud
 var controls: Controls
 var stage: Node3D
+var favorites: Array = [{}, {}, {}]
 var model: Node3D
 var stage_cam: Camera3D
 var stage_place := ""
@@ -108,6 +109,11 @@ func in_match() -> bool:
 func _load() -> void:
 	var c := ConfigFile.new()
 	if c.load(CFG) == OK:
+		var saved_favorites: Variant = c.get_value("me", "favorites", [])
+		if saved_favorites is Array:
+			for i in mini(3, saved_favorites.size()):
+				if saved_favorites[i] is Dictionary:
+					favorites[i] = saved_favorites[i]
 		Net.me.name = str(c.get_value("me", "name", "Spieler"))
 		Net.me.kind = clampi(int(c.get_value("me", "kind", 1)), 0, Data.VEHICLES.size() - 1)
 		Garage.scrap = maxi(0, int(c.get_value("werkstatt", "schrott", 0)))
@@ -199,6 +205,7 @@ func _graphics() -> void:
 func _save() -> void:
 	var c := ConfigFile.new()
 	c.load(CFG)
+	c.set_value("me", "favorites", favorites)
 	c.set_value("me", "name", Net.me.name)
 	c.set_value("me", "kind", Net.me.kind)
 	c.set_value("me", "paint", Net.me.paint)
@@ -590,6 +597,33 @@ func _car_card(right: float) -> void:
 	sp.add_child(ic)
 	sp.add_child(text)
 	box.add_child(sp)
+	var favorites_row := HBoxContainer.new()
+	box.add_child(favorites_row)
+	for slot in 3:
+		var choose := Ui.button("★ %d" % (slot + 1), func() -> void:
+			var saved: Dictionary = favorites[slot]
+			if saved.is_empty():
+				return
+			var k := clampi(int(saved.get("kind", 0)), 0, Data.VEHICLES.size() - 1)
+			Net.me.kind = k
+			var paint := clampi(int(saved.get("paint", 0)), 0, Garage.PAINTS.size() - 1)
+			var extra := clampi(int(saved.get("extra", 0)), 0, Garage.EXTRAS.size() - 1)
+			Net.me.paint = paint if Garage.open(Garage.PAINTS, paint) else 0
+			Net.me.extra = extra if Garage.open(Garage.EXTRAS, extra) else 0
+			Garage.tunes[k] = clampi(int(saved.get("tune", 0)), 0, Data.TUNES.size() - 1)
+			Livery.select_slot(k, int(saved.get("livery", 0)))
+			fresh_card.call()
+			_show_model()
+			_save()
+			Net.changed_me(), 0)
+		choose.tooltip_text = "Load favorite %d" % (slot + 1) if Lang.code == "en" else "Favorit %d laden" % (slot + 1)
+		favorites_row.add_child(choose)
+		var save_favorite := Ui.button("+", func() -> void:
+			var k: int = Net.me.kind
+			favorites[slot] = {"kind": k, "paint": Net.me.paint, "extra": Net.me.extra, "tune": Garage.tunes[k], "livery": Livery.active_slot[k]}
+			_save(), 0)
+		save_favorite.tooltip_text = "Save favorite %d" % (slot + 1) if Lang.code == "en" else "Favorit %d speichern" % (slot + 1)
+		favorites_row.add_child(save_favorite)
 	fresh_card = func() -> void:
 		var d: Dictionary = Data.VEHICLES[Net.me.kind]
 		name_label.text = d.name.to_upper()
@@ -663,7 +697,7 @@ func _match_options(box: Container, bots_text: String) -> void:
 	var later := []  # Liste, weil Lambdas Zuweisungen von außen nicht sehen
 	var fits := func() -> void:
 		# Leiter läuft immer weiter, Überfall belebt zur nächsten Welle, Zielmodi haben Zeitlimit
-		var free: bool = Net.settings.mode in ["gefecht", "banden", "zone", "kanister", "konvoi"]
+		var free: bool = Net.settings.mode in ["gefecht", "banden", "zone", "kanister", "konvoi", "kopfgeld"]
 		later[0].disabled = not free
 		later[0].modulate.a = 1.0 if free else 0.4
 	var kind := _option(place, "Modus", Data.MODES.values(), modes.find(Net.settings.mode), func(i: int) -> void:
@@ -1497,6 +1531,7 @@ func _handbook(tab_idx := 0) -> void:
 			"• Waffenkombo (bis 4×): Triffst du denselben Gegner kurz hintereinander mit verschiedenen Waffen, wächst der Schaden und lädt deinen Turbo auf.",
 			"• Wrack-Finisher: Ausgefallene Wagen brennen kurz aus – zerlegst du das Wrack komplett, wirft es drei Fundstücke ab.",
 			"• Zonen-Schaden & Räder: Treffer am Motor bremsen dich, dauerhafter Schaden an einer Ecke reißt das Rad ab. Eine Reparatur bringt es zurück.",
+			"• Kopfgeld: Abschüsse bringen Punkte. Auf den ersten erfolgreichen Fahrer wird ein Kopfgeld ausgesetzt. Wer ihn erwischt oder 45 Sekunden überlebt, kassiert die Prämie.",
 			"• Drift & Turbo: Driften lädt den Turbo deutlich schneller. In der Werkstatt kannst du Ausbauten jederzeit ohne Verlust zurücksetzen.",
 		]:
 			var tl := Ui.label(tip, 14, Ui.SAND)
@@ -1808,7 +1843,7 @@ func _ended(title: String, won: bool) -> void:
 	if mine.size() == 6:
 		var arena_id: String = Data.ARENAS[clampi(int(game.cfg.get("arena", 0)), 0, Data.ARENAS.size() - 1)].id
 		var my_v: Vehicle = game.me()
-		reward = Garage.earn(mine, won, game.wave, game.difficulty, game.mode, arena_id, my_v.kind if my_v else -1, game.boss_killed)
+		reward = Garage.earn(mine, won, game.wave, game.difficulty, game.mode, arena_id, my_v.kind if my_v else -1, game.boss_killed, int(game.bounty_scores.get(game.local_vid, 0)) if game.mode == "kopfgeld" else 0, int(game.revenge_count.get(game.local_vid, 0)))
 		_save()
 	var ch_id := Challenges.active_id
 	var ch_bonus := 0
@@ -1826,9 +1861,7 @@ func _ended(title: String, won: bool) -> void:
 	box.add_child(t)
 	var list: Array = game.vehicles.values()
 	list = list.filter(func(v: Vehicle) -> bool: return game.tally.has(v.vid))
-	list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return game.score(a.team) > game.score(b.team) if game.mode in ["zone", "kanister"] else (a.rung > b.rung or a.rung == b.rung and a.kills > b.kills or (a.rung == b.rung and a.kills == b.kills and game.tally[a.vid][1] > game.tally[b.vid][1])))
-	if Net.cup_active and Net.is_host():
-		Net.record_cup(list)
+	list.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return game.score(a.team) > game.score(b.team) if game.mode in ["zone", "kanister", "kopfgeld"] else (a.rung > b.rung or a.rung == b.rung and a.kills > b.kills or (a.rung == b.rung and a.kills == b.kills and game.tally[a.vid][1] > game.tally[b.vid][1])))
 	var prizes := Garage.awards(game.tally)
 	var grid := GridContainer.new()
 	grid.columns = 8
@@ -1848,6 +1881,17 @@ func _ended(title: String, won: bool) -> void:
 			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			grid.add_child(n)
 		grid.add_child(Ui.label(Lang.t(prizes.get(v.vid, "")), 16, Ui.RUST.lightened(0.25)))
+	var weapon_report: Dictionary = game.weapon_damage.get(game.local_vid, {})
+	if not weapon_report.is_empty():
+		var weapons := weapon_report.keys()
+		weapons.sort_custom(func(a, b) -> bool: return float(weapon_report[a]) > float(weapon_report[b]))
+		var parts: Array[String] = []
+		for w in weapons.slice(0, 4):
+			var weapon_name: String = Lang.t(Data.WEAPONS[int(w)].name) if int(w) >= 0 and int(w) < Data.WEAPONS.size() else ("Other" if Lang.code == "en" else "Sonstiges")
+			parts.append("%s %d" % [weapon_name, roundi(float(weapon_report[w]))])
+		var report := Ui.label(("Damage: " if Lang.code == "en" else "Schaden: ") + ", ".join(parts), 15, Ui.SAND)
+		report.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(report)
 	if not game.match_highlights.is_empty():
 		var hl := Ui.label("  ·  ".join(game.match_highlights), 15, Ui.AMBER)
 		hl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1872,8 +1916,8 @@ func _ended(title: String, won: bool) -> void:
 			Sfx.ui("fund", -2.0)
 	if Net.cup_active:
 		var stand := Net.cup_points.keys()
-		stand.sort_custom(func(a: String, b: String) -> bool: return int(Net.cup_points[a]) > int(Net.cup_points[b]))
-		var top_str := ", ".join(stand.slice(0, 4).map(func(n: String) -> String: return "%s %d" % [n, int(Net.cup_points[n])]))
+		stand.sort_custom(func(a, b) -> bool: return int(Net.cup_points[a]) > int(Net.cup_points[b]))
+		var top_str := ", ".join(stand.slice(0, 4).map(func(n) -> String: return "%s %d" % [Net.cup_names.get(n, str(n)), int(Net.cup_points[n])]))
 		var final := Net.cup_round >= Data.CUP_MODES.size()
 		var cl := Ui.label(("POKAL-ENDSTAND: " if final else "Pokal nach Runde %d/%d: " % [Net.cup_round, Data.CUP_MODES.size()]) + top_str, 17, Ui.AMBER)
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

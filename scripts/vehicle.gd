@@ -948,7 +948,7 @@ func _process(dt: float) -> void:
 	var near: bool = vid != game.local_vid and state == ALIVE
 	_loop(motor, "motor%d" % MOTOR[kind], near, -7.0)
 	if near:
-		motor.pitch_scale = 0.75 + clampf(absf(vf) / Data.FAST, 0.0, 1.3)
+		motor.pitch_scale = (0.75 + clampf(absf(vf) / Data.FAST, 0.0, 1.3)) * (1.0 - clampf(engine_hurt(), 0.0, 1.0) * 0.12)
 
 
 func silence() -> void:

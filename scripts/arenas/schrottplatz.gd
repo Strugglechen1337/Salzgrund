@@ -14,6 +14,7 @@ var clock := 0.0
 var hit_beat := -1
 var drop_beat := -1
 var warned := -1
+var magnet_warned := -1
 var marks: Array[float] = []
 
 
@@ -292,6 +293,18 @@ func _haul(game: Node3D) -> void:
 	load_.position = p + Vector3(x - sin(sway) * 6.0 * float(high > 3.0), high, 0)
 	load_.rotation = Vector3(0, 0.5 + beat * 1.3 + (1.3 * smoothstep(3.4, 7.5, t)), sway)
 	var land := p + Vector3(x, 0.2, 0)
+	# Der Magnet zieht für kurze Zeit nahe Fahrzeuge heran.
+	if game and game.running and game.host():
+		if t > 0.5 and magnet_warned != beat:
+			magnet_warned = beat
+			game.ev("say", ["FUNK: Magnetkran lädt – Abstand halten!"])
+		if t > 2.5 and t < 5.5:
+			for v: Vehicle in game.vehicles.values():
+				var pull := land - v.global_position
+				pull.y = 0.0
+				var distance := pull.length()
+				if v.state == Vehicle.ALIVE and distance > 1.0 and distance < 13.0:
+					v.apply_central_force(pull.normalized() * v.mass * 8.0 * (1.0 - distance / 13.0))
 	if t > 7.7 and warned != beat:
 		warned = beat
 		if game and game.running:

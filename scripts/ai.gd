@@ -210,8 +210,10 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 		d *= 0.75 if o.vid == v.ai.get("last", -1) else 1.0
 		if o.state == Vehicle.WRECK:
 			d *= 0.8 if not v.slots.is_empty() else 3.0
-		if not game.mode in ["gefecht", "leiter"]:
+		if not game.mode in ["gefecht", "leiter", "kopfgeld"]:
 			d *= _pressure(v, o, game)
+		if game.mode == "kopfgeld" and o.vid == game.bounty_target:
+			d *= 0.4
 		if game.mode == "kanister" and o.carrier:
 			d *= 0.35
 		if o.convoy:
@@ -297,7 +299,7 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 		a.goal = game.nav.random_spot() if game.nav else Vector3(randf_range(-80, 80), 0, randf_range(-80, 80))
 		# Zwischen den Wellen bei den Mitspielern bleiben
 		for m: Vehicle in game.vehicles.values():
-			if m != v and m.team == v.team and m.peer != 0 and m.state == Vehicle.ALIVE and not game.mode in ["gefecht", "leiter"]:
+			if m != v and m.team == v.team and m.peer != 0 and m.state == Vehicle.ALIVE and not game.mode in ["gefecht", "leiter", "kopfgeld"]:
 				a.goal = m.global_position + m.global_basis.x * (14.0 if v.vid % 2 else -14.0)
 				break
 
@@ -317,7 +319,7 @@ static func _pressure(v: Vehicle, o: Vehicle, game: Node3D) -> float:
 
 ## Eine Reparatur bleibt liegen, wenn ein Kamerad in der Nähe sie nötiger hat.
 static func _weaker_mate(v: Vehicle, pos: Vector3, game: Node3D) -> bool:
-	if game.mode in ["gefecht", "leiter"]:
+	if game.mode in ["gefecht", "leiter", "kopfgeld"]:
 		return false
 	for m: Vehicle in game.vehicles.values():
 		if m != v and m.team == v.team and m.state == Vehicle.ALIVE and m.armor / m.armor_max < v.armor / v.armor_max - 0.08 and m.global_position.distance_to(pos) < 35.0:
@@ -400,7 +402,7 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 
 ## Steht ein Kamerad in der Schusslinie, wird keine Rakete verschwendet.
 static func _mate_ahead(v: Vehicle, dist: float, game: Node3D) -> bool:
-	if game.mode in ["gefecht", "leiter"]:
+	if game.mode in ["gefecht", "leiter", "kopfgeld"]:
 		return false
 	for m: Vehicle in game.vehicles.values():
 		if m == v or m.team != v.team or m.state == Vehicle.DEAD:

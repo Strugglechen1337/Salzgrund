@@ -4,6 +4,17 @@ class_name Lang
 static var code := "de"  # "de" oder "en"
 
 const EN := {
+	"Kopfgeld": "Bounty",
+	"KOPFGELD: Überlebt! Prämie gesichert.": "BOUNTY: Survived! Reward secured.",
+	"KOPFGELD: %s kassiert %d Punkte!": "BOUNTY: %s collects %d points!",
+	"KOPFGELD auf %s!": "BOUNTY on %s!",
+	"REVANCHE! +15 Schrott": "REVENGE! +15 scrap",
+	"FUNK: Magnetkran lädt – Abstand halten!": "RADIO: Magnet crane charging – keep clear!",
+	"Kopfgeldjäger": "Bounty Hunter",
+	"Eine Kopfgeld-Runde gewinnen": "Win a bounty match",
+	"In einer Runde Revanche nehmen": "Take revenge during a match",
+	"Blutgeld": "Blood Money",
+	"Wüstensturm": "Desert Storm",
 	# Hauptmenü & Navigation
 	"Gegen die KI": "Solo vs. AI",
 	"Herausforderungen": "Challenges",

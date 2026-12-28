@@ -84,6 +84,13 @@ var heat := 0.0  # wie heftig gerade gekämpft wird, steuert die Musik
 var told_at := 0
 var count_shown := 0
 var spec_vid := -1  # wem man nach dem Ausscheiden zuschaut
+var bounty_target := -1
+var bounty_value := 0
+var bounty_remaining := 0.0
+var last_killer := {}
+var revenge_count := {}
+var weapon_damage := {}  # Fahrzeugnummer -> Waffe -> Schaden
+var bounty_scores := {}
 var boss_killed := false
 var kill_by := -1  # Abschuss-Rückblick: wer hat uns erledigt
 var kill_weapon := -1
@@ -418,6 +425,13 @@ func clear() -> void:
 	local_swaps = 0
 	spec_vid = -1
 	boss_killed = false
+	bounty_target = -1
+	bounty_value = 0
+	bounty_remaining = 0.0
+	bounty_scores = {}
+	weapon_damage = {}
+	last_killer = {}
+	revenge_count = {}
 	kill_by = -1
 	kill_weapon = -1
 	kill_cam_t = 0.0
@@ -794,6 +808,8 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 		_note(v.vid, 2, minf(amount, v.armor))
 		if a and a != v:
 			_note(by, 1, minf(amount, v.armor))
+			var damage_by_weapon: Dictionary = weapon_damage.get_or_add(by, {})
+			damage_by_weapon[weapon] = float(damage_by_weapon.get(weapon, 0.0)) + minf(amount, v.armor)
 		v.armor -= amount
 		if v.convoy and v.armor > 0.0:
 			var frac := v.armor / v.armor_max
@@ -820,6 +836,8 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 			if mode == "kanister" and canister_by == v.vid:
 				_drop_canister(arms.floor_at(v.global_position) + Vector3.UP * 1.2)
 			ev("state", [v.vid, Vehicle.WRECK, by, weapon])
+			if mode == "kopfgeld":
+				_bounty_kill(a, v)
 			if mode == "leiter" and a and a != v and a.rung < Data.LADDER.size() and weapon in [Data.LADDER[a.rung], Arsenal.BURN, Arsenal.AROUND, Arsenal.RAM]:
 				if a.rung == Data.LADDER.size() - 1:
 					a.rung += 1
@@ -918,7 +936,14 @@ func _rules(dt: float) -> void:
 	if storm_wait <= 0.0:
 		storm_wait = arena.look.storm_every
 		ev("storm", [])
-	if mode in ["gefecht", "banden", "zone", "kanister", "konvoi"]:
+	if mode == "kopfgeld" and bounty_target >= 0:
+		bounty_remaining -= dt
+		if bounty_remaining <= 0.0:
+			var scores := bounty_scores.duplicate()
+			scores[bounty_target] = int(scores.get(bounty_target, 0)) + bounty_value
+			ev("bounty_notice", ["KOPFGELD: Überlebt! Prämie gesichert.", []])
+			ev("bounty", [-1, 0, 0.0, scores])
+	if mode in ["gefecht", "banden", "zone", "kanister", "konvoi", "kopfgeld"]:
 		supply_wait -= dt
 		if supply_wait <= 0.0:
 			supply_wait = 58.0
@@ -976,10 +1001,48 @@ func _rules(dt: float) -> void:
 			_finish("%s gewinnt!" % (Net.GANGS[w.team] if mode == "banden" else w.pname), w.team)
 
 
+
+func _bounty_kill(killer: Vehicle, victim: Vehicle) -> void:
+	var scores := bounty_scores.duplicate()
+	var target := bounty_target
+	var value := bounty_value
+	var remaining := bounty_remaining
+	if killer != null and killer != victim:
+		scores[killer.vid] = int(scores.get(killer.vid, 0)) + 1
+		if victim.vid == target:
+			scores[killer.vid] += value
+			ev("bounty_notice", ["KOPFGELD: %s kassiert %d Punkte!", [killer.pname, value]])
+			target = -1
+		if killer.vid == target:
+			value += 1
+		if target < 0:
+			target = killer.vid
+			value = 3
+			remaining = 45.0
+			ev("bounty_notice", ["KOPFGELD auf %s!", [killer.pname]])
+	elif victim.vid == target:
+		target = -1
+		value = 0
+		remaining = 0.0
+	ev("bounty", [target, value, remaining, scores])
+
+
+func e_bounty_notice(message: String, args: Array) -> void:
+	e_say(Lang.t(message) % args if not args.is_empty() else Lang.t(message))
+
+
+func e_bounty(target: int, value: int, remaining: float, scores: Dictionary) -> void:
+	bounty_target = target
+	bounty_value = value
+	bounty_remaining = remaining
+	bounty_scores = scores.duplicate()
+
 ## Punkte je Seite: Zielpunkte in Zone/Sprit-Raub, Sprossen auf der Leiter, sonst Abschüsse.
 func score(team: int) -> float:
 	if mode in ["zone", "kanister"]:
 		return float(obj_scores.get(team, 0.0))
+	if mode == "kopfgeld":
+		return float(bounty_scores.get(team, 0))
 	var sum := 0.0
 	for v: Vehicle in vehicles.values():
 		if v.team == team:
@@ -1206,7 +1269,11 @@ func _finish(title: String, team: int) -> void:
 		hi.append("Knappstes Überleben: %s (%d HP)" % [closest_hp[0], maxi(1, int(closest_hp[1]))])
 	if wheels_torn > 0:
 		hi.append("Abgerissene Räder in dieser Runde: %d" % wheels_torn)
-	ev("end", [title, team, table, hi])
+	if Net.cup_active:
+		var ranking: Array = vehicles.values().filter(func(v: Vehicle) -> bool: return table.has(v.vid))
+		ranking.sort_custom(func(a: Vehicle, b: Vehicle) -> bool: return score(a.team) > score(b.team))
+		Net.record_cup(ranking)
+	ev("end", [title, team, table, hi, boss_killed, Net.cup_points, Net.cup_names, weapon_damage])
 
 
 func _note(vid: int, what: int, amount: float) -> void:
@@ -1513,6 +1580,12 @@ func e_state(vid: int, st: int, by: int, weapon: int) -> void:
 		boom(v.global_position, 5.0)
 		if killer and killer != v:
 			killer.kills += 1
+			if int(last_killer.get(killer.vid, -1)) == vid:
+				revenge_count[killer.vid] = int(revenge_count.get(killer.vid, 0)) + 1
+				last_killer.erase(killer.vid)
+				if killer.vid == local_vid:
+					feed.emit(Lang.t("REVANCHE! +15 Schrott"), Color("ffbf5b"))
+			last_killer[vid] = killer.vid
 		if by == local_vid and vid != local_vid:
 			punch(1.0)
 			Sfx.ui("abschuss", -3.0)
@@ -1566,8 +1639,13 @@ func e_storm() -> void:
 	Sfx.ui("sirene", -1.0)
 
 
-func e_end(title: String, team: int, table: Dictionary, hi: Array = []) -> void:
+func e_end(title: String, team: int, table: Dictionary, hi: Array = [], defeated_boss: bool = false, cup_scores: Dictionary = {}, cup_drivers: Dictionary = {}, damage_report: Dictionary = {}) -> void:
 	over = true
+	boss_killed = defeated_boss
+	weapon_damage = damage_report.duplicate(true)
+	if Net.cup_active:
+		Net.cup_points = cup_scores.duplicate()
+		Net.cup_names = cup_drivers.duplicate()
 	tally = table
 	match_highlights.assign(hi)
 	var m := me()
@@ -1647,7 +1725,7 @@ func _process(dt: float) -> void:
 		canister_fx.rotation.y += dt * 2.2
 		canister_fx.position.y = canister_pos.y + sin(Time.get_ticks_msec() * 0.004) * 0.25
 	if v.vid == local_vid and v.state == Vehicle.ALIVE:
-		Sfx.drive(v.kind, clampf(absf(v.speed_fwd()) / Data.FAST, 0.0, 1.3), absf(v.throttle), v.turbo_on, v.drifting and (not v.sim or v.grounded > 1))
+		Sfx.drive(v.kind, clampf(absf(v.speed_fwd()) / Data.FAST, 0.0, 1.3), absf(v.throttle), v.turbo_on, v.drifting and (not v.sim or v.grounded > 1), v.engine_hurt())
 	else:
 		Sfx.engine_off()
 	var here := v.shown()

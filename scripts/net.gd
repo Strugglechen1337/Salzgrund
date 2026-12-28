@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND16"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND17"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
@@ -25,7 +25,9 @@ var in_match := false
 var last_cfg := {}  # laufende Runde, für Nachzügler (Drop-in-Zuschauen)
 var cup_active := false
 var cup_round := 0  # 1..3
-var cup_points := {}  # Name -> Pokalpunkte
+var cup_points := {}  # Fahrzeugnummer -> Pokalpunkte
+var cup_names := {}
+var cup_roster: Array[Dictionary] = []
 var ping_ms := 0  # eigener Ping zum Gastgeber
 var pings := {}  # Peer -> ms (Gastgeber)
 var _ping_t := 0.0
@@ -409,6 +411,16 @@ func start_match() -> void:
 	if mode == "konvoi":
 		roster.append({"vid": roster.size(), "peer": 0, "kind": 3, "paint": 5, "extra": 3, "name": "KONVOI-LASTER", "team": 1, "convoy": true,
 			"ups": Garage.random_ups(mini(35, roundi(level * 0.9 + 12))) if tuned else Garage.random_ups(10), "tune": 1})
+	if cup_active:
+		if cup_round == 1:
+			cup_roster = roster.duplicate(true)
+		else:
+			roster = cup_roster.duplicate(true)
+			# Abwesende Teilnehmer werden durch KI ersetzt, damit das Laden nicht wartet.
+			if online:
+				for entry: Dictionary in roster:
+					if entry.peer != 0 and not players.has(entry.peer):
+						entry.peer = 0
 	for i in roster.size():
 		if mode == "wellen":
 			roster[i].team = 1
@@ -421,7 +433,7 @@ func start_match() -> void:
 		where = (_last_arena + 1 + randi() % (Data.ARENAS.size() - 1)) % Data.ARENAS.size() if _last_arena >= 0 else randi() % Data.ARENAS.size()
 	_last_arena = where
 	var back_min: int = {"wellen": 0, "leiter": 10}.get(mode, int(settings.get("back", 0)))
-	if mode in ["zone", "kanister", "konvoi"] and back_min <= 0:
+	if mode in ["zone", "kanister", "konvoi", "kopfgeld"] and back_min <= 0:
 		back_min = 4 if mode == "konvoi" else 5
 	var cup_info := {"active": cup_active, "round": cup_round, "points": cup_points.duplicate()} if cup_active else {}
 	var mut: int = clampi(int(settings.get("mutator", 0)), 0, Data.MUTATORS.size() - 1)
@@ -476,6 +488,8 @@ func start_cup() -> void:
 	cup_active = true
 	cup_round = 1
 	cup_points.clear()
+	cup_names.clear()
+	cup_roster.clear()
 	settings.mode = Data.CUP_MODES[0]
 	settings.arena = -1
 	if int(settings.get("back", 0)) <= 0:
@@ -499,8 +513,9 @@ func record_cup(ranked: Array) -> void:
 		return
 	var pts := [10, 6, 4, 3, 2, 1, 0, 0]
 	for i in mini(ranked.size(), pts.size()):
-		var pname: String = ranked[i].pname
-		cup_points[pname] = int(cup_points.get(pname, 0)) + pts[i]
+		var id: int = ranked[i].vid
+		cup_names[id] = ranked[i].pname
+		cup_points[id] = int(cup_points.get(id, 0)) + pts[i]
 
 
 ## Solo-Probefahrt direkt aus der Werkstatt: eigenes Auto samt aktuellem Ausbau gegen Ziel-Attrappen.
@@ -522,6 +537,11 @@ func start_probe() -> void:
 func _begin(cfg: Dictionary) -> void:
 	in_match = true
 	me.ready = false
+	var cup: Dictionary = cfg.get("cup", {})
+	cup_active = bool(cup.get("active", false))
+	cup_round = int(cup.get("round", 0))
+	if not is_host():
+		cup_points = cup.get("points", {}).duplicate()
 	begin.emit(cfg)
 
 

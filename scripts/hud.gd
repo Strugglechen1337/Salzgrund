@@ -604,6 +604,8 @@ func _radar(v: Vehicle) -> void:
 		draw_circle(c + d, rad + 1.5, Color("17130f"))
 		var dot_c := Color("8d867a") if o.state == Vehicle.WRECK else (Ui.AMBER if o.convoy else (Color("ff2010") if o.boss else (Ui.GREEN if o.team == v.team else Color("ff4a2a"))))
 		draw_circle(c + d, rad, dot_c)
+		if game.mode == "kopfgeld" and o.vid == game.bounty_target and o.state == Vehicle.ALIVE:
+			draw_arc(c + d, rad + 4.0, 0, TAU, 20, Ui.AMBER, 2.0, true)
 		if o.convoy and o.state == Vehicle.ALIVE:
 			draw_arc(c + d, rad + 2.5, 0, TAU, 16, Color.WHITE, 1.5, true)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, -10), c + Vector2(7, 8), c + Vector2(0, 4), c + Vector2(-7, 8)]), Ui.AMBER)
@@ -683,6 +685,10 @@ func _top() -> void:
 func _standing() -> String:
 	var left := maxi(0, ceili(game.limit - game.time))
 	var clock := "%d:%02d" % [left / 60, left % 60]
+	if game.mode == "kopfgeld":
+		var target: Vehicle = game.vehicles.get(game.bounty_target)
+		var mine: Vehicle = game.me()
+		return "%s  ·  %s %d  ·  %s %s (%d)" % [clock, "YOU" if Lang.code == "en" else "DU", int(game.score(mine.team)) if mine else 0, "BOUNTY" if Lang.code == "en" else "KOPFGELD", target.pname.to_upper() if target else "–", game.bounty_value]
 	if game.mode == "konvoi":
 		var conv: Vehicle = game.active_convoy()
 		var m_c: Vehicle = game.me()
