@@ -4,7 +4,6 @@ class_name Credits
 const LIST := [
 	["Wagen (CC BY 4.0, für das Spiel umgebaut)", """Wespe, Dromedar, Natter und Keiler nach „Kiri '86“, „Lightbody Lifted '85“, „Doutrive '78“ und „Fairheaven LT '80“ von Daniel Zhabotinsky
 Glutofen nach „Rusty Abandoned Truck with Interior - Game Ready“ von Rashad Ibrahimli
-Amboss nach „M939 utility truck“ von 42manako
 Kojote nach „Low Poly Buggy“ von ivan
 Schakal nach „Generic Toyama XR Sedan“ von mk2design
 Witwe nach „Compact SUV concept car“ von MaG80

@@ -10,6 +10,7 @@ Blutgeld: ein neuer Modus mit Kopfgeld, zwei neue Autos und in jeder Arena ein E
 - **Ereignisse in allen sechs Arenen:** Felssturz, Feuerwalze, überladener Magnetkran, einstürzendes Eckhaus, brechender Felsbogen und rutschende Schiffsladung. Der Funk warnt vorher
 - **Rivalen:** Der KI-Fahrer, der dich am öftesten erwischt, ist in der nächsten Runde wieder dabei. Ihn zu erledigen bringt Extra-Schrott, eine Revanche ebenfalls
 - **Schadensbericht** am Rundenende, drei Favoritenplätze in der Wagenauswahl, zwei neue Lacke und zwei Meilensteine
+- **Neuer Amboss:** Der Sechsradlaster ist komplett selbst gebaut, mit Holzpritsche, bulligen Kotflügeln, hohen Auspuffrohren und Geländereifen. Er fährt sich wie bisher. Der alte musste raus, weil die Herkunft seiner Vorlage nicht sauber war
 - **Mehr Schaden zum Sehen und Hören:** Einschusslöcher mit gesplittertem Rand in den Scheiben, und ein angeschlagener Motor klingt auch so
 - **Fehler behoben:** Im Pokal bleiben Fahrer und Punkte über alle drei Runden erhalten, auch bei gleichen Namen oder wenn jemand geht oder dazukommt
 

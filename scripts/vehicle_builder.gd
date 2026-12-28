@@ -15,9 +15,9 @@ const WHEELS := [
 	[0.42, 0.30, [Vector3(-0.80, 0, -1.26), Vector3(0.80, 0, -1.26), Vector3(-0.80, 0, 1.26), Vector3(0.80, 0, 1.26)]],
 	[0.42, 0.34, [Vector3(-0.77, 0, -1.20), Vector3(0.77, 0, -1.20), Vector3(-0.80, 0, 1.19), Vector3(0.80, 0, 1.19)]],
 ]
-const WHEEL := ["rad", "rad", "rad", "rad_amboss", "rad2", "rad_kojote", "rad2", "rad_amboss", "rad_kojote", "rad", "rad2"]
+const WHEEL := ["rad", "rad", "rad", "rad", "rad2", "rad_kojote", "rad2", "rad", "rad_kojote", "rad", "rad2"]
 ## Wagen mit eigenen Bildern (tools/wagen_bilder.py)
-const PICTURE := {2: "glutofen", 3: "amboss"}
+const PICTURE := {2: "glutofen"}
 ## Wo die Teile des Ausbaus sitzen: Motor, Dach, Raketenrohre, Ramme, Turboflaschen
 const FITTINGS: Array[Array] = [
 	[Vector3(0, 0.08, -1.42), Vector3(0, 0.62, 0.2), Vector3(0, 0.12, 0.35), Vector3(0, -0.2, -2.24), Vector3(0, 0.62, 0.78)],
@@ -135,8 +135,6 @@ static func build(kind: int, paint := 0, extra := 0, ups: Array = [], skin := {}
 	var wide := 1.0 + 0.04 * tyre
 	var wheel: String = "rad" if tyre >= 2 else WHEEL[kind]
 	var single := wheel.contains("_")  # Räder fremder Wagen haben nur eine Außenseite
-	if wheel == "rad_amboss":
-		rims = rims.merged({"bild": "amboss"})
 	for p: Vector3 in spec[2]:
 		var hub := Node3D.new()
 		hub.position = p + Vector3(0, -Data.VEHICLES[kind].size.y * 0.5 - 0.1, 0)

@@ -46,32 +46,6 @@ def glutofen(d):
     save("glutofen", paint(linear(c), mask, 0.8), mask, n, m[..., 2], m[..., 1])
 
 
-def amboss(d):
-    """Aufbau links, rechts oben Kabine, darunter Räder und Gitter."""
-    big = np.zeros((1024, 2048, 3), np.float32)
-    nor = np.full((1024, 2048, 3), 0.5, np.float32)
-    rough = np.full((1024, 2048), 0.7, np.float32)
-    body = read(d + "/0.png", 1024)
-    # Truppenzeichen der Vorlage mit dem Lack daneben überdecken
-    body[350:470, 520:620] = body[350:470, 100:200]
-    big[:, :1024], nor[:, :1024] = body, read(d + "/1.png", 1024)
-    for i, x, y, w, h in ((7, 1024, 0, 1024, 512), (2, 1024, 512, 512, 512), (5, 1536, 512, 512, 512)):
-        for src, dst in ((i, big), (i + 1, nor)):
-            a = read(f"{d}/{src}.png", 1024)
-            dst[y:y + h, x:x + w] = a.reshape(h, 1024 // h, w, 1024 // w, 3).mean((1, 3))
-    nor[350:470, 520:620] = 0.5
-    r, g, b = body[..., 0], body[..., 1], body[..., 2]
-    top = body.max(-1)
-    odd = np.maximum(step(0.35, 0.5, (top - body.min(-1)) / (top + 0.01)) * step(0.3, 0.4, r), step(0.5, 0.6, top))
-    mask = np.zeros((1024, 2048), np.float32)
-    mask[:, :1024] = 1 - odd
-    lin = linear(big)
-    lin[:512, 1024:] *= 0.8
-    # Gummi dunkler als der braune Staub der Vorlage
-    lin[512:, 1024:1536] *= 0.55
-    save("amboss", paint(lin, mask, 0.55, 0.45, 1.5), mask, nor, np.zeros_like(rough), rough)
-
-
 if __name__ == "__main__":
-    for n in sys.argv[2:] or ["glutofen", "amboss"]:
+    for n in sys.argv[2:] or ["glutofen"]:
         globals()[n](os.path.join(sys.argv[1], n))

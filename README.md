@@ -161,4 +161,4 @@ tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```
 
-Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen von neun Wagen, von Sketchfab; Bison und Skorpion wurden direkt in Blender für Salzgrund gebaut) und CC0 (Oberflächen, Felsen, Fassadenteile und Himmel von Poly Haven, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.
+Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen von acht Wagen, von Sketchfab; Amboss, Bison und Skorpion wurden direkt in Blender für Salzgrund gebaut) und CC0 (Oberflächen, Felsen, Fassadenteile und Himmel von Poly Haven, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.

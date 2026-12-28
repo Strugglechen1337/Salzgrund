@@ -530,64 +530,105 @@ def glutofen(k):
     under(k, r, 1.9, (-1.70, 1.35), -2.2, 2.4)
 
 
-def amboss_place(p):
-    return ((p.y - 1558.85) * 0.19, (p.z - 1.0) * 0.18, (p.x + 916.6) * 0.18)
-
-
 def amboss(k):
-    """Dreiachs-Laster nach „M939 utility truck“ von 42manako, dazu Räumschild, Drucktanks und Druckkanone."""
+    """Schwerer Sechsrad-Laster, ganz selbst gebaut: lange Haube, Kabine, Pritsche mit Drucktanks, Räumschild und Druckkanone."""
     r = 0.56
     k.ground(0.8 + 0.1 + r)
-    src = wagen.Vorlage(k, "amboss", amboss_place)
-    body, inner, wheels = src.by("Body1")[0], src.by("Interior1")[0], src.by("FrWheel1")[0]
-    A, B, C, D = (0, 0, 0.5, 1), (0.5, 0, 0.5, 0.5), (0.5, 0.5, 0.25, 0.5), (0.75, 0.5, 0.25, 0.5)
-    spare_ = src.pick(wheels, lambda a, b, n: a[1] > 1.1)
-    src.take(spare_, "gummi", "h1_ersatzrad", C)
-    for s, c in ((-1, "l"), (1, "r")):
-        side = lambda a, b: a[0] * s > 0 and b[0] * s > 0
-        src.take(src.pick(body, lambda a, b, n: side(a, b) and min(abs(a[0]), abs(b[0])) > 0.93 and a[1] > 1.6 and b[2] < -0.8 and b[1] - a[1] < 0.6), "dunkel", c + "1_spiegel", A)
-        src.take(src.pick(body, lambda a, b, n: side(a, b) and min(abs(a[0]), abs(b[0])) > 0.9 and a[1] > 1.15 and a[2] > -0.2), "lack", c + "2_bord", A, 900)
-    src.take(src.pick(body, lambda a, b, n: a[2] > 3.2 and a[1] > 1.2), "lack", "h1_klappe", A, 500)
-    src.take(src.pick(body, lambda a, b, n: b[2] < -2.85 and b[0] - a[0] > 1.8), "stahl", "v1_stange", A)
-    # Haube und Türen aus dem Führerhaus schneiden
-    src.take(src.split(body, lambda x, y, z, nx, ny, nz: abs(x) < 0.62 and y > 1.42 and -2.75 < z < -1.55 and ny > 0.6), "lack", "v2_haube", A)
-    for s, c in ((-1, "l"), (1, "r")):
-        src.take(src.split(body, lambda x, y, z, nx, ny, nz: x * s > 0.7 and nx * s > 0.75 and 1.05 < y < 1.75 and -1.45 < z < -0.72), "lack", c + "2_tuer", A)
-    src.take(body, "lack", "rumpf", A, 20000)
-    src.take(inner, "dunkel", "rumpf", B, 3500)
-    for o in src.by("Glass1") + src.by("Glass2"):
-        src.take(o, "glas")
-    for o in src.by("Grills1"):
-        src.take(o, "stahl", "rumpf", D)
-    for o in (wheels,):
-        bpy.data.objects.remove(o)
-    ring = hidden_cabin(k, (-1.55, -0.62), (-1.45, -0.66), 0.86, 0.82, 1.72, 2.20, b_post=(), pillar=0.05, bow=0.03)
-    slats(k, ring, range(0, 10), (0.2, 0.5, 0.8), "rost", 0.028)
+    b = Body(k, [(-2.86, 0.60), (-2.68, 0.68), (-1.3, 0.76), (-1.2, 0.78)], [(-2.86, 0.90), (-1.2, 0.88)],
+             [(-2.86, 1.42), (-1.2, 1.56)], [(-2.86, 1.50), (-2.62, 1.60), (-1.2, 1.72)], square=0.55, tuck=1.0)
+    b.wheel_y = r
+    b.build((), r)
+    b.hood(-2.62, -1.33)
+    b.seam((-2.7, 0.36), (-1.25, 0.36))
+    for i in range(7):
+        b.seam((-2.25 + i * 0.11, 0.52), (-2.25 + i * 0.11, 0.72), "dunkel", 0.016)
+    c = Body(k, [(-1.25, 0.92), (-1.1, 0.97), (0.0, 0.99), (0.14, 0.95)], [(-1.25, 0.82), (0.14, 0.82)], [(-1.25, 1.62), (0.14, 1.64)], [(-1.25, 1.66), (0.14, 1.68)], square=1.0, tuck=0.97)
+    c.wheel_y = r
+    c.build((), r, 16)
+    c.doors(-1.04, -0.1)
+    ring = cabin(k, (-1.22, 0.10), (-1.02, 0.05), 0.93, 0.85, 1.65, 2.28, b_post=(0.8,), pillar=0.055, bow=0.05)
+    slats(k, ring, range(0, 10), (0.15, 0.32, 0.68, 0.85), "rost", 0.03)
+    # Sonnenblende, Dachträger, Suchscheinwerfer
+    k.box("lack2", (1.6, 0.035, 0.26), (0, 2.25, -1.17), (14, 0, 0), 0.012)
     for s in (-1, 1):
-        k.lathe("licht", [(0, -0.01), (0.085, 0.004), (0.06, 0.022), (0, 0.03)], (s * 0.60, 1.29, -2.90), (-90, 0, 0), 22)
-        tail(k, s * 0.8, 0.98, 3.36, 0.2, 0.09)
-        mg(k, s * 0.84, 1.98, -1.95, 1.0)
-        k.tube("stahl", [(s * 0.7, 1.5, -1.95), (s * 0.84, 1.8, -1.95)], 0.035, 8)
+        k.tube("stahl", [(s * 0.72, 2.27, -0.86), (s * 0.72, 2.37, -0.84), (s * 0.72, 2.37, 0.0), (s * 0.72, 2.27, 0.02)], 0.02, 8)
+        k.lathe("licht", [(0, -0.01), (0.07, 0.004), (0.05, 0.02), (0, 0.026)], (s * 0.56, 2.37, -0.98), (-90, 0, 0), 20)
+        k.lathe("dunkel", [(0, 0.1), (0.06, 0.09), (0.085, 0.0), (0.075, -0.012)], (s * 0.56, 2.37, -0.97), (90, 0, 0), 20)
+    # Kühler mit Schutzgitter und Stoßstange
+    k.box("stahl", (1.12, 0.62, 0.06), (0, 1.18, -2.87), bev=0.03)
+    k.box("dunkel", (1.0, 0.5, 0.05), (0, 1.18, -2.895), bev=0.02)
+    for i in range(11):
+        k.box("stahl", (0.028, 0.48, 0.05), (-0.45 + i * 0.09, 1.18, -2.92), bev=0.008, seg=1)
+    k.on("v1_stange", k.box, "stahl", (1.98, 0.24, 0.16), (0, 0.76, -2.99), bev=0.035)
+    k.on("v1_stange", k.rivets, [(x * 0.3, 0.76, -3.075) for x in (-3, -2, 2, 3)], 0.022)
+    for s in (-1, 1):
+        d = "lr"[s > 0]
+        # vorn: bulliger Kotflügel mit Lampentopf
+        k.on(d + "3_kotv", k.fender, s * 0.87, -2.1, r + 0.13, 0.46, "lack", r)
+        headlamp(k, s * 0.86, 1.33, -2.52, 0.12)
+        k.tube("stahl", [(s * 0.66, 1.12, -2.5), (s * 0.86, 1.2, -2.48)], 0.028, 8)
+        for z in (1.08, 2.2):
+            k.on(d + "3_kot%d" % round(z * 10), k.fender, s * 0.87, z, r + 0.08, 0.44, "stahl", r)
+        # Trittstufen, Tanks, hohe Auspuffrohre
+        for y, x in ((0.5, 0.96), (0.74, 0.93)):
+            k.box("stahl", (0.26, 0.05, 0.62), (s * x, y, -0.82), bev=0.015)
+        for z in (-1.1, -0.54):
+            k.box("stahl", (0.05, 0.42, 0.05), (s * 0.9, 0.62, z), bev=0.01)
+        k.cyl("lack2", 0.24, 0.82, (s * 0.84, 0.66, -0.02), (90, 0, 0), 26, 0.05)
+        for z in (-0.28, 0.24):
+            k.ring("stahl", 0.247, 0.015, (s * 0.84, 0.66, z), (90, 0, 0), 22)
+        k.cyl("stahl", 0.05, 0.05, (s * 0.84, 0.92, 0.1), (0, 0, 0), 14)
+        k.tube("rost", [(s * 0.6, 0.8, 0.26), (s * 0.94, 1.15, 0.24), (s * 0.94, 2.45, 0.24), (s * 0.94, 2.66, 0.34)], 0.062, 14)
+        k.on("%s1_blende" % d, k.cyl, "stahl", 0.092, 0.72, (s * 0.94, 1.86, 0.24), (0, 0, 0), 20)
+        mg(k, s * 0.80, 1.90, -1.80, 1.0)
+        k.tube("stahl", [(s * 0.66, 1.48, -1.80), (s * 0.80, 1.73, -1.80)], 0.035, 8)
+        k.on(d + "1_spiegel", k.tube, "dunkel", [(s * 0.93, 2.18, -1.1), (s * 1.15, 2.2, -1.16), (s * 1.15, 1.76, -1.16), (s * 0.94, 1.72, -1.1)], 0.014, 6)
+        k.on(d + "1_spiegel", k.box, "dunkel", (0.05, 0.36, 0.18), (s * 1.16, 1.98, -1.16), bev=0.02)
+        tail(k, s * 0.8, 0.96, 3.24, 0.2, 0.09)
+        k.on("h1_lappen", k.box, "gummi", (0.42, 0.42, 0.02), (s * 0.87, 0.55, 2.92), (6, 0, 0), 0.006, seg=1)
+    # Pritsche: Dielen, Querträger, Bordwände aus Brettern
+    for i in range(8):
+        k.box("holz", (0.245, 0.06, 2.88), (-0.875 + i * 0.25, 1.24, 1.78), bev=0.012, seg=1)
+    for i in range(6):
+        k.box("stahl", (1.96, 0.09, 0.09), (0, 1.17, 0.45 + i * 0.53), bev=0.012, seg=1)
+    k.box("stahl", (2.02, 0.12, 0.05), (0, 1.22, 3.23), bev=0.012)
+    k.box("stahl", (1.96, 0.75, 0.05), (0, 1.62, 0.36), bev=0.015)
+    for s in (-1, 1):
+        d = "lr"[s > 0]
+        for i in range(4):
+            for y in (1.38, 1.56, 1.74):
+                k.on(d + "2_bord", k.box, "lack", (0.04, 0.15, 0.70), (s * 1.0, y, 0.73 + i * 0.71), bev=0.01, seg=1)
+        for i in range(5):
+            k.on(d + "2_bord", k.box, "stahl", (0.07, 0.64, 0.055), (s * 1.012, 1.53, 0.385 + i * 0.708), bev=0.01, seg=1)
+    for y in (1.38, 1.56, 1.74):
+        k.on("h1_klappe", k.box, "lack", (1.94, 0.15, 0.04), (0, y, 3.23), bev=0.01, seg=1)
+    for x in (-0.7, 0, 0.7):
+        k.on("h1_klappe", k.box, "stahl", (0.06, 0.6, 0.065), (x, 1.55, 3.235), bev=0.01, seg=1)
     # Räumschild aus Platten
     for s in (-1, 1):
         k.on("v2_schild", k.loft, "rost", [[(s * x, y, -3.45 - (1 - abs(x) / 1.2) * 0.5 - math.sin((y - 0.4) * 2.6) * 0.09 + 0.12) for y in (0.34, 0.52, 0.7, 0.88, 1.02)] for x in (0.02, 0.32, 0.62, 0.92, 1.2)], 0.045, 40)
         for x in (0.3, 0.7, 1.05):
             k.on("v2_schild", k.tube, "stahl", [(s * x, 0.4, -3.4 - (1 - x / 1.2) * 0.46), (s * x, 0.98, -3.4 - (1 - x / 1.2) * 0.46)], 0.035, 7)
-        k.tube("stahl", [(s * 0.55, 0.66, -3.5), (s * 0.45, 0.85, -2.9)], 0.06, 10)
-        k.lathe("lack2", [(0, -0.75), (0.3, -0.7), (0.4, -0.5), (0.4, 0.5), (0.3, 0.7), (0, 0.75)], (s * 0.41, 1.72, 1.7), (90, 0, 0), 28)
-        for z in (1.35, 2.05):
-            k.ring("stahl", 0.408, 0.02, (s * 0.41, 1.72, z), (90, 0, 0), 26)
-        k.tube("gummi", [(s * 0.41, 1.9, 1.0), (s * 0.34, 2.45, 0.6), (s * 0.12, 2.62, -0.2)], 0.055, 10, steps=6)
-    k.box("stahl", (0.5, 0.2, 0.7), (0, 2.50, -0.85), bev=0.04)
-    k.lathe("dunkel", [(0.13, -0.6), (0.17, -0.55), (0.18, 0.2), (0.24, 0.5), (0.42, 0.82), (0.44, 0.84), (0.4, 0.84), (0.2, 0.5), (0.12, 0.2), (0, 0.2)], (0, 2.74, -1.0), (-90, 0, 0), 28)
-    panel(k, "a2_panzer", "stahl", 0.97, 0.98, 1.66, -1.50, -0.66)
-    panel(k, "a4_panzer", "rost", 0.80, 1.05, 1.45, -2.65, -1.72)
+        k.tube("stahl", [(s * 0.55, 0.66, -3.5), (s * 0.45, 0.78, -2.8)], 0.06, 10)
+        # Drucktanks auf Böcken, Schläuche zur Kanone
+        k.lathe("lack2", [(0, -0.75), (0.3, -0.7), (0.4, -0.5), (0.4, 0.5), (0.3, 0.7), (0, 0.75)], (s * 0.43, 1.74, 1.45), (90, 0, 0), 30)
+        for z in (1.1, 1.8):
+            k.ring("stahl", 0.408, 0.02, (s * 0.43, 1.74, z), (90, 0, 0), 28)
+            k.box("stahl", (0.7, 0.16, 0.08), (s * 0.43, 1.33, z), bev=0.015)
+        k.lathe("messing", [(0, -0.03), (0.07, -0.03), (0.075, 0.02), (0, 0.025)], (s * 0.43, 1.86, 2.18), (90, 0, 0), 18)
+        k.tube("gummi", [(s * 0.43, 2.1, 1.0), (s * 0.38, 2.5, 0.62), (s * 0.12, 2.56, -0.05)], 0.055, 10, steps=6)
+    k.on("h1_ersatzrad", spare, k, 0, 1.76, 2.72, 0.46, 0.3, (90, 0, 0))
+    k.on("h2_kanister", jerry, k, -0.62, 1.28, 2.62, "rost", 0)
+    k.on("h2_kanister", jerry, k, 0.62, 1.28, 2.62, "lack2", 0)
+    k.box("stahl", (0.5, 0.2, 0.7), (0, 2.38, -0.5), bev=0.04)
+    k.lathe("dunkel", [(0.13, -0.6), (0.17, -0.55), (0.18, 0.2), (0.24, 0.5), (0.42, 0.82), (0.44, 0.84), (0.4, 0.84), (0.2, 0.5), (0.12, 0.2), (0, 0.2)], (0, 2.62, -0.7), (-90, 0, 0), 32)
+    for y in (-0.42, 0.06):
+        k.ring("rost", 0.185, 0.018, (0, 2.62, -0.7 - y), (90, 0, 0), 24)
+    c.armor(2, [(-1.12, -0.6, 0.42, 0.84), (-0.56, 0.04, 0.42, 0.84)])
+    b.armor(4, [(-2.4, -1.4, 0.44, 0.62)], "rost")
     grille(k, ring, 4, range(10, 19), (0.2, 0.42, 0.64, 0.86))
     grille(k, ring, 4, range(30, 39), (0.2, 0.42, 0.64, 0.86))
-
-
-def rad_amboss(k):
-    wagen.wheel(k, "amboss", (0.5, 0.5, 0.25, 0.5), amboss_place, "FrWheel1", lambda a, b, n: a[0] > 0 and b[2] < -1.3)
+    k.chassis(1.95, 5.9, (-2.1, 1.08, 2.2), 0.80, r, False)
 
 
 def natter(k):

@@ -462,13 +462,14 @@ func _pages() -> void:
 	await _wait(0.3)
 	await _snap("handbuch")
 	Garage.scrap = 2600
-	Net.me.kind = 6
+	var kind := int(_arg("wagen", "6"))
+	Net.me.kind = kind
 	main._workshop()
 	await _wait(1.2)
 	await _snap("werkstatt_serie")
 	for i in 3:
 		Garage.spent = [120, 800, 1500][i]
-		Garage.ups[6] = [[1, 1, 1, 1, 1, 1, 1], [3, 3, 2, 3, 3, 3, 2], [5, 5, 5, 5, 5, 5, 5]][i]
+		Garage.ups[kind] = [[1, 1, 1, 1, 1, 1, 1], [3, 3, 2, 3, 3, 3, 2], [5, 5, 5, 5, 5, 5, 5]][i]
 		main._show_model()
 		main.workshop._fill()
 		await _wait(0.6)
