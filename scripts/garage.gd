@@ -37,6 +37,8 @@ const MOUNTS: Array[Dictionary] = [
 	{"front": Vector3(0, -0.28, -2.5), "roof": Vector3(0, 0.40, 0.3), "rear": Vector3(0.72, 0.05, 2.1), "side": Vector3(0, -0.2, 1.2)},
 	{"front": Vector3(0, -0.15, -2.65), "roof": Vector3(0, 0.88, 0.2), "rear": Vector3(0.88, 0.24, 2.42), "side": Vector3(0, 0.1, 0.6)},
 	{"front": Vector3(0, -0.1, -1.78), "roof": Vector3(0, 0.56, 0.28), "rear": Vector3(0.45, 0.14, 1.92), "side": Vector3(0, -0.18, 0.65)},
+	{"front": Vector3(0, -0.1, -2.42), "roof": Vector3(0, 0.62, -0.1), "rear": Vector3(0.6, 0.15, 2.0), "side": Vector3(0, -0.15, 0.7)},
+	{"front": Vector3(0, -0.1, -2.2), "roof": Vector3(0, 0.62, -0.1), "rear": Vector3(0.6, 0.15, 1.95), "side": Vector3(0, -0.15, 0.6)},
 ]
 ## Ausbau: je Wagen fünf Stufen. gain beschreibt eine Stufe, die Wirkung steht in vehicle.gd und game.gd.
 enum { MOTOR, PANZER, FAHRWERK, DACH, ROHRE, RAMME, TURBO }
@@ -68,8 +70,9 @@ const MILESTONES: Array[Dictionary] = [
 static var scrap := 0  # insgesamt gesammelt
 static var spent := 0  # davon in Ausbauten gesteckt
 static var ups: Array = Data.VEHICLES.map(func(_v: Dictionary) -> Array: return none())
-static var tunes: Array[int] = [0, 0, 0, 0, 0, 0, 0, 0, 0]  # gewählte Abstimmung je Wagen (Data.TUNES)
+static var tunes: Array = Data.VEHICLES.map(func(_v: Dictionary) -> int: return 0)  # gewählte Abstimmung je Wagen (Data.TUNES)
 static var rounds := 0
+static var rival := {}  # KI-Fahrer mit offener Rechnung: name, kind, paint
 static var wins := 0
 static var kills := 0
 static var best_wave := 0
@@ -199,13 +202,13 @@ static func swatch(kind: int, paint: int) -> Array[Color]:
 
 
 ## row: Abschüsse, Schaden, Eingesteckt, Fundstücke, beste Kette, Strecke. Liefert [Schrott, neu Freigeschaltetes].
-static func earn(row: Array, won: bool, wave: int, diff: int, mode := "", arena_id := "", car_kind := -1, killed_boss := false, bounty_points := 0, revenge := 0) -> Array:
-	var got := roundi((20.0 + row[1] / 8.0 + row[0] * 25.0 + (50.0 if won else 0.0) + wave * 15.0 + bounty_points * 5.0) * [0.8, 1.0, 1.25][diff]) + revenge * 15
+static func earn(row: Array, won: bool, wave: int, diff: int, mode := "", arena_id := "", car_kind := -1, killed_boss := false, bounty_points := 0, revenge := 0, rival_beaten := 0) -> Array:
+	var got := roundi((20.0 + row[1] / 8.0 + row[0] * 25.0 + (50.0 if won else 0.0) + wave * 15.0 + bounty_points * 5.0) * [0.8, 1.0, 1.25][diff]) + revenge * 15 + rival_beaten * 25
 	var fresh: Array[String] = []
 	for list: Array[Dictionary] in [PAINTS, EXTRAS]:
 		for e in list:
 			if e.need > scrap and e.need <= scrap + got:
-				fresh.append(e.name)
+				fresh.append(Lang.t(e.name))
 	scrap += got
 	rounds += 1
 	wins += int(won)
@@ -235,7 +238,7 @@ static func earn(row: Array, won: bool, wave: int, diff: int, mode := "", arena_
 	for m in MILESTONES:
 		if checks.get(m.id, false) and not unlocked.get(m.id, false):
 			unlocked[m.id] = true
-			fresh.append("Meilenstein: " + m.name)
+			fresh.append(("Milestone: " if Lang.code == "en" else "Meilenstein: ") + Lang.t(m.name))
 	return [got, fresh]
 
 

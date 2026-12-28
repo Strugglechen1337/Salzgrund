@@ -17,6 +17,7 @@ static var _meshes := {}
 var game: Node3D
 var shots := {}
 var fields := {}
+var oils := {}
 var turrets := {}
 var ropes: Array[Dictionary] = []
 var later: Array[Dictionary] = []
@@ -109,6 +110,7 @@ func drive(v: Vehicle, dt: float) -> void:
 			v.slot = (v.slot + 1) % v.slots.size()
 	if v.beam_t > 0.0:
 		_flames(v, 24.0, 0.34, 34.0 * dt, Data.SPEZIAL)
+	_towed(v, dt)
 	if v.stun_t > 0.0:
 		return
 	var haste := 0.55 if v.rapid_t > 0.0 else 1.0
@@ -121,9 +123,16 @@ func drive(v: Vehicle, dt: float) -> void:
 	# Ist eine Waffe leer, erst loslassen, bevor die nächste feuert
 	if not v.bits & 12:
 		v.latch = false
+	# Zweiter Druck auf die Spezialtaste zündet das eigene Öl, das kostet keine Ladung
+	if not v.bits & 16:
+		v.spec_held = false
+	elif not v.spec_held and v.kind == 10 and has_oil(v.vid):
+		v.spec_held = true
+		light_oil(v.vid)
 	if v.cd_wpn > 0.0:
 		return
-	if v.bits & 16 and v.special > 0:
+	if v.bits & 16 and v.special > 0 and not (v.kind == 10 and v.spec_held):
+		v.spec_held = true
 		v.special -= 1
 		v.cd_wpn = Data.WEAPONS[Data.SPEZIAL].cd * haste
 		_special(v)
@@ -301,6 +310,64 @@ func _rail(v: Vehicle, dmg: float) -> void:
 	v.apply_central_impulse(-dir * v.mass * 4.0)
 
 
+## Am Seil: Die Winde holt ein, der Wagen wird hinterhergeschleift. Zu weit weg, und das Seil reißt.
+func _towed(v: Vehicle, dt: float) -> void:
+	if v.tow_t <= 0.0:
+		return
+	var p: Vehicle = game.vehicles.get(v.tow_by)
+	if p == null or p.state != Vehicle.ALIVE:
+		v.tow_t = 0.0
+		return
+	var d := p.global_position - v.global_position
+	var far := d.length()
+	if far > 60.0:
+		v.tow_t = 0.0
+		return
+	if far > 7.0:
+		var dir := d / far
+		var pace := (v.linear_velocity - p.linear_velocity).dot(dir)
+		v.apply_central_force((dir * clampf((far - 7.0) * 5.0 - pace * 1.6, 0.0, 42.0) + Vector3.UP * 2.0) * v.mass)
+		p.apply_central_force(-dir * 3.0 * minf(v.mass, p.mass))
+		# Quer über den Boden geschleift zu werden kostet Blech
+		if absf(v.linear_velocity.dot(v.global_basis.x)) > 3.0:
+			game.damage(v, 6.0 * dt, v.tow_by, Data.SPEZIAL)
+
+
+func has_oil(vid: int) -> bool:
+	for o in oils.values():
+		if o.by == vid and o.age > 0.5:
+			return true
+	return false
+
+
+func oil_victims(vid: int) -> bool:
+	for o in oils.values():
+		if o.by == vid:
+			for v: Vehicle in game.vehicles.values():
+				if v.team != o.team and v.state == Vehicle.ALIVE and v.global_position.distance_to(o.pos) < o.r:
+					return true
+	return false
+
+
+## Das Feuer läuft vom jüngsten Fleck zum ältesten durch die Spur.
+func light_oil(vid: int) -> void:
+	var list := oils.keys().filter(func(id: int) -> bool: return oils[id].by == vid)
+	list.reverse()
+	for i in list.size():
+		after(i * 0.12, _light.bind(list[i]))
+
+
+func _light(id: int) -> void:
+	if not oils.has(id):
+		return
+	var o: Dictionary = oils[id]
+	game.ev("oil_gone", [id])
+	game.next_id += 1
+	game.ev("field", [game.next_id, o.pos, o.r, 5.5, o.by, o.team])
+	game.ev("strike", [o.pos, 2.6, BURN])
+	blast(o.pos, o.r, 20.0, o.by, Data.SPEZIAL)
+
+
 func _special(v: Vehicle) -> void:
 	game.ev("special", [v.vid])
 	var t: Vehicle = game.vehicles.get(v.target)
@@ -339,6 +406,16 @@ func _special(v: Vehicle) -> void:
 			v.linear_velocity = v.aim_dir(t, 0.5) * 48.0 + Vector3.UP * 3.0
 		5:
 			_shot(Data.SPEZIAL, v, v.muzzle(0.0), v.aim_dir(t, 0.4, 56.0) * 56.0, -1)
+		9:
+			_shot(Data.SPEZIAL, v, v.muzzle(0.0), v.aim_dir(t, 0.4, 62.0) * 62.0, -1)
+		10:
+			var vid := v.vid
+			for i in 6:
+				after(i * 0.24, func() -> void:
+					var me := _living(vid)
+					if me:
+						game.next_id += 1
+						game.ev("oil", [game.next_id, floor_at(me.global_position - me.forward() * 2.6), 3.6, 16.0, me.vid, me.team]))
 		6:
 			var vid := v.vid
 			var aim := v.target
@@ -436,6 +513,22 @@ func tick(dt: float) -> void:
 		if f.t <= 0.0:
 			f.node.queue_free()
 			fields.erase(id)
+	for id in oils.keys():
+		var o: Dictionary = oils[id]
+		o.t -= dt
+		o.age += dt
+		if game.host():
+			for v: Vehicle in game.vehicles.values():
+				if v.team != o.team and v.state == Vehicle.ALIVE and v.grounded > 0 and v.global_position.distance_to(o.pos) < o.r:
+					v.slick_t = 0.45
+			# Offenes Feuer zündet Öl auch ohne die Fahrerin
+			if o.age > 0.4 and Engine.get_physics_frames() % 12 == id % 12:
+				for f in fields.values():
+					if f.pos.distance_to(o.pos) < f.r * 0.5 + o.r:
+						_light(id)
+						break
+		if o.t <= 0.0:
+			e_oil_gone(id)
 	for id in turrets.keys():
 		if turrets.has(id):
 			_turret_tick(id, turrets[id], dt)
@@ -527,6 +620,16 @@ func _explode(id: int, s: Dictionary, direct: Object) -> void:
 	if s.w == Data.HARPUNE or s.w == Data.SPEZIAL and not s.kind in [0, 6]:
 		game.ev("thud", [id, s.pos])
 		var hook: bool = s.w == Data.HARPUNE or s.kind == 5
+		if s.w == Data.SPEZIAL and s.kind == 9:
+			if v:
+				v.tow_t = 5.0
+				v.tow_by = s.by
+				game.ev("rope", [s.by, v.vid, 5.0])
+				game.ev("say", ["%s hängt am Seil." % v.pname])
+				game.damage(v, 26.0, s.by, s.w, Vector3.ZERO, s.pos)
+			else:
+				hit_thing(direct, 26.0, s.by, s.w)
+			return
 		var dmg: float = d.dmg if s.w == Data.HARPUNE else (40.0 if hook else 22.0)
 		if v:
 			if hook:
@@ -564,6 +667,9 @@ func blast(pos: Vector3, radius: float, dmg: float, by: int, w: int, direct: Obj
 	for id in turrets.keys():
 		if turrets[id].pos.distance_to(pos) < radius + 1.0:
 			hurt_turret(id, dmg, by)
+	for id in oils.keys():
+		if oils[id].age > 0.4 and oils[id].pos.distance_to(pos) < radius + oils[id].r * 0.6:
+			after(0.1, _light.bind(id))
 
 
 # --- Selbstschussanlage ------------------------------------------------------
@@ -615,7 +721,7 @@ func e_shot(id: int, w: int, by: int, pos: Vector3, vel: Vector3, target: int) -
 	var life: float = {Data.MINE: 50.0, Data.KRAEHE: 32.0, Data.SPUER: 4.5, Data.SAEGE: 3.6}.get(w, 3.4)
 	shots[id] = {"w": w, "by": by, "team": v.team if v else -1, "kind": kind, "pos": pos, "vel": vel, "target": target, "life": life, "age": 0.0, "node": n, "stuck": false, "on": -1, "off": Vector3.ZERO}
 	var sound: String = {Data.MINE: "ablegen", Data.KRAEHE: "ablegen", Data.MOERSER: "moerser", Data.FLAMME: "moerser", Data.HAFT: "moerser", Data.SAEGE: "saege", Data.HARPUNE: "harpune", Data.HAGEL: "rakete"}.get(w, "rakete")
-	if w == Data.SPEZIAL and kind in [1, 5]:
+	if w == Data.SPEZIAL and kind in [1, 5, 9]:
 		sound = "harpune"
 	elif w == Data.SPEZIAL and kind == 6:
 		sound = "schrot"
@@ -704,7 +810,7 @@ func e_rope(a: int, b: int, t: float) -> void:
 	c.material = m
 	mi.mesh = c
 	add_child(mi)
-	ropes.append({"a": a, "b": b, "t": t, "node": mi})
+	ropes.append({"a": a, "b": b, "t": t, "node": mi, "tow": t > 4.0})
 	Sfx.at("kette", game.vehicles[b].global_position if game.vehicles.has(b) else Vector3.ZERO)
 
 
@@ -726,6 +832,56 @@ func e_field(id: int, pos: Vector3, r: float, t: float, by: int, team: int) -> v
 	n.add_child(l)
 	fields[id] = {"pos": pos, "r": r, "t": t, "by": by, "team": team, "node": n}
 	Sfx.at("feuer", pos)
+
+
+## Ölfleck: ein unregelmäßiger Fladen, der sich dem Boden anschmiegt.
+func e_oil(id: int, pos: Vector3, r: float, t: float, by: int, team: int) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rnd := RandomNumberGenerator.new()
+	rnd.seed = id
+	st.set_normal(Vector3.UP)
+	st.set_color(Color.WHITE)
+	st.add_vertex(Vector3.UP * 0.05)
+	var n := 24
+	var edge := range(n).map(func(_i: int) -> float: return rnd.randf_range(0.78, 1.0))
+	for ring in 3:
+		for i in n:
+			var a := TAU * i / n
+			var out: float = r * [0.5, edge[i], edge[i] + 0.1][ring]
+			var p := floor_at(pos + Vector3(cos(a) * out, 0.6, sin(a) * out))
+			if absf(p.y - pos.y) > 1.5:
+				p.y = pos.y
+			st.set_normal(Vector3.UP)
+			st.set_color(Color(1, 1, 1, 0.0 if ring == 2 else 1.0))
+			st.add_vertex(p - pos + Vector3.UP * [0.05, 0.035, 0.02][ring])
+	for i in n:
+		var j := (i + 1) % n
+		for k in [0, 1 + i, 1 + j, 1 + i, 1 + n + i, 1 + n + j, 1 + i, 1 + n + j, 1 + j, 1 + n + i, 1 + 2 * n + i, 1 + 2 * n + j, 1 + n + i, 1 + 2 * n + j, 1 + n + j]:
+			st.add_index(k)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.022, 0.016, 0.012, 0.985)
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.roughness = 0.2
+	m.metallic_specular = 0.45
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	st.set_material(m)
+	var mi := MeshInstance3D.new()
+	mi.mesh = st.commit()
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = pos
+	mi.scale = Vector3(0.2, 1.0, 0.2)
+	mi.create_tween().tween_property(mi, "scale", Vector3.ONE, 0.35).set_ease(Tween.EASE_OUT)
+	oils[id] = {"pos": pos, "r": r, "t": t, "age": 0.0, "by": by, "team": team, "node": mi}
+	Sfx.at("ablegen", pos, -4.0)
+
+
+func e_oil_gone(id: int) -> void:
+	if oils.has(id):
+		oils[id].node.queue_free()
+		oils.erase(id)
 
 
 func e_warn(pos: Vector3, r: float, delay: float, w: int) -> void:
@@ -825,7 +981,7 @@ func _process(_dt: float) -> void:
 		r.t -= _dt
 		var a: Vehicle = game.vehicles.get(r.a)
 		var b: Vehicle = game.vehicles.get(r.b)
-		if r.t <= 0.0 or a == null or b == null or b.state == Vehicle.DEAD:
+		if r.t <= 0.0 or a == null or b == null or b.state == Vehicle.DEAD or r.get("tow", false) and r.t < 4.4 and b.tow_t <= 0.0:
 			r.node.queue_free()
 			ropes.erase(r)
 			continue
@@ -841,7 +997,7 @@ func _process(_dt: float) -> void:
 # --- Geschossmodelle ---------------------------------------------------------
 
 func _shot_node(w: int, kind: int) -> Node3D:
-	var key := w * 10 + (kind if w == Data.SPEZIAL else 0)
+	var key := w * 100 + (kind if w == Data.SPEZIAL else 0)
 	if not _meshes.has(key):
 		_meshes[key] = _shot_mesh(w, kind)
 	var n := Node3D.new()
@@ -934,7 +1090,7 @@ func _shot_mesh(w: int, kind: int) -> Mesh:
 					k.rod(Vector3(-1.5, -1.5 + i * 0.5, 0), Vector3(1.5, -1.5 + i * 0.5, 0), 0.03, steel)
 				for c in [Vector3(-1.5, -1.5, 0), Vector3(1.5, -1.5, 0), Vector3(-1.5, 1.5, 0), Vector3(1.5, 1.5, 0)]:
 					k.ball(Vector3.ONE * 0.18, MeshKit.at(c), Color("2a2c2c"), 5, 8)
-			elif w == Data.SPEZIAL and kind == 5:
+			elif w == Data.SPEZIAL and kind in [5, 9]:
 				k.rod(Vector3(0, 0, 0.8), Vector3(0, 0, -0.8), 0.09, steel)
 				for i in 4:
 					var o := Vector3(cos(TAU * i / 4.0), sin(TAU * i / 4.0), 0)

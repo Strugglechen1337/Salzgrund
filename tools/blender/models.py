@@ -151,7 +151,7 @@ def ring(m, rad, thick, pos, r=(0, 0, 0), n=20):
     pts = []
     for i in range(n):
         q = M @ Vector((rad * math.cos(math.tau * i / n), rad * math.sin(math.tau * i / n), 0))
-        pts.append((q.x, q.z, -q.y))
+        pts.append((q.x, q.z + OFF, -q.y))  # tube zieht OFF noch einmal ab
     return tube(m, pts, thick, 8, True, 1)
 
 

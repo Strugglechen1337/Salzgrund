@@ -6,11 +6,11 @@ enum { ALIVE, WRECK, DEAD }
 
 const REST := 0.34
 ## Felder, die einfach herunterzählen
-const CLOCKS := ["stun_t", "snare_t", "shield_t", "boost_t", "fog_t", "nitro_t", "spike_t", "magnet_t", "rapid_t", "leech_t", "drone_t", "beam_t", "flame_t", "flat_t", "dash_t", "pull_t", "ram_cd", "cd_gun", "cd_wpn"]
+const CLOCKS := ["stun_t", "snare_t", "shield_t", "boost_t", "fog_t", "nitro_t", "spike_t", "magnet_t", "rapid_t", "leech_t", "drone_t", "beam_t", "flame_t", "flat_t", "dash_t", "pull_t", "tow_t", "slick_t", "ram_cd", "cd_gun", "cd_wpn"]
 ## Zustände, die als Bit zu den Mitspielern gehen, mit Dauer für deren Anzeige
 const FLAGS := [["shield_t", 8.0], ["boost_t", 10.0], ["fog_t", 10.0], ["burn_t", 1.0], ["beam_t", 1.0], ["stun_t", 1.0], ["snare_t", 1.0], ["flat_t", 1.0],
-	["nitro_t", 6.0], ["spike_t", 12.0], ["magnet_t", 14.0], ["rapid_t", 10.0], ["leech_t", 12.0], ["drone_t", 12.0], ["flame_t", 0.3]]
-const MOTOR := [0, 1, 1, 2, 3, 0, 3, 2, 1]  # Klangfarbe des Motors je Fahrzeug
+	["nitro_t", 6.0], ["spike_t", 12.0], ["magnet_t", 14.0], ["rapid_t", 10.0], ["leech_t", 12.0], ["drone_t", 12.0], ["flame_t", 0.3], ["tow_t", 5.0], ["slick_t", 0.4]]
+const MOTOR := [0, 1, 1, 2, 3, 0, 3, 2, 1, 0, 3]  # Klangfarbe des Motors je Fahrzeug
 const DROP_AT := [0.3, 0.55, 0.8]  # Zonenschaden, ab dem Teile der Stufe 1 bis 3 abfallen
 
 var game: Node3D
@@ -62,6 +62,10 @@ var flat_t := 0.0
 var dash_t := 0.0
 var pull_t := 0.0
 var pull_by := -1
+var tow_t := 0.0  # hängt am Seil der Winde von tow_by
+var tow_by := -1
+var slick_t := 0.0  # Öl unter den Reifen
+var spec_held := false  # Spezialtaste noch vom letzten Einsatz gedrückt
 var combo := {}
 var kills := 0
 var rung := 0  # Stufe auf der Waffenleiter
@@ -117,6 +121,7 @@ var extra := 0
 var ups: Array = []
 var tune := 0
 var boss := false
+var rival := false  # hat den Gastgeber zuletzt am öftesten erwischt
 var convoy := false  # gepanzerter Konvoi-Tanklaster im Konvoi-Modus
 var carrier := false
 var dmg_mult := 1.0
@@ -143,6 +148,7 @@ var spike_fx: MeshInstance3D
 var drone_fx: Node3D
 var team_fx: Node3D
 var carry_fx: Node3D
+var wanted_fx: Node3D
 var dust: CPUParticles3D
 var tire_smoke: CPUParticles3D
 var under: MeshInstance3D
@@ -169,6 +175,7 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 	ups = Garage.tidy_ups(info.get("ups"))
 	tune = clampi(int(info.get("tune", 0)), 0, Data.TUNES.size() - 1)
 	boss = bool(info.get("boss", false))
+	rival = bool(info.get("rival", false))
 	convoy = bool(info.get("convoy", false))
 	var giant := boss or convoy
 	var td: Dictionary = Data.TUNES[tune]
@@ -562,6 +569,10 @@ func _suspension(dt: float) -> void:
 		var grip: float = 1.3 if brake else (3.6 + 0.16 * Data.VEHICLES[kind].handling) * (0.8 if turbo_on else 1.0) * hold_v
 		if flat_t > 0.0:
 			grip *= 0.45
+		if slick_t > 0.0:
+			grip *= 0.16
+		elif tow_t > 0.0:
+			grip *= 0.6
 		if bare >= 0:
 			grip *= 0.8
 		if stun_t > 0.0 or state == WRECK:
@@ -579,7 +590,7 @@ func _suspension(dt: float) -> void:
 		var rate := -st * turn_v * turn_factor * (1.55 if brake else 1.0)
 		rate *= lerpf(1.0, 0.78, clampf(absf(vf) / Data.FAST, 0.0, 1.0))
 		var yaw := angular_velocity.dot(up)
-		angular_velocity += up * (rate - yaw) * minf(1.0, 5.0 * dt) * grip_k
+		angular_velocity += up * (rate - yaw) * minf(1.0, (1.1 if slick_t > 0.0 else 5.0) * dt) * grip_k
 		flip_t = 0.0
 		_unwedge(dt)
 	else:
@@ -1023,6 +1034,22 @@ func _extras(dt: float) -> void:
 		var t := Time.get_ticks_msec() * 0.003
 		carry_fx.position = Vector3(0, s.y * 0.5 + 1.55 + sin(t) * 0.15, 0)
 		carry_fx.rotation.y = t
+	# Kopfgeld: roter Steckbrief-Ring und Lichtsäule über dem Gejagten, beim eigenen Wagen sagt es die Anzeige
+	var wanted: bool = game.mode == "kopfgeld" and game.bounty_target == vid and vid != game.local_vid
+	if wanted and wanted_fx == null:
+		wanted_fx = Node3D.new()
+		var sign := Sprite3D.new()
+		sign.texture = load("res://assets/icons/ziel.svg")
+		sign.pixel_size = 0.009
+		sign.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sign.modulate = Color("ff5a2a")
+		sign.shaded = false
+		wanted_fx.add_child(sign)
+		wanted_fx.add_child(Fx.beacon(Color("ff4a1e")))
+		add_child(wanted_fx)
+	if wanted_fx:
+		wanted_fx.visible = wanted and state == ALIVE and fog_t <= 0.0
+		wanted_fx.position = Vector3(0, s.y * 0.5 + 2.1, 0)
 
 
 ## Woher das Mündungsfeuer der Gewehre kommt: mit Dachgeschütz vom schwenkbaren Dachlauf.

@@ -287,6 +287,95 @@ func _beyond() -> void:
 		_model("fabrik", _at(Vector3(at[0].x, far_height(at[0].x, at[0].y) - 1.0, at[0].y), Vector3(0, t[1] * 180.0 + rng.randf_range(-12.0, 12.0), 0)), Models.house(t[1] * 3))
 
 
+const FRONT := 27.0  # Tempo der Feuerwalze
+const LANE := 7.0
+var front: Node3D
+var burnt := {}
+
+
+func event_text() -> String:
+	return "FUNK: Überdruck in der Hauptleitung – Feuerwalze auf der %s!" % ("Ost-West-Straße" if _lane_x() else "Nord-Süd-Straße")
+
+
+func event_every() -> float:
+	return 62.0
+
+
+func event_blocks() -> bool:
+	return false
+
+
+## Abwechselnd rollt das Feuer über die eine und die andere Hauptstraße.
+func _lane_x() -> bool:
+	return int(event_at / 31.0) % 2 == 0
+
+
+func _lane(along: float) -> Vector3:
+	var p := Vector2(along, -6.0) if _lane_x() else Vector2(0.0, along)
+	return _ground(p.x, p.y)
+
+
+func event_warn(game: Node3D) -> void:
+	for i in 6:
+		Fx.marker(game.fx, _lane(-85.0 + i * 34.0) + Vector3(0, 0.3, 0), LANE, EVENT_WARN, Color("ff5a2a"))
+
+
+func event_begin(game: Node3D) -> void:
+	burnt.clear()
+	if game.time - event_at > 7.0:
+		return
+	game.boom(_lane(-100.0), 9.0)
+	if front == null:
+		front = Node3D.new()
+		for i in 7:
+			var f := Fx.flame(3.4, 34 if not mobile else 22)
+			f.position = Vector3(-LANE + LANE * i / 3.0, 0.0, 1.2 * (i % 2))
+			front.add_child(f)
+		var l := OmniLight3D.new()
+		l.light_color = Color("ff7a2e")
+		l.light_energy = 9.0
+		l.omni_range = 26.0
+		l.position.y = 4.0
+		front.add_child(l)
+		add_child(front)
+	front.rotation.y = -PI * 0.5 if _lane_x() else PI
+	front.visible = true
+
+
+func event_tick(t: float, _dt: float, game: Node3D) -> void:
+	if front == null or not front.visible or t < 0.0:
+		return
+	var along := -100.0 + FRONT * t
+	if along > 100.0:
+		front.visible = false
+		return
+	front.position = _lane(along)
+	# Alle vierzehn Meter platzt die Leitung unter der Straße auf
+	var step := int(t * FRONT / 14.0)
+	if step != burnt.get("step", -1):
+		burnt["step"] = step
+		game.boom(_lane(along) + front.global_basis.x * randf_range(-LANE, LANE) * 0.7, 3.4)
+		Sfx.at("flamme", front.position, 5.0, 0.6)
+	if not game.host() or not game.running:
+		return
+	var way := _lane(along + 1.0) - _lane(along)
+	for v: Vehicle in game.vehicles.values():
+		if v.state != Vehicle.DEAD and not burnt.has(v.vid) and _in_front(v.global_position, along):
+			burnt[v.vid] = true
+			game.damage(v, 40.0, -1, Arsenal.BURN, (way * 9.0 + Vector3.UP * 5.0) * v.mass, front.position)
+			v.burn_t = maxf(v.burn_t, 3.0)
+			v.burn_by = -1
+	for i in props.size():
+		if props[i].hp > 0.0 and _in_front(props[i].pos, along) and not burnt.has("p%d" % i):
+			burnt["p%d" % i] = true
+			game.damage_prop(i, 35.0, -1)
+
+
+func _in_front(p: Vector3, along: float) -> bool:
+	var q := Vector2(p.x, p.z + 6.0) if _lane_x() else Vector2(p.z, p.x)
+	return absf(q.x - along) < 3.2 and absf(q.y) < LANE + 1.0 and p.y < 4.5
+
+
 func act(dt: float, game: Node3D) -> void:
 	clock = game.time if game else clock + dt
 	var hot: bool = game != null and game.running and game.host()

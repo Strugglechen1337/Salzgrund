@@ -41,7 +41,41 @@ func bare(p: Vector3) -> bool:
 	return absf(p.x - ROAD_X) < 6.0 and absf(p.z) < 52.0
 
 
+## Felssturz: Abstand von der Ostwand, Größe und Versatz der Brocken auf der Piste zwischen Klippe und Highway.
+const ROCKS := [[97.0, 2.3, 1.0], [90.0, 1.7, -2.0], [84.0, 2.1, 1.5], [77.5, 1.6, -1.0], [71.5, 1.9, 1.0]]
+
+
+func event_text() -> String:
+	return "FUNK: Felssturz an der Ostwand – weg da!"
+
+
+func event_warn(game: Node3D) -> void:
+	for r in ROCKS:
+		Fx.marker(game.fx, _ground(r[0], -8.0 + r[2]) + Vector3(0, 0.3, 0), 2.0 * r[1], EVENT_WARN + 1.5, Color("ff5a2a"))
+
+
+func event_begin(_game: Node3D) -> void:
+	for i in ROCKS.size():
+		var r: Array = ROCKS[i]
+		var s: float = r[1]
+		var body := CylinderShape3D.new()
+		body.radius = 2.0 * s
+		body.height = 3.8 * s
+		var to := Transform3D(Basis(Vector3.UP, i * 2.1) * Basis.from_scale(Vector3(2.6, 2.0, 2.3) * s), _ground(r[0], -8.0 + r[2]) + Vector3(0, 0.3 * s, 0))
+		var from := to
+		from.origin = Vector3(118.0 + i * 2.0, 34.0 + i * 1.5, -8.0 + r[2] * 3.0)
+		_fall(Models.node("brocken%d" % (i % 3), to, {"stein": ["857061", "8d6a52", "766557"][i % 3]}), from, to, i * 0.35, 1.5 + i * 0.22, body, 2.2 * s, Vector3(0, 0, 9.0))
+
+
+func event_tick(t: float, _dt: float, game: Node3D) -> void:
+	# Vorher rieselt es schon
+	if t < 0.0 and randf() < 0.05:
+		Fx.debris(game.fx, Vector3(106, 20, randf_range(-14, -2)), 3, look.rock_light, 4.0, true)
+
+
 func furnish() -> void:
+	for r in ROCKS:
+		keep.append(Vector3(r[0], -8.0 + r[2], 2.4 * r[1]))
 	_cliffs()
 	_highway()
 	_refinery()

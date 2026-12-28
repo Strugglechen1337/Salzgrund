@@ -12,8 +12,10 @@ const WHEELS := [
 	[0.40, 0.30, [Vector3(-0.81, 0, -1.344), Vector3(0.81, 0, -1.344), Vector3(-0.82, 0, 1.173), Vector3(0.82, 0, 1.173)]],
 	[0.50, 0.38, [Vector3(-0.96, 0, -1.65), Vector3(0.96, 0, -1.65), Vector3(-0.96, 0, 0.25), Vector3(0.96, 0, 0.25), Vector3(-0.96, 0, 1.48), Vector3(0.96, 0, 1.48)]],
 	[0.42, 0.34, [Vector3(0.0, 0, -1.48), Vector3(-0.82, 0, 1.18), Vector3(0.82, 0, 1.18)]],
+	[0.42, 0.30, [Vector3(-0.80, 0, -1.26), Vector3(0.80, 0, -1.26), Vector3(-0.80, 0, 1.26), Vector3(0.80, 0, 1.26)]],
+	[0.42, 0.34, [Vector3(-0.77, 0, -1.20), Vector3(0.77, 0, -1.20), Vector3(-0.80, 0, 1.19), Vector3(0.80, 0, 1.19)]],
 ]
-const WHEEL := ["rad", "rad", "rad", "rad_amboss", "rad2", "rad_kojote", "rad2", "rad_amboss", "rad_kojote"]
+const WHEEL := ["rad", "rad", "rad", "rad_amboss", "rad2", "rad_kojote", "rad2", "rad_amboss", "rad_kojote", "rad", "rad2"]
 ## Wagen mit eigenen Bildern (tools/wagen_bilder.py)
 const PICTURE := {2: "glutofen", 3: "amboss"}
 ## Wo die Teile des Ausbaus sitzen: Motor, Dach, Raketenrohre, Ramme, Turboflaschen
@@ -27,6 +29,8 @@ const FITTINGS: Array[Array] = [
 	[Vector3(0, -0.08, -1.42), Vector3(0, 0.36, 0.35), Vector3(0, 0.06, 0.2), Vector3(0, -0.36, -2.52), Vector3(0, 0.33, 0.9)],
 	[Vector3(0, 0.14, -1.55), Vector3(0, 0.88, 0.22), Vector3(0, 0.34, 0.52), Vector3(0, -0.22, -2.68), Vector3(0, 0.44, 1.78)],
 	[Vector3(0, 0.18, 1.22), Vector3(0, 0.58, 0.28), Vector3(0, 0.08, 0.25), Vector3(0, -0.18, -1.82), Vector3(0, 0.2, 1.48)],
+	[Vector3(0, 0.06, -1.42), Vector3(0, 0.62, 0.2), Vector3(0, 0.1, 0.2), Vector3(0, -0.32, -2.42), Vector3(0, 0.2, 1.75)],
+	[Vector3(0, 0.2, -1.42), Vector3(0, 0.62, 0.2), Vector3(0, 0.1, 0.2), Vector3(0, -0.34, -2.2), Vector3(0, 0.3, 1.6)],
 ]
 static var _kits := {}
 

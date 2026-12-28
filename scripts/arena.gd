@@ -626,11 +626,12 @@ func _ring(mat: Material, r: float, step: float, lift: float, tall: float, big: 
 
 # --- Kollision ---------------------------------------------------------------
 
-func _shape(s: Shape3D, xf: Transform3D, body := solid) -> void:
+func _shape(s: Shape3D, xf: Transform3D, body := solid) -> CollisionShape3D:
 	var cs := CollisionShape3D.new()
 	cs.shape = s
 	cs.transform = xf
 	body.add_child(cs)
+	return cs
 
 
 func _block(size: Vector3, xf: Transform3D, body := solid) -> void:
@@ -711,6 +712,124 @@ func _deck(name: String, pos: Vector3, rot: Vector3) -> void:
 	_block(Vector3(10, 0.6, 12.1), xf * Transform3D(Basis.IDENTITY, Vector3(0, -0.3, 0)))
 	for x in [-4.76, 4.76]:
 		_block(Vector3(0.4, 1.0, 12.0), xf * Transform3D(Basis.IDENTITY, Vector3(x, 0.5, 0)))
+
+
+# --- Ereignis der Arena ------------------------------------------------------
+# Der Gastgeber nennt nur die Spielzeit, zu der es losgeht. Alles Weitere rechnet jedes Gerät aus der Spieluhr, deshalb sehen auch
+# Nachzügler sofort den richtigen Zustand. Schaden und Stöße verteilt allein der Gastgeber.
+
+const EVENT_WARN := 5.5
+var event_at := INF
+var event_on := false
+var pieces: Array[Dictionary] = []
+
+
+## Funkspruch der Vorwarnung; leer heißt: diese Arena hat kein Ereignis.
+func event_text() -> String:
+	return ""
+
+
+## Sekunden bis zur Wiederholung, 0 = nur einmal je Runde.
+func event_every() -> float:
+	return 0.0
+
+
+## Versperrt oder verändert das Ereignis Wege? Dann fällt es im Konvoi-Modus aus, dessen Route fest steht.
+func event_blocks() -> bool:
+	return true
+
+
+func event_warn(_game: Node3D) -> void:
+	pass
+
+
+func event_begin(_game: Node3D) -> void:
+	pass
+
+
+## t: Sekunden seit Beginn, während der Vorwarnung negativ.
+func event_tick(_t: float, _dt: float, _game: Node3D) -> void:
+	pass
+
+
+func event_set(at: float) -> void:
+	event_at = at
+	event_on = false
+
+
+func run_event(dt: float, game: Node3D) -> void:
+	if event_at == INF:
+		return
+	var t: float = game.time - event_at
+	if t >= 0.0 and not event_on:
+		event_on = true
+		event_begin(game)
+	event_tick(t, dt, game)
+	for p in pieces:
+		if not p.done:
+			_fall_tick(p, t, game)
+
+
+## Ein Brocken fällt: node von from nach to, Beginn at Sekunden nach dem Start. Danach steht er mit seinem Körper shape im Weg.
+func _fall(node: Node3D, from: Transform3D, to: Transform3D, at: float, last: float, shape: Shape3D, reach: float, spin := Vector3.ZERO, stone := true) -> void:
+	if node.get_parent() == null:
+		add_child(node)
+	node.transform = from
+	pieces.append({"node": node, "from": from, "to": to, "at": at, "last": last, "shape": shape, "reach": reach, "spin": spin, "stone": stone, "done": false})
+
+
+func _fall_tick(p: Dictionary, t: float, game: Node3D) -> void:
+	var f := clampf((t - p.at) / p.last, 0.0, 1.0)
+	var a: Transform3D = p.from
+	var b: Transform3D = p.to
+	var pos := a.origin.lerp(b.origin, f)
+	pos.y = lerpf(a.origin.y, b.origin.y, f * f)
+	var turn := a.basis.get_rotation_quaternion().slerp(b.basis.get_rotation_quaternion(), f)
+	var roll := Basis.from_euler(p.spin * (1.0 - f)) if p.spin != Vector3.ZERO else Basis.IDENTITY
+	p.node.transform = Transform3D(roll * Basis(turn) * Basis.from_scale(b.basis.get_scale()), pos)
+	if f < 1.0:
+		return
+	p.done = true
+	_shape(p.shape, Transform3D(Basis(b.basis.get_rotation_quaternion()), b.origin))
+	if t - p.at - p.last < 1.0:
+		crash_at(b.origin, p.reach, 45.0, game, p.stone)
+	if game.host() and game.nav:
+		var nav: Nav = game.nav
+		# Erst im nächsten Rechenschritt kennt die Physik den neuen Körper
+		get_tree().physics_frame.connect(func() -> void: nav.refresh(b.origin, p.reach + 4.0), CONNECT_ONE_SHOT)
+
+
+## Aufschlag mit Staub, Krach und Wucht für alle, die darunter stehen.
+func crash_at(at: Vector3, reach: float, dmg: float, game: Node3D, stone := true) -> void:
+	Sfx.at("fels" if stone else "crash", at, 6.0, 0.7)
+	Fx.debris(game.fx, at, 9, look.rock_light if stone and look.has("rock_light") else Color("5a4a3e"), 7.0, stone)
+	dust_at(at, reach, game)
+	var m: Vehicle = game.me()
+	if m and m.global_position.distance_to(at) < 45.0:
+		game.shake = maxf(game.shake, 0.55)
+	if not game.host():
+		return
+	for v: Vehicle in game.vehicles.values():
+		var away := v.global_position - at
+		away.y = 0.0
+		if v.state != Vehicle.DEAD and away.length() < reach + 1.2 and v.global_position.y < at.y + reach + 2.0:
+			var out := away.normalized() if away.length() > 0.3 else Vector3.BACK
+			game.damage(v, dmg, -1, Arsenal.WALL, Vector3.ZERO, at)
+			v.linear_velocity = out * 11.0 + Vector3.UP * 5.0
+
+
+func dust_at(at: Vector3, size: float, game: Node3D) -> void:
+	var p := Fx._burst(Fx.puffs(9 if mobile else 16, 3.0, size * 0.95, [Fx.soil(1.05, 0.0), Fx.soil(1.12, 0.85), Fx.soil(1.05, 0.5), Fx.soil(1.0, 0.0)]), 0.85)
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = size * 0.55
+	p.direction = Vector3.UP
+	p.spread = 80.0
+	p.initial_velocity_min = size * 0.35
+	p.initial_velocity_max = size * 0.8
+	p.damping_min = size * 0.2
+	p.damping_max = size * 0.4
+	p.gravity = Vector3(0.4, 0.7, 0)
+	Fx._once(game.fx, p, at + Vector3.UP * size * 0.2, 3.4)
 
 
 # --- Streugut ----------------------------------------------------------------

@@ -17,6 +17,32 @@ func mood() -> Dictionary:
 	}
 
 
+var cargo: Array[Array] = []
+
+
+func event_text() -> String:
+	return "FUNK: Die Ladung auf dem Frachter rutscht!"
+
+
+func event_warn(game: Node3D) -> void:
+	for c in cargo:
+		Fx.marker(game.fx, c[2].origin - Vector3(0, 1.0, 0), 4.0, EVENT_WARN + 1.0, Color("ff5a2a"))
+
+
+func event_begin(_game: Node3D) -> void:
+	for i in cargo.size():
+		var body := BoxShape3D.new()
+		body.size = Vector3(2.5, 2.6, 6.0)
+		_fall(cargo[i][0], cargo[i][1], cargo[i][2], i * 0.8, 1.35, body, 3.4, Vector3(0, 0, 0), false)
+
+
+## Erst wackelt es, dann rutscht es.
+func event_tick(t: float, _dt: float, _game: Node3D) -> void:
+	if t < 0.0 and t > -EVENT_WARN:
+		for c in cargo:
+			c[0].transform = c[1] * _at(Vector3.ZERO, Vector3(0, 0, sin(t * 9.0) * 1.6 * (1.0 + t / EVENT_WARN)))
+
+
 func plan() -> void:
 	edge = 1.5
 	start = [Vector2(90, 14), Vector2(44, 90), Vector2(-28, 92), Vector2(-92, 34), Vector2(-92, -26), Vector2(-36, -92), Vector2(30, -90), Vector2(90, -52), Vector2(74, 72), Vector2(-74, -74)]
@@ -102,6 +128,10 @@ func _hull_section(pos: Vector3, yaw: float, is_bow: bool) -> void:
 	for cx in [-4.0, 4.0]:
 		var deck_c := Models.node("container", xf * _at(Vector3(cx, 10.9, -4.0 if is_bow else -4.6), Vector3(0, 90 if is_bow else 84, 0)), {"lack": "7c3a24" if cx < 0 else "3b5660"})
 		add_child(deck_c)
+		# Landeplatz neben dem Rumpf, falls die Ladung verrutscht
+		var land := xf * _at(Vector3(cx * 1.35, 0, -13.2), Vector3(0, 90 + cx * 4.0, 0))
+		land.origin.y = height(land.origin.x, land.origin.z) + 1.3
+		cargo.append([deck_c, deck_c.transform, land])
 	# Feuerschein im aufgerissenen Rumpf
 	_fire(xf * Vector3(-6.0 if is_bow else 6.0, 0.1, 4.8))
 

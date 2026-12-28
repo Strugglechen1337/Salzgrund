@@ -1,5 +1,20 @@
 # Änderungen
 
+## 1.3.0
+
+Blutgeld: ein neuer Modus mit Kopfgeld, zwei neue Autos und in jeder Arena ein Ereignis, das den Kampf umwirft.
+
+- **Neuer Modus Kopfgeld:** Wer den ersten Abschuss holt, wird gejagt. Erwischst du das Ziel, kassierst du die Prämie und bist selbst dran. Überlebst du 45 Sekunden, gehört sie dir
+- **Neues Auto Schakal:** Hochgelegte Jagdlimousine mit Seilwinde. Ein Treffer hängt den Gegner ans Seil, dann schleifst du ihn hinterher
+- **Neues Auto Witwe:** Kleiner Hotrod mit Spinnenbeinen. Auf der Ölspur rutscht jeder weg, und mit dem zweiten Druck brennt sie
+- **Ereignisse in allen sechs Arenen:** Felssturz, Feuerwalze, überladener Magnetkran, einstürzendes Eckhaus, brechender Felsbogen und rutschende Schiffsladung. Der Funk warnt vorher
+- **Rivalen:** Der KI-Fahrer, der dich am öftesten erwischt, ist in der nächsten Runde wieder dabei. Ihn zu erledigen bringt Extra-Schrott, eine Revanche ebenfalls
+- **Schadensbericht** am Rundenende, drei Favoritenplätze in der Wagenauswahl, zwei neue Lacke und zwei Meilensteine
+- **Mehr Schaden zum Sehen und Hören:** Einschusslöcher mit gesplittertem Rand in den Scheiben, und ein angeschlagener Motor klingt auch so
+- **Fehler behoben:** Im Pokal bleiben Fahrer und Punkte über alle drei Runden erhalten, auch bei gleichen Namen oder wenn jemand geht oder dazukommt
+
+Alle Mitspieler brauchen 1.3.0. Dein Schrott, dein Ausbau, deine Meilensteine, Lackierungen und Tastenbelegungen bleiben erhalten.
+
 ## 1.2.0
 
 Schrottautos und Gebäude sind komplett neu: mehr Lack, mehr Farbe, mehr Details. Und Salzgrund gibt es jetzt auch für Linux.

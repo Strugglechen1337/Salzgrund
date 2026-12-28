@@ -64,6 +64,50 @@ func furnish() -> void:
 	_stones(16, 150)
 
 
+var ruin: MeshInstance3D  # das Eckhaus an der Kreuzung
+var ruin_at := Transform3D.IDENTITY
+var ruin_body: Array = []
+
+
+func event_text() -> String:
+	return "FUNK: Das Eckhaus an der Kreuzung stürzt ein!"
+
+
+func event_warn(game: Node3D) -> void:
+	Fx.marker(game.fx, _ground(20, -14) + Vector3(0, 0.3, 0), 10.0, EVENT_WARN + 1.0, Color("ff5a2a"))
+
+
+## Das Haus kippt und versinkt im Staub. Danach führt der Weg mitten hindurch.
+func event_tick(t: float, _dt: float, game: Node3D) -> void:
+	if ruin == null:
+		return
+	var at := ruin_at.origin
+	if t < 0.0:
+		if randf() < 0.06:
+			Fx.debris(game.fx, at + Vector3(randf_range(-5, 5), 6.0, randf_range(-4, 4)), 3, Color("a08468"), 3.0, true)
+		return
+	var k := clampf(t / 2.2, 0.0, 1.0)
+	ruin.transform = Transform3D(Basis(Vector3(0.8, 0, 0.6), 0.4 * k * k) * ruin_at.basis, at + Vector3(sin(t * 40.0) * 0.08, -10.5 * k * k, 0))
+	if t < 2.4 and Engine.get_physics_frames() % (18 if mobile else 10) == 0:
+		var a := randf() * TAU
+		dust_at(at + Vector3(cos(a) * 6.5, 0.8, sin(a) * 6.0), 6.5, game)
+	if k < 1.0:
+		return
+	ruin.queue_free()
+	ruin = null
+	for cs in ruin_body:
+		cs.queue_free()
+	for r in [[Vector2(-5.6, -3.6), 20.0], [Vector2(5.6, 3.8), 200.0]]:
+		_model("truemmer", _at(_ground(at.x + r[0].x, at.z + r[0].y) - Vector3(0, 0.3, 0), Vector3(0, r[1], 0)), {"putz": "c96f56"}, [[Vector3(4.6, 1.9, 4.0), Vector3(0, 0.7, 0)]])
+	if t < 3.5:
+		crash_at(_ground(at.x, at.z), 8.0, 50.0, game)
+		if game.host():
+			game._spawn_pickup(game._roll(), _ground(at.x, at.z) + Vector3(0, 1.2, 0), -1, true)
+	if game.host() and game.nav:
+		var nav: Nav = game.nav
+		get_tree().create_timer(0.2).timeout.connect(func() -> void: nav.refresh(at, 13.0))
+
+
 func _houses() -> void:
 	var roof := [[Vector3(8.0, 3.9, 9.6), Vector3(-2.4, 1.95, 0)], [Vector3(4.6, 2.0, 9.0), Vector3(3.8, 1.0, 0)], [Vector3(12.3, 2.0, 9.3), Vector3(0, -1.0, 0)]]
 	var corner := [[Vector3(6.6, 7.2, 9.2), Vector3(-2.2, 3.6, 0)], [Vector3(4.6, 6.4, 5.0), Vector3(3.3, 3.2, 2.1)], [Vector3(4.2, 1.3, 4.0), Vector3(3.4, 0.6, -2.4)], [Vector3(11.4, 2.0, 9.4), Vector3(0, -1.0, 0)]]
@@ -82,7 +126,12 @@ func _houses() -> void:
 		var p := _ground(h[1].x, h[1].y)
 		p.y = minf(p.y, 1.6) - h[3]
 		var xf := _at(p, Vector3(rng.randf_range(-1.5, 1.5), h[2], rng.randf_range(-1.5, 1.5)))
-		_model(h[0], xf, Models.house(i * 5 + i / 6, h[3] + 1.0 if h[0] != "haus2" else 0.0), {"haus0": roof, "haus1": corner, "haus2": bones}[h[0]])
+		var first := solid.get_child_count()
+		var mi := _model(h[0], xf, Models.house(i * 5 + i / 6, h[3] + 1.0 if h[0] != "haus2" else 0.0), {"haus0": roof, "haus1": corner, "haus2": bones}[h[0]])
+		if i == 0:
+			ruin = mi
+			ruin_at = xf
+			ruin_body = solid.get_children().slice(first)
 		keep.append(Vector3(h[1].x, h[1].y, 10))
 		if h[0] == "haus2":
 			pickup_spots.append(xf * Vector3(0, h[3] + 1.2, 0))

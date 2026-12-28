@@ -269,6 +269,10 @@ void fragment() {
 			float crack = smoothstep(0.10, 0.03, cell.b) * smoothstep(0.2, 0.45, hurt);
 			col = mix(col, vec3(0.62, 0.68, 0.70), crack * (1.0 - burnt));
 			r = mix(r, 0.7, crack);
+			// Einschüsse: milchiger Kranz aus zersplittertem Glas um das Loch
+			float frost = smoothstep(0.52, 0.80, cell.b) * on_hole * (1.0 - hole) * (1.0 - burnt);
+			col = mix(col, vec3(0.74, 0.78, 0.78), frost * (0.55 + 0.45 * step(0.5, fract(b.g * 9.0))));
+			r = mix(r, 0.8, frost);
 		}
 	}
 	ALBEDO = col * mix(0.45, 1.0, ao) * mix(1.0, fine.b, 0.65 * lc.w);

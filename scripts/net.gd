@@ -366,6 +366,39 @@ func _chat(id: int, who: String, text: String) -> void:
 	chatted.emit(who, text, id)
 
 
+## Im Pokal behält jeder seine Fahrzeugnummer und damit seine Punkte. Wagen, Lack und Ausbau kommen frisch aus der Werkstatt.
+## Wer gegangen ist, wird von der KI vertreten, wer neu dazukommt, übernimmt den Platz eines KI-Fahrers und fängt bei null an.
+func _cup_line_up(fresh: Array[Dictionary]) -> Array[Dictionary]:
+	var out: Array[Dictionary] = cup_roster.duplicate(true)
+	var humans := fresh.filter(func(e: Dictionary) -> bool: return e.peer != 0)
+	var bots := fresh.filter(func(e: Dictionary) -> bool: return e.peer == 0)
+	for e in out:
+		var now: Array = humans.filter(func(h: Dictionary) -> bool: return h.peer == e.peer)
+		if e.peer != 0 and not now.is_empty():
+			var vid: int = e.vid
+			e.assign(now[0])
+			e.vid = vid
+			humans.erase(now[0])
+		elif not bots.is_empty():
+			e.peer = 0
+			e.ups = bots[0].ups
+			e.tune = bots.pop_front().tune
+		else:
+			e.peer = 0
+	for h: Dictionary in humans:
+		var seat: Array = out.filter(func(e: Dictionary) -> bool: return e.peer == 0)
+		if out.size() < MAX_PLAYERS:
+			h.vid = out.size()
+			out.append(h)
+		elif not seat.is_empty():
+			var e: Dictionary = seat[-1]
+			h.vid = e.vid
+			e.assign(h)
+			cup_points.erase(h.vid)
+			cup_names.erase(h.vid)
+	return out
+
+
 ## Nur Gastgeber: Teilnehmerliste zusammenstellen und überall starten.
 func start_match() -> void:
 	Challenges.active_id = ""
@@ -401,6 +434,9 @@ func start_match() -> void:
 	if mode == "wellen":
 		# Allein gegen eine ganze Bande wäre witzlos: bis zu drei Wagen fahren zusammen
 		bots = maxi(0, 3 - roster.size())
+	# Der Rivale aus der letzten Runde ist wieder dabei
+	var foe: Dictionary = Garage.rival if mode in ["gefecht", "kopfgeld", "zone", "kanister", "leiter"] else {}
+	names.erase(foe.get("name", ""))
 	for i in bots:
 		var bteam := 0
 		if team_mode:
@@ -408,19 +444,14 @@ func start_match() -> void:
 			team_counts[bteam] += 1
 		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(), "paint": randi() % Garage.PAINTS.size() if randf() < 0.6 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.5 else 0, "name": names[i], "team": bteam,
 			"ups": Garage.random_ups(roundi(level * [0.6, 0.95, 1.2][settings.diff] * randf_range(0.8, 1.2))) if tuned else Garage.none(), "tune": randi() % Data.TUNES.size() if tuned and randf() < 0.4 else 0})
+		if i == 0 and not foe.is_empty():
+			roster[-1].merge({"name": foe.name, "kind": foe.kind, "paint": foe.paint, "rival": true}, true)
 	if mode == "konvoi":
 		roster.append({"vid": roster.size(), "peer": 0, "kind": 3, "paint": 5, "extra": 3, "name": "KONVOI-LASTER", "team": 1, "convoy": true,
 			"ups": Garage.random_ups(mini(35, roundi(level * 0.9 + 12))) if tuned else Garage.random_ups(10), "tune": 1})
 	if cup_active:
-		if cup_round == 1:
-			cup_roster = roster.duplicate(true)
-		else:
-			roster = cup_roster.duplicate(true)
-			# Abwesende Teilnehmer werden durch KI ersetzt, damit das Laden nicht wartet.
-			if online:
-				for entry: Dictionary in roster:
-					if entry.peer != 0 and not players.has(entry.peer):
-						entry.peer = 0
+		roster = _cup_line_up(roster) if cup_round > 1 else roster
+		cup_roster = roster.duplicate(true)
 	for i in roster.size():
 		if mode == "wellen":
 			roster[i].team = 1

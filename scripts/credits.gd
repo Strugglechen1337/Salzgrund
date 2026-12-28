@@ -6,6 +6,8 @@ const LIST := [
 Glutofen nach „Rusty Abandoned Truck with Interior - Game Ready“ von Rashad Ibrahimli
 Amboss nach „M939 utility truck“ von 42manako
 Kojote nach „Low Poly Buggy“ von ivan
+Schakal nach „Generic Toyama XR Sedan“ von mk2design
+Witwe nach „Compact SUV concept car“ von MaG80
 Quelle: sketchfab.com, Lizenz: creativecommons.org/licenses/by/4.0"""],
 	["Musik (CC0)", """vitalezzz: Desert Settlement
 Tsorthan Grove: Fight or Flee

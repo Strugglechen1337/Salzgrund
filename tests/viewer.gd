@@ -23,7 +23,7 @@ func _initialize() -> void:
 		root3.add_child(n)
 		var box := AABB()
 		if bits[0].begins_with("fahrzeug"):
-			var kind := int(bits[0].right(1))
+			var kind := int(bits[0].trim_prefix("fahrzeug"))
 			var b: Dictionary = load("res://scripts/vehicle_builder.gd").build(kind, int(bits[2]) if bits.size() > 2 else 0, int(bits[3]) if bits.size() > 3 else 0, Array(bits[4].split("")).map(func(c: String) -> int: return int(c)) if bits.size() > 4 else [0, 0, 0, 0, 0, 0, 0])
 			n.add_child(b.root)
 			var s: Vector3 = load("res://scripts/data.gd").VEHICLES[kind].size

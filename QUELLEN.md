@@ -15,6 +15,8 @@ Salzgrund benutzt freie Werke anderer. Danke an alle, die sie teilen! Alles, was
 | Glutofen | [Rusty Abandoned Truck with Interior - Game Ready](https://sketchfab.com/3d-models/rusty-abandoned-truck-with-interior-game-ready-68f715c39c07464db59e099bb8dc2d4e) | [Rashad Ibrahimli](https://sketchfab.com/rashad-ibrahimli) |
 | Amboss | [M939 utility truck](https://sketchfab.com/3d-models/m939-utility-truck-7613cbde1857466ab4dd49b44fbfb959) | [42manako](https://sketchfab.com/42manako) |
 | Kojote | [Low Poly Buggy](https://sketchfab.com/3d-models/low-poly-buggy-d6de00127af54aafaf6f120a366c6f2f) | [ivan](https://sketchfab.com/ivan884000) |
+| Schakal | [Generic Toyama XR Sedan](https://sketchfab.com/3d-models/generic-toyama-xr-sedan-a161542c38ac44fca3b1c283f6d986bb) | mk2design |
+| Witwe | [Compact SUV concept car](https://sketchfab.com/3d-models/compact-suv-concept-car-68341ef7bf3e4f83aa2777bfa2543719) | MaG80 |
 
 ## Oberflächen, Himmel, Felsen und Kleinteile: CC0
 

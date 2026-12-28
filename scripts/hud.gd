@@ -2,7 +2,7 @@ class_name Hud
 extends Control
 ## Anzeige im Spiel: Schadensbild des Wagens, Tacho, Radar, Waffenplätze, Abschüsse, Meldungen, Chat.
 
-const STATES := [["burn_t", "flamme", "e2582a"], ["stun_t", "stoer", "9a8aff"], ["snare_t", "netz", "c9c2ae"], ["flat_t", "kraehe", "e2582a"]]
+const STATES := [["burn_t", "flamme", "e2582a"], ["stun_t", "stoer", "9a8aff"], ["snare_t", "netz", "c9c2ae"], ["flat_t", "kraehe", "e2582a"], ["tow_t", "winde", "e2582a"], ["slick_t", "oel", "c9c2ae"]]
 const CAUSES := {Arsenal.RAM: "ramme", Arsenal.BURN: "flamme", Arsenal.AROUND: "explosion", Arsenal.WALL: "schaedel", Arsenal.BOLT: "blitz", Arsenal.AIR: "luft"}
 const CAUSE_NAMES := {Arsenal.RAM: "Rammstoß", Arsenal.BURN: "Feuer", Arsenal.AROUND: "Explosion", Arsenal.WALL: "Aufprall", Arsenal.BOLT: "Blitz", Arsenal.AIR: "Luftschlag"}
 
@@ -688,7 +688,7 @@ func _standing() -> String:
 	if game.mode == "kopfgeld":
 		var target: Vehicle = game.vehicles.get(game.bounty_target)
 		var mine: Vehicle = game.me()
-		return "%s  ·  %s %d  ·  %s %s (%d)" % [clock, "YOU" if Lang.code == "en" else "DU", int(game.score(mine.team)) if mine else 0, "BOUNTY" if Lang.code == "en" else "KOPFGELD", target.pname.to_upper() if target else "–", game.bounty_value]
+		return "%s  ·  %s %d  ·  %s %s (%d)" % [clock, "YOU" if Lang.code == "en" else "DU", int(game.score(mine.team)) if mine else 0, "BOUNTY" if Lang.code == "en" else "KOPFGELD", ("DU!" if Lang.code != "en" else "YOU!") if target and target == mine else (target.pname.to_upper() if target else "–"), game.bounty_value]
 	if game.mode == "konvoi":
 		var conv: Vehicle = game.active_convoy()
 		var m_c: Vehicle = game.me()
@@ -747,7 +747,12 @@ func _names(v: Vehicle) -> void:
 			continue
 		var s: Vector2 = game.cam.unproject_position(p)
 		var a := clampf(1.4 - d / 50.0, 0.2, 0.9)
-		_text(s - Vector2(80, 0), o.pname, 15, Color(Ui.GREEN if v and o.team == v.team else Ui.SAND, a), HORIZONTAL_ALIGNMENT_CENTER, 160)
+		var foe_name := o.pname
+		var foe_col := Ui.GREEN if v and o.team == v.team else Ui.SAND
+		if o.rival and Net.is_host():
+			foe_name = Lang.t("Rivale") + " · " + foe_name
+			foe_col = Color("ff6a3a")
+		_text(s - Vector2(80, 0), foe_name, 15, Color(foe_col, a), HORIZONTAL_ALIGNMENT_CENTER, 160)
 		if o.state == Vehicle.ALIVE:
 			var f := clampf(o.armor / o.armor_max, 0, 1)
 			draw_rect(Rect2(s + Vector2(-26, 5), Vector2(52, 5)), Color(0, 0, 0, 0.6 * a))

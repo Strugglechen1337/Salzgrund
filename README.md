@@ -19,11 +19,12 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 - **Bis zu 8 Fahrer** gegen Menschen, gegen die KI oder gemischt
 - **Windows, Linux und Android in einer Lobby**, im Heimnetz oder übers Internet mit Einladungscode
 - **Sechs Arenen**, jede mit eigenen Gefahren, großen Kettenreaktions-Tanks und wählbarer **Tageszeit** (*Standard*, *Mittag*, *Abendrot*, *Nacht* mit Scheinwerfern)
+- **Arena-Ereignisse mit Funkwarnung:** Felssturz, Feuerwalze, überladener Magnetkran, ein Haus, das einstürzt, ein brechender Felsbogen und rutschende Fracht. Danach fährt man andere Wege
 - **3-Runden-Pokal & Fun-Mutatoren:** Turnier über wechselnde Spielarten und Arenen sowie fünf wählbare Chaos-Mutatoren (*Niedrige Schwerkraft*, *Dauer-Sandsturm*, *Nur schwere Waffen*, *Turbo-Wahnsinn*, *Glaskanonen*), abgeworfene **Versorgungskapseln** und **Staubteufel** im Sandsturm
 - **Fotomodus im Solo-Pause-Menü:** Freie Kamera um das eingefrorene Gefecht zum Aufnehmen eigener Screenshots
 - **Drop-in-Multiplayer & Lobby mit Chat:** Nachzügler können laufenden Runden direkt als Zuschauer beitreten und ab der nächsten Runde mitfahren; auf dem Handy mit fertigen Kurznachrichten
 - **Sprachchat** in Lobby und Runde: immer offen, jederzeit stummzuschalten
-- **Neun Autos** (inkl. Halbketten-Umbau **Bison** und Endzeit-Dreirad **Skorpion**) mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
+- **Elf Autos**, vom leichten Dreirad bis zum Halbketten-Laster, mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
 - **Solo-Herausforderungen:** Sechs feste Szenarien mit vorgegebenem Fahrzeug und Arena für Bonus-Schrott und einen exklusiven Meilenstein
 - **Vollständige Zweisprachigkeit (Deutsch / Englisch):** Direkt in den Einstellungen umschaltbar – für Menüs, Werkstatt, Handbuch und HUD
 - **15 Waffen zum Aufsammeln**, viele mit zweiter Schussart, und **14 Power-ups**
@@ -34,7 +35,8 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 - **Karriere & Arsenal**: Statistiken, Meilensteine und ein kompaktes Nachschlagewerk für alle Waffen, Power-ups und Kampfmechaniken
 - **Rundenauswertung** mit Schaden, Abschüssen und Auszeichnungen
 - **Rock und Metal im Gefecht**, Geräusche aus echten Aufnahmen
-- **KI mit eigenem Fahrstil je Fahrzeugtyp**, findet Wege und arbeitet im Team zusammen
+- **KI mit eigenem Fahrstil je Fahrzeugtyp**, findet Wege und arbeitet im Team zusammen. Wer dich am öftesten erwischt, kommt als **Rivale** in die nächste Runde
+- **Drei Favoriten** für Wagen samt Lack und Abstimmung, **Schadensbericht** nach jeder Runde und Extra-Schrott für jede Revanche
 - **Drift, Turbo, Sprünge**, zerstörbare Fässer, Sandstürme, Bremslichter, schwenkende Dachgeschütze und Doppler-Raumklang
 - Steuerung mit **Controller (inkl. Dual-Motor-Rumble), Touch oder Tastatur und Maus** (inkl. frei belegbarer Tasten, Empfindlichkeit, HUD-Größe und Kamera-Schwenk)
 - **Updater im Spiel**: neue Versionen lädt das Spiel auf Wunsch selbst
@@ -48,6 +50,12 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 | ![Roter Canyon](docs/canyon.jpg) **Roter Canyon:** Tafelberge, Felsbögen und ein Plateau, von dem man alles sieht | ![Schiffsfriedhof](docs/hafen.jpg) **Schiffsfriedhof:** Zerbrochener Rost-Frachter mit befahrbarem Rumpf und Hafenkränen |
 | ![Sechs Schrottautos mit verwittertem Lack](docs/schrottautos.jpg) **Schrottautos:** sechs Wracks in neun Lackfarben | ![Waffenleiter](docs/leiter.jpg) **Waffenleiter:** ein Modus für alle Arenen, jeder Abschuss bringt die nächste Waffe |
 | ![Konvoi in der Salzschlucht](docs/konvoi.jpg) **Konvoi & Bison:** den gepanzerten Konvoi-Tanklaster gemeinsam stoppen oder eskortieren | ![Solo-Herausforderungen](docs/herausforderungen.jpg) **Herausforderungen:** sechs feste Szenarien mit Bonus-Schrott |
+
+Dazu hat jede Arena ihr eigenes Ereignis. Feuerwalze und Magnetkran kommen immer wieder, Felssturz, Eckhaus, Felsbogen und Schiffsladung gehen einmal je Runde nieder und bleiben liegen. Der Funk warnt vorher:
+
+| | |
+|---|---|
+| ![Der Felsbogen im Roten Canyon bricht](docs/felsbogen.jpg) **Roter Canyon:** Der Felsbogen bricht | ![Das Eckhaus in der Versandeten Stadt stürzt ein](docs/eckhaus.jpg) **Versandete Stadt:** Das Eckhaus stürzt ein |
 
 ## Werkstatt
 
@@ -107,6 +115,12 @@ Es gibt keinen Server dazwischen. Der Code enthält die Internetadresse des Gast
 | Kojote | Kesselwacht | Enterhaken | offener Buggy, reißt Gegner heran |
 | Bison | Kesselwacht | Schutzschild | gepanzerter Halbketten-Umbau, dreht im Stand eng ein |
 | Skorpion | Staubreiter | Brandspur | leichtes Endzeit-Dreirad, rasend schnell und hinterlässt Feuerfelder |
+| Schakal | Staubreiter | Seilwinde | hochgelegte Jagdlimousine, schleift Gegner am Seil hinterher |
+| Witwe | Kesselwacht | Ölspur | kleiner Hotrod mit Spinnenbeinen, legt Öl und zündet es an |
+
+| | |
+|---|---|
+| ![Schakal schleppt einen Geländewagen am Seil](docs/schakal.jpg) **Schakal:** Wer am Seil hängt, fährt mit | ![Die Witwe hat ihre Ölspur angezündet](docs/witwe.jpg) **Witwe:** Erst rutschen sie, dann brennt es |
 
 ## Steuerung
 
@@ -129,10 +143,13 @@ Der rechte Zeigefinger bleibt am Gas, geschossen wird mit dem Daumen und der lin
 - **Jeder gegen jeden:** Wer zuletzt fährt, gewinnt. Oder alle steigen nach dem Totalschaden wieder ein, dann zählen nach 3, 5 oder 8 Minuten die Abschüsse.
 - **Bande gegen Bande:** Zwei Teams (frei wählbar in der Lobby, mit Bandenfahnen am Wagen), kein Schaden unter Freunden, ebenfalls wahlweise mit Wiedereinstieg.
 - **Waffenleiter:** Alle starten mit derselben Waffe, jeder Abschuss bringt die nächste. Wer mit der achten und letzten (Sägewerfer) trifft, gewinnt.
+- **Kopfgeld:** Abschüsse bringen Punkte. Wer den ersten Abschuss holt, auf den wird ein Kopfgeld ausgesetzt. Wer den Gejagten erwischt, kassiert die Prämie und wird selbst gejagt. Wer 45 Sekunden überlebt, behält sie.
 - **König der Düne:** Eine wandernde Zone in der Arena erobern und halten – wer zuerst 100 Punkte sammelt oder nach Ablauf der Zeit führt, gewinnt.
 - **Sprit-Raub:** Einen brennenden Spritkanister schnappen und gegen alle Verfolger verteidigen, bis die 100 Punkte voll sind.
 - **Konvoi:** Ein schwer gepanzerter Konvoi-Tanklaster fährt mit Eskorte durch die Arena und wirft unterwegs Ladung ab – Angreifer müssen ihn zerstören, bevor die Zeit abläuft.
 - **Überfall:** Gemeinsam gegen immer größere Wellen – jede vierte Welle rückt ein gepanzerter **Boss-Laster** mit Eskorte an. Fehlen Mitspieler, springt die KI ein. Wer ausfällt, ist zur nächsten Welle wieder dabei.
+
+![Kopfgeld auf dem Schrottplatz, das Ziel ist auf dem Radar markiert](docs/kopfgeld.jpg)
 
 ## Selbst bauen
 
@@ -144,4 +161,4 @@ tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```
 
-Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen der ursprünglichen sieben Wagen, von Sketchfab; Bison und Skorpion wurden direkt in Blender für Salzgrund gebaut) und CC0 (Oberflächen, Felsen, Fassadenteile und Himmel von Poly Haven, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.
+Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen von neun Wagen, von Sketchfab; Bison und Skorpion wurden direkt in Blender für Salzgrund gebaut) und CC0 (Oberflächen, Felsen, Fassadenteile und Himmel von Poly Haven, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.

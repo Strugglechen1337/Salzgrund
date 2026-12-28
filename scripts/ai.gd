@@ -22,6 +22,8 @@ const STYLE: Array[Array] = [
 	[12.0, 0.40, 0.34, 0.52], # 6 Keiler: Breitseite auf mittlere Distanz
 	[2.0, 0.85, 0.24, 0.50],  # 7 Bison: schwerer Anker & Rammbock
 	[18.0, 0.20, 0.48, 0.32], # 8 Skorpion: rasender Hit-and-Run-Flankierer
+	[13.0, 0.30, 0.40, 0.45], # 9 Schakal: Jäger, der sein Opfer am Seil hat
+	[17.0, 0.20, 0.44, 0.40], # 10 Witwe: lockt Verfolger auf ihr Öl
 ]
 
 
@@ -359,6 +361,8 @@ static func _avoid(v: Vehicle, f: Vector3, foe: Vehicle, detour: bool) -> float:
 
 static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: float) -> void:
 	v.bits = 0
+	if v.kind == 10 and v.cd_wpn <= 0.0:
+		_oil(v, game)
 	if foe == null:
 		a.react = 0.0
 		return
@@ -375,7 +379,7 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 		if fmod(a.wob, 2.2) < 0.9 + 1.3 * skill:
 			v.bits |= 2
 		if v.special > 0 and v.cd_wpn <= 0.0 and randf() < 0.02 + 0.05 * skill:
-			var reach_of: float = [60.0, 35.0, 21.0, 17.0, 24.0, 40.0, 42.0, 26.0, 28.0][clampi(v.kind, 0, 8)]
+			var reach_of: float = [60.0, 35.0, 21.0, 17.0, 24.0, 40.0, 42.0, 26.0, 28.0, 38.0, 0.0][v.kind]
 			if dist < reach_of:
 				v.bits |= 16
 	if v.slots.is_empty() or v.cd_wpn > 0.0 or _mate_ahead(v, dist, game):
@@ -398,6 +402,22 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 		v.bits |= 8 if (Data.WEAPONS[w].alt != "" and v.slots[v.slot][1] >= Data.WEAPONS[w].cost and randf() < 0.3 * skill) else 4
 	elif not good and v.slots.size() > 1 and randf() < 0.015:
 		v.swaps += 1
+
+
+## Witwe: Öl legen, wenn jemand dicht folgt, und zünden, sobald ein Gegner darin steht.
+static func _oil(v: Vehicle, game: Node3D) -> void:
+	if game.arms.has_oil(v.vid):
+		if randf() < 0.08 and game.arms.oil_victims(v.vid):
+			v.bits |= 16
+		return
+	if v.special <= 0 or v.speed_fwd() < 7.0 or randf() > 0.06:
+		return
+	for o: Vehicle in game.vehicles.values():
+		if o.team != v.team and o.state == Vehicle.ALIVE:
+			var to := o.global_position - v.global_position
+			if to.length() < 26.0 and v.forward().dot(to.normalized()) < -0.5:
+				v.bits |= 16
+				return
 
 
 ## Steht ein Kamerad in der Schusslinie, wird keine Rakete verschwendet.

@@ -93,7 +93,7 @@ func furnish() -> void:
 
 
 ## Fels mit dem Material der Klippen; die Kollision kommt aus der groben Fassung.
-func _rock(name: String, xf: Transform3D, hard := true) -> void:
+func _rock(name: String, xf: Transform3D, hard := true) -> Array:
 	if not _wall:
 		_wall = _stone("cliff", look)
 		_wall.set_shader_parameter("dust", look.dust)
@@ -109,12 +109,54 @@ func _rock(name: String, xf: Transform3D, hard := true) -> void:
 		var s := ConcavePolygonShape3D.new()
 		s.set_faces(f)
 		s.backface_collision = true
-		_shape(s, Transform3D.IDENTITY)
-	else:
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		return [mi, _shape(s, Transform3D.IDENTITY)]
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return [mi]
 
 
 var _wall: ShaderMaterial
+var arch: Array = []  # der Bogen, der einstürzt: Netz und Körper
+## Seine Trümmer: Ort neben der Bogenmitte, Größe
+const RUBBLE := [[Vector2(-9.0, 0.5), 1.7], [Vector2(9.0, -0.5), 1.7], [Vector2(-5.0, 3.5), 1.1], [Vector2(5.0, -3.6), 1.15], [Vector2(-4.4, -4.4), 0.9], [Vector2(5.2, 4.2), 0.95], [Vector2(0.4, -6.4), 1.0], [Vector2(-0.6, 6.6), 0.85]]
+
+
+func event_text() -> String:
+	return "FUNK: Der Felsbogen im Süden bricht – nicht drunter durch!"
+
+
+func event_warn(game: Node3D) -> void:
+	var a: Vector2 = ARCHES[0][1]
+	Fx.marker(game.fx, _ground(a.x, a.y) + Vector3(0, 0.3, 0), 10.0, EVENT_WARN, Color("ff5a2a"))
+
+
+func event_begin(game: Node3D) -> void:
+	var a: Vector2 = ARCHES[0][1]
+	var mid := _ground(a.x, a.y)
+	if arch.size() > 1 and is_instance_valid(arch[0]):
+		arch[0].queue_free()
+		arch[1].queue_free()
+		arch.resize(1)
+	if game.time - event_at < 1.0:
+		dust_at(mid + Vector3(0, 7, 0), 9.0, game)
+		Sfx.at("crash", mid, 6.0, 0.4)
+	for i in RUBBLE.size():
+		var s: float = RUBBLE[i][1]
+		var off: Vector2 = RUBBLE[i][0]
+		var body := CylinderShape3D.new()
+		body.radius = 1.9 * s
+		body.height = 3.4 * s
+		var to := Transform3D(Basis(Vector3.UP, i * 1.7) * Basis.from_scale(Vector3(2.5, 2.1, 2.2) * s), _ground(a.x + off.x, a.y + off.y) + Vector3(0, 0.3 * s, 0))
+		var from := to
+		from.origin = mid + Vector3(off.x * 0.8, 9.0 - absf(off.x) * 0.45, off.y * 0.25)
+		var node := Models.node("brocken%d" % (i % 3), to)
+		node.material_override = _wall
+		_fall(node, from, to, i * 0.07, 0.75 + 0.05 * (i % 4), body, 2.1 * s, Vector3(1.6, 0, 1.1))
+
+
+func event_tick(t: float, _dt: float, game: Node3D) -> void:
+	if t < 0.0 and randf() < 0.07:
+		var a: Vector2 = ARCHES[0][1]
+		Fx.debris(game.fx, _ground(a.x, a.y) + Vector3(randf_range(-6, 6), 8.0, randf_range(-2, 2)), 3, look.rock_light, 3.0, true)
 
 
 func _rocks() -> void:
@@ -122,7 +164,9 @@ func _rocks() -> void:
 		_rock(m[0], Transform3D(Basis(Vector3.UP, deg_to_rad(m[2])) * Basis.from_scale(Vector3.ONE * m[3]), Vector3(m[1].x, 0.0, m[1].y)))
 		keep.append(Vector3(m[1].x, m[1].y, {"tafel0": 17.0, "tafel1": 13.0, "tafel2": 21.0}[m[0]] * m[3]))
 	for a: Array in ARCHES:
-		_rock(a[0], Transform3D(Basis(Vector3.UP, deg_to_rad(a[2])) * Basis.from_scale(Vector3.ONE * a[3]), Vector3(a[1].x, 0.0, a[1].y)))
+		var made := _rock(a[0], Transform3D(Basis(Vector3.UP, deg_to_rad(a[2])) * Basis.from_scale(Vector3.ONE * a[3]), Vector3(a[1].x, 0.0, a[1].y)))
+		if arch.is_empty():
+			arch = made
 		keep.append(Vector3(a[1].x, a[1].y, 16))
 		pickup_spots.append(_ground(a[1].x, a[1].y) + Vector3(0, 1.2, 0))
 	# Ferne Tafelberge hinter der Kante

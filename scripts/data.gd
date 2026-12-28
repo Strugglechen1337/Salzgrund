@@ -20,6 +20,10 @@ const VEHICLES: Array[Dictionary] = [
 		"size": Vector3(2.2, 1.38, 5.2), "special": "Schutzschild", "icon": "schild", "text": "Gepanzerter Halbketten-Umbau, dreht selbst im Stand eng ein. Der Schutzschild legt eine Kuppel um den Wagen und sprengt Angreifer weg."},
 	{"name": "Skorpion", "crew": "Staubreiter", "speed": 10, "accel": 10, "armor": 3, "handling": 10, "mass": 780.0, "engine": 1,
 		"size": Vector3(1.75, 0.96, 4.05), "special": "Brandspur", "icon": "flamme", "text": "Leichtes Endzeit-Dreirad mit spitzer Gabel und freiem Heckmotor. Die Brandspur zündet einen Schub und hinterlässt ein Meer aus Feuer."},
+	{"name": "Schakal", "crew": "Staubreiter", "speed": 9, "accel": 8, "armor": 4, "handling": 9, "mass": 1050.0, "engine": 0,
+		"size": Vector3(1.85, 0.96, 4.4), "special": "Seilwinde", "icon": "winde", "text": "Hochgelegte Jagdlimousine mit Reißzähnen. Die Seilwinde harpuniert den Gegner und schleift ihn am Seil hinterher, bis es reißt."},
+	{"name": "Witwe", "crew": "Kesselwacht", "speed": 8, "accel": 9, "armor": 4, "handling": 8, "mass": 950.0, "engine": 0,
+		"size": Vector3(1.8, 1.04, 4.0), "special": "Ölspur", "icon": "oel", "text": "Kleiner Hotrod mit offenem Motor und acht Spinnenbeinen. Auf der Ölspur rutscht jeder weg, der zweite Druck zündet sie an."},
 ]
 
 enum { MG, ROHR, SPUER, MOERSER, MINE, SCHROT, SPEZIAL, FLAMME, SAEGE, BLITZ, DREH, HARPUNE, HAGEL, SCHIENE, TURM, KRAEHE, HAFT }

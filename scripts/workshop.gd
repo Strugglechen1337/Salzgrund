@@ -425,7 +425,7 @@ func _paint() -> void:
 			Net.me.paint = i
 			_skin().on = false
 			_changed())
-		b.tooltip_text = Garage.PAINTS[i].name + ("" if free else ", ab %d Schrott" % Garage.PAINTS[i].need)
+		b.tooltip_text = Lang.t(Garage.PAINTS[i].name) + ("" if free else (", from %d scrap" if Lang.code == "en" else ", ab %d Schrott") % Garage.PAINTS[i].need)
 		b.custom_minimum_size.y = 40
 		b.draw.connect(func() -> void:
 			var r := Rect2(Vector2.ZERO, b.size).grow(-8)

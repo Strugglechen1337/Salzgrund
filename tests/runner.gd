@@ -49,6 +49,14 @@ func _ready() -> void:
 			_pages()
 		"arena":
 			_views.call_deferred()
+		"pokal":
+			_cup.call_deferred()
+		"kopfgeld":
+			_bounty.call_deferred()
+		"spezial":
+			_special_shot.call_deferred()
+		"ereignis":
+			_event.call_deferred()
 		"host":
 			Net.me.name = "Windows-Gast"
 			Net.me.kind = 3
@@ -301,7 +309,7 @@ func _dress() -> void:
 
 
 func _end(title: String, _won: bool) -> void:
-	if not kind in ["shots", "seiten", "pad", "fahrt"]:
+	if not kind in ["shots", "seiten", "pad", "fahrt", "pokal", "kopfgeld"]:
 		_report(title)
 
 
@@ -336,6 +344,9 @@ func _mask(n: Node) -> void:
 
 func _snap(file: String) -> void:
 	_mask(main)
+	if _arg("nackt", "") != "":
+		main.hud.visible = false
+		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_jpg(out.path_join(file + ".jpg"), 0.9)
 
@@ -386,11 +397,58 @@ func _invite() -> void:
 var slips := 0
 
 
+## Drei Pokalrunden im Zeitraffer: Teilnehmer und Punkte müssen erhalten bleiben.
+func _cup() -> void:
+	Net.settings = {"mode": "gefecht", "bots": 5, "diff": 1, "arena": -1, "back": 3}
+	Net.start_cup()
+	var crew := ""
+	var sum := 0
+	for n in 3:
+		await _until_end(25.0)
+		var now := " ".join(Net.last_cfg.roster.map(func(e: Dictionary) -> String: return "%d:%s/%d" % [e.vid, e.name, e.kind]))
+		var got := 0
+		for p in Net.cup_points.values():
+			got += int(p)
+		print("POKAL Runde %d %s, Arena %d, Feld gleich: %s, Punkte %s" % [Net.cup_round, Net.last_cfg.mode, Net.last_cfg.arena, crew in ["", now], Net.cup_points])
+		if got != sum + 26 or not crew in ["", now]:
+			print("POKAL FEHLER: Punkte %d statt %d, %s" % [got, sum + 26, now])
+		crew = now
+		sum = got
+		await _wait(3.0)
+		if n < 2:
+			Net.next_cup_round()
+	get_tree().quit()
+
+
+## Eine Kopfgeld-Runde bis zur Auswertung, danach muss der Rivale in der nächsten Runde stehen.
+func _bounty() -> void:
+	Net.settings = {"mode": "kopfgeld", "bots": 5, "diff": 2, "arena": int(_arg("arena", "0")), "back": 3}
+	Net.start_match()
+	await _until_end(100.0)
+	var g: Node = main.game
+	print("KOPFGELD Punkte %s, Abschüsse %s, Schaden %s, Rivale %s" % [g.bounty_scores, g.vehicles.values().map(func(v: Vehicle) -> int: return v.kills), g.weapon_damage.get(g.local_vid, {}), Garage.rival])
+	await _wait(3.0)
+	print("KOPFGELD Lohn: ", main.reward)
+	Net.start_match()
+	await _wait(0.5)
+	print("RIVALE wieder dabei: ", Net.last_cfg.roster.map(func(e: Dictionary) -> String: return e.name + ("*" if e.get("rival", false) else "")))
+	get_tree().quit()
+
+
+func _until_end(sec: float) -> void:
+	var g: Node = main.game
+	while not g.running:
+		await get_tree().physics_frame
+	g.limit = sec
+	while not g.over:
+		await get_tree().physics_frame
+
+
 func _pages() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	await _wait(0.8)
 	await _snap("menue_start")
-	for i in [0, 2, 3, 4, 5, 7, 8] if _arg("nur", "") == "" else []:
+	for i in [0, 2, 3, 4, 5, 7, 8, 9, 10] if _arg("nur", "") == "" else []:
 		Net.me.kind = i
 		main.fresh_card.call()
 		main._show_model()
@@ -400,6 +458,9 @@ func _pages() -> void:
 	await _wait(0.5)
 	await _snap("mitwirkende")
 	Net.me.kind = 1
+	main._handbook()
+	await _wait(0.3)
+	await _snap("handbuch")
 	Garage.scrap = 2600
 	Net.me.kind = 6
 	main._workshop()
@@ -511,7 +572,7 @@ func _pages() -> void:
 	for v: Vehicle in g.vehicles.values():
 		g.tally[v.vid] = [randi() % 4, randi() % 700, randi() % 400, randi() % 14, float(1 + randi() % 4), randi() % 3000]
 		v.kills = g.tally[v.vid][0]
-	g.e_end("Rostfaust gewinnt!", 0, g.tally)
+	g.e_end("Rostfaust gewinnt!", 0, g.tally, [], false, {}, {}, {g.local_vid: {0: 210.0, 3: 96.0, Arsenal.RAM: 54.0, Arsenal.BURN: 31.0}})
 	await _wait(3.2)
 	await _snap("menue_ende")
 	get_tree().quit()
@@ -831,6 +892,81 @@ func _shots() -> void:
 
 
 ## Rundblick durch eine Arena ohne Partie: --sicht="x,y,z,zielx,ziely,zielz;..." oder acht feste Blicke. --zeit=s lässt die Fallen so lange laufen.
+## Das Ereignis der Arena aus fester Sicht: --sicht=x,y,z,zu_x,zu_y,zu_z --zeiten=-1,1,3
+func _event() -> void:
+	DirAccess.make_dir_recursive_absolute(out)
+	Net.start_match()
+	var g: Node3D = main.game
+	while not g.running:
+		await get_tree().process_frame
+	g.event_wait = 0.3
+	while g.arena.event_at == INF:
+		await get_tree().process_frame
+	var e := _arg("sicht", "0,60,60,0,0,0").split_floats(",")
+	var cam := Camera3D.new()
+	cam.fov = 60
+	cam.far = 420
+	main.add_child(cam)
+	cam.position = Vector3(e[0], e[1], e[2])
+	cam.look_at(Vector3(e[3], e[4], e[5]))
+	for t in _arg("zeiten", "-1,1,3").split_floats(","):
+		while g.time - g.arena.event_at < t:
+			cam.make_current()
+			await get_tree().process_frame
+		await _snap("e%s_%s" % [_arg("arena", "0"), t])
+	print("EREIGNIS fertig, Panzerung: ", g.vehicles.values().map(func(v: Vehicle) -> int: return int(v.armor)))
+	get_tree().quit()
+
+
+## Spezialwaffe aus der Nähe: --wagen=9 --ort=x,z --blick=Grad --zeiten=0.5,1.5; die Witwe zündet ihr Öl nach zwei Sekunden an.
+func _special_shot() -> void:
+	DirAccess.make_dir_recursive_absolute(out)
+	Net.me.kind = int(_arg("wagen", "9"))
+	Net.settings.bots = 3
+	Net.start_match()
+	var g: Node3D = main.game
+	while not g.running or g.time < 0.5:
+		await get_tree().process_frame
+	var me: Vehicle = g.me()
+	var foe: Vehicle = g.vehicles[1]
+	var at := _arg("ort", "0,0").split_floats(",")
+	var way := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(float(_arg("blick", "0"))))
+	for q in [[me, 0.0], [foe, 13.0 if me.kind == 9 else -26.0]]:
+		var p: Vector3 = g.arms.floor_at(Vector3(at[0], 0, at[1]) + way * q[1]) + Vector3.UP * 1.2
+		q[0].global_transform = Transform3D(Basis.looking_at(way), p)
+		q[0].linear_velocity = way * 14.0
+	me.target = foe.vid
+	g.autopilot = false
+	for v: Vehicle in g.vehicles.values():
+		v.shield_t = 0.0
+		if v != me:
+			v.stun_t = 9.0
+	if mode == "kopfgeld":
+		g.ev("bounty", [foe.vid, 4, 38.0, {me.vid: 6, foe.vid: 5}])
+	var cam := Camera3D.new()
+	cam.fov = 60
+	cam.far = 420
+	main.add_child(cam)
+	g.arms._special(me)
+	var t0: float = g.time
+	var lit := false
+	for z in _arg("zeiten", "0.4,1.2,2.0").split_floats(","):
+		while g.time - t0 < z:
+			if g.time - t0 > 0.5:
+				me.linear_velocity = way.rotated(Vector3.UP, 0.5 if me.kind == 9 else 0.0) * 15.0 + Vector3.UP * me.linear_velocity.y
+			var mid := me.global_position.lerp(foe.global_position, 0.35)
+			cam.position = me.global_position - way.rotated(Vector3.UP, 0.75) * 9.0 + Vector3.UP * 3.4 if me.kind == 9 else g.arms.floor_at(Vector3(at[0], 0, at[1]) + way * 9.0 + way.cross(Vector3.UP) * 11.0) + Vector3.UP * 5.0
+			cam.look_at(mid if me.kind == 9 else g.arms.floor_at(Vector3(at[0], 0, at[1]) + way * 7.0))
+			cam.make_current()
+			if me.kind == 10 and not lit and g.time - t0 > 2.0:
+				lit = true
+				g.arms.light_oil(me.vid)
+			await get_tree().process_frame
+		await _snap("s%d_%s" % [me.kind, z])
+	print("SPEZIAL fertig: Seil %.1f, Öl %d, Gegner rutscht %.1f, Panzerung %d" % [foe.tow_t, g.arms.oils.size(), foe.slick_t, foe.armor])
+	get_tree().quit()
+
+
 func _views() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	main.screen.queue_free()

@@ -90,6 +90,8 @@ void fragment() {
 	// Explosionen glühen orange statt weiß auszubrennen
 	light *= mix(vec3(1.0), vec3(0.95, 0.60, 0.27), hot * lift * 0.85);
 	light += vec3(0.050, 0.044, 0.040) * lift * c.a * (1.0 - hot);
-	ALBEDO = close * light * COLOR.rgb * COLOR.a * mix(dim, 1.0, hot) * (1.0 + glow * hot * 0.25);
-	ALPHA = c.a * COLOR.a * close;
+	// Flammen am Fuß weich und gewölbt auslaufen lassen, sonst schneidet der Boden sie als gerade Kante ab
+	float foot = axis && !lying ? smoothstep(0.97, 0.78, at.y + 0.6 * (at.x - 0.5) * (at.x - 0.5)) : 1.0;
+	ALBEDO = foot * close * light * COLOR.rgb * COLOR.a * mix(dim, 1.0, hot) * (1.0 + glow * hot * 0.25);
+	ALPHA = c.a * COLOR.a * close * foot;
 }

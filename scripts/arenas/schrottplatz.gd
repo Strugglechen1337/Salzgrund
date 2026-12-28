@@ -14,7 +14,6 @@ var clock := 0.0
 var hit_beat := -1
 var drop_beat := -1
 var warned := -1
-var magnet_warned := -1
 var marks: Array[float] = []
 
 
@@ -273,6 +272,52 @@ func act(dt: float, game: Node3D) -> void:
 	_haul(game)
 
 
+const PULL := 19.0
+const PULL_TIME := 5.0
+
+
+func event_text() -> String:
+	return "FUNK: Magnetkran überladen – Abstand halten!"
+
+
+func event_every() -> float:
+	return 48.0
+
+
+func event_blocks() -> bool:
+	return false
+
+
+func _magnet() -> Vector3:
+	return _ground(trolley.position.x, trolley.position.z) + Vector3(0, 0.6, 0)
+
+
+func event_warn(game: Node3D) -> void:
+	Fx.marker(game.fx, _magnet(), PULL, EVENT_WARN, Color(0.45, 0.75, 1.0))
+
+
+## Überladen zieht der Magnet alles Blech in der Nähe zu sich und lässt Funken schlagen.
+func event_tick(t: float, _dt: float, game: Node3D) -> void:
+	if t < 0.0 or t > PULL_TIME:
+		return
+	var p := _magnet()
+	var beat := Engine.get_physics_frames()
+	if beat % 30 == 0:
+		Fx.ring(game.fx, p, PULL, Color(0.45, 0.75, 1.0, 0.5), 0.45)
+		Sfx.at("impuls", p, 0.0, 0.8)
+	for v: Vehicle in game.vehicles.values():
+		var pull := p - v.global_position
+		pull.y = 0.0
+		var far := pull.length()
+		if v.state != Vehicle.ALIVE or far > PULL:
+			continue
+		if (beat + v.vid * 5) % 22 == 0:
+			Fx.bolt(game.fx, load_.global_position, v.global_position + Vector3.UP * 0.6, Color(0.6, 0.85, 1.0), 0.07, 0.14)
+		if game.host() and game.running:
+			v.apply_central_force((pull.normalized() * (17.0 * (1.0 - far / PULL * 0.55)) * smoothstep(0.5, 4.0, far) + Vector3.UP * 3.0) * v.mass)
+			game.damage(v, 3.0 / 60.0, -1, Arsenal.WALL)
+
+
 ## Der Kran fährt zum nächsten Punkt, lässt den Wagen fallen und holt ihn wieder ab.
 func _haul(game: Node3D) -> void:
 	var p := _ground(CRANE.x, CRANE.y)
@@ -293,18 +338,6 @@ func _haul(game: Node3D) -> void:
 	load_.position = p + Vector3(x - sin(sway) * 6.0 * float(high > 3.0), high, 0)
 	load_.rotation = Vector3(0, 0.5 + beat * 1.3 + (1.3 * smoothstep(3.4, 7.5, t)), sway)
 	var land := p + Vector3(x, 0.2, 0)
-	# Der Magnet zieht für kurze Zeit nahe Fahrzeuge heran.
-	if game and game.running and game.host():
-		if t > 0.5 and magnet_warned != beat:
-			magnet_warned = beat
-			game.ev("say", ["FUNK: Magnetkran lädt – Abstand halten!"])
-		if t > 2.5 and t < 5.5:
-			for v: Vehicle in game.vehicles.values():
-				var pull := land - v.global_position
-				pull.y = 0.0
-				var distance := pull.length()
-				if v.state == Vehicle.ALIVE and distance > 1.0 and distance < 13.0:
-					v.apply_central_force(pull.normalized() * v.mass * 8.0 * (1.0 - distance / 13.0))
 	if t > 7.7 and warned != beat:
 		warned = beat
 		if game and game.running:

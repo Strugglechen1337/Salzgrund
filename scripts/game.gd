@@ -55,6 +55,7 @@ var wave := 0
 var wave_wait := 0.0
 var storm_clock := -1.0
 var storm_wait := 40.0
+var event_wait := 45.0  # bis zum Ereignis der Arena
 var bolt_wait := 0.0
 var next_id := 1
 var snap_t := 0.0
@@ -89,6 +90,8 @@ var bounty_value := 0
 var bounty_remaining := 0.0
 var last_killer := {}
 var revenge_count := {}
+var hurt_me := {}  # Fahrer -> wie oft er den eigenen Wagen erledigt hat
+var rival_beaten := 0
 var weapon_damage := {}  # Fahrzeugnummer -> Waffe -> Schaden
 var bounty_scores := {}
 var boss_killed := false
@@ -151,7 +154,7 @@ func _keep_for(id: int, kind: String, args: Array) -> void:
 
 func _hand_over(id: int) -> void:
 	for e: Array in backlog.get(id, []):
-		if e[0] == "field":
+		if e[0] in ["field", "oil"]:
 			e[1][3] -= (Time.get_ticks_msec() - e[2]) / 1000.0
 			if e[1][3] <= 0.0:
 				continue
@@ -225,6 +228,8 @@ func start(c: Dictionary) -> void:
 	arena = Arena.make(c.get("arena", 0))
 	add_child(arena)
 	arena.build(c.seed, int(c.get("tod", 0)))
+	if c.has("event_at"):
+		arena.event_set(c.event_at)
 	Fx.set_dim(1.0 - 0.62 * arena.look.night)
 	Fx.earth = arena.look.dust.lerp(arena.look.light, 0.4)
 	Fx.lean = arena.mobile
@@ -243,6 +248,10 @@ func start(c: Dictionary) -> void:
 		# Anflug von schräg oben während des Countdowns
 		cam.global_position = v.global_position + Vector3(0, 13, 0) - v.forward() * 30.0 + v.global_basis.x * 16.0
 	countdown = 0.0 if c.get("late", false) else 3.6
+	if host():
+		for o: Vehicle in vehicles.values():
+			if o.rival:
+				feed.emit.call_deferred(Lang.t("%s ist wieder da. Ihr habt eine Rechnung offen.") % o.pname, Color("ff6a3a"))
 	count_shown = 0
 	hold = not c.get("late", false)
 	running = bool(c.get("late", false))
@@ -419,6 +428,7 @@ func clear() -> void:
 	wave_wait = 0.0
 	storm_clock = -1.0
 	storm_wait = 40.0
+	event_wait = randf_range(35.0, 55.0)
 	over = false
 	flash = 0.0
 	heat = 0.0
@@ -432,6 +442,8 @@ func clear() -> void:
 	weapon_damage = {}
 	last_killer = {}
 	revenge_count = {}
+	hurt_me = {}
+	rival_beaten = 0
 	kill_by = -1
 	kill_weapon = -1
 	kill_cam_t = 0.0
@@ -581,6 +593,7 @@ func _physics_process(dt: float) -> void:
 		time += dt
 	_storm(dt)
 	arena.act(dt, self)
+	arena.run_event(dt, self)
 	_read_local()
 	if host():
 		for v: Vehicle in vehicles.values():
@@ -816,7 +829,7 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 			if convoy_stage > 0 and frac <= float(convoy_stage) * 0.25:
 				convoy_stage -= 1
 				var pct := (convoy_stage + 1) * 25
-				ev("say", ["FUNK: Konvoi bei %d %% Panzerung – Ladung abgeworfen!" % pct])
+				ev("say", ["FUNK: Konvoi bei %d %% Panzerung – Ladung abgeworfen!", pct])
 				var drop_t: int = [Data.P_WUT, Data.P_SPEZIAL, Data.P_FLICK][convoy_stage % 3]
 				var dp := arms.floor_at(v.global_position - v.forward() * 5.0) + Vector3.UP * 1.2
 				_spawn_pickup(drop_t, dp, -1, false)
@@ -936,9 +949,16 @@ func _rules(dt: float) -> void:
 	if storm_wait <= 0.0:
 		storm_wait = arena.look.storm_every
 		ev("storm", [])
+	event_wait -= dt
+	if event_wait <= 0.0:
+		event_wait = arena.event_every() if arena.event_every() > 0.0 else INF
+		if not arena.event_text().is_empty() and not (mode == "konvoi" and arena.event_blocks()):
+			ev("arena_event", [time + Arena.EVENT_WARN])
 	if mode == "kopfgeld" and bounty_target >= 0:
 		bounty_remaining -= dt
-		if bounty_remaining <= 0.0:
+		if not vehicles.has(bounty_target) or vehicles[bounty_target].state != Vehicle.ALIVE:
+			ev("bounty", [-1, 0, 0.0, bounty_scores])
+		elif bounty_remaining <= 0.0:
 			var scores := bounty_scores.duplicate()
 			scores[bounty_target] = int(scores.get(bounty_target, 0)) + bounty_value
 			ev("bounty_notice", ["KOPFGELD: Überlebt! Prämie gesichert.", []])
@@ -1001,7 +1021,7 @@ func _rules(dt: float) -> void:
 			_finish("%s gewinnt!" % (Net.GANGS[w.team] if mode == "banden" else w.pname), w.team)
 
 
-
+## Kopfgeld: ein Punkt je Abschuss, dazu die Prämie auf den Gejagten. Wer trifft, wird selbst zum Ziel.
 func _bounty_kill(killer: Vehicle, victim: Vehicle) -> void:
 	var scores := bounty_scores.duplicate()
 	var target := bounty_target
@@ -1036,6 +1056,7 @@ func e_bounty(target: int, value: int, remaining: float, scores: Dictionary) -> 
 	bounty_value = value
 	bounty_remaining = remaining
 	bounty_scores = scores.duplicate()
+
 
 ## Punkte je Seite: Zielpunkte in Zone/Sprit-Raub, Sprossen auf der Leiter, sonst Abschüsse.
 func score(team: int) -> float:
@@ -1276,6 +1297,21 @@ func _finish(title: String, team: int) -> void:
 	ev("end", [title, team, table, hi, boss_killed, Net.cup_points, Net.cup_names, weapon_damage])
 
 
+## Wer den eigenen Wagen am öftesten erwischt hat, wird zum Rivalen der nächsten Runde. Quitt ist man, wenn man ihn öfter erwischt.
+func settle_rival() -> void:
+	if not host() or mode in ["probe", "wellen"]:
+		return
+	for o: Vehicle in vehicles.values():
+		if o.rival and rival_beaten > int(hurt_me.get(o.vid, 0)):
+			Garage.rival = {}
+	var most := 0
+	for id in hurt_me:
+		var o: Vehicle = vehicles.get(id)
+		if o and o.peer == 0 and not o.convoy and not o.boss and o.pname in Data.BOT_NAMES and hurt_me[id] > most and not (o.rival and Garage.rival.is_empty()):
+			most = hurt_me[id]
+			Garage.rival = {"name": o.pname, "kind": o.kind, "paint": o.paint}
+
+
 func _note(vid: int, what: int, amount: float) -> void:
 	if not tally.has(vid):
 		tally[vid] = [0, 0.0, 0.0, 0, 1.0, 0.0]
@@ -1284,8 +1320,19 @@ func _note(vid: int, what: int, amount: float) -> void:
 
 # --- Ereignisse (laufen auf jedem Gerät) -------------------------------------
 
-func e_say(text: String) -> void:
-	feed.emit(text, Ui.SAND)
+func e_say(text: String, number := -1) -> void:
+	feed.emit(Lang.t(text) % number if number >= 0 else Lang.t(text), Ui.SAND)
+
+
+## Vorwarnung per Funk; ab der genannten Spielzeit läuft das Ereignis auf jedem Gerät nach der Spieluhr ab.
+func e_arena_event(at: float) -> void:
+	arena.event_set(at)
+	if host():
+		Net.last_cfg["event_at"] = at
+	if at - time > 0.0:
+		feed.emit(Lang.t(arena.event_text()), Ui.AMBER)
+		Sfx.ui("sirene", -5.0)
+		arena.event_warn(self)
 
 
 func e_wave(n: int, infos: Array) -> void:
@@ -1586,6 +1633,11 @@ func e_state(vid: int, st: int, by: int, weapon: int) -> void:
 				if killer.vid == local_vid:
 					feed.emit(Lang.t("REVANCHE! +15 Schrott"), Color("ffbf5b"))
 			last_killer[vid] = killer.vid
+			if vid == local_vid:
+				hurt_me[killer.vid] = int(hurt_me.get(killer.vid, 0)) + 1
+			elif v.rival and host() and killer.vid == local_vid:
+				rival_beaten += 1
+				feed.emit(Lang.t("RIVALE ERLEDIGT! +25 Schrott"), Color("ffbf5b"))
 		if by == local_vid and vid != local_vid:
 			punch(1.0)
 			Sfx.ui("abschuss", -3.0)
