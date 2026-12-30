@@ -346,6 +346,8 @@ const EN := {
 	"Fächer": "Fan Spread",
 	"Spürhund": "Homing Hound",
 	"Rudel": "Pack",
+	"Spitzname": "Nickname",
+	"Hier eintippen": "Type here",
 	"Fassmörser": "Barrel Mortar",
 	"Dreierwurf": "Triple Lob",
 	"Tretmine": "Land Mine",

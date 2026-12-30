@@ -1,5 +1,12 @@
 # Änderungen
 
+## 1.3.1
+
+Dein Spitzname und ein neues Logo.
+
+- **Spitzname:** Du gibst ihn jetzt direkt oben rechts im Hauptmenü ein
+- **Neues Logo** im Hauptmenü
+
 ## 1.3.0
 
 Blutgeld: ein neuer Modus mit Kopfgeld, zwei neue Autos und in jeder Arena ein Ereignis, das den Kampf umwirft.

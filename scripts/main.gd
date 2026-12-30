@@ -683,7 +683,33 @@ func _home() -> void:
 		box.add_child(btn)
 	box.add_child(_gap(4))
 	box.add_child(Ui.label("Version " + ReleaseUpdater.version(), 14, Ui.MUTED))
+	_nickname()
 	_focus(b)
+
+
+## Spitzname oben rechts im Hauptmenü, gilt für Anzeige und Mehrspieler
+func _nickname() -> void:
+	var p := PanelContainer.new()
+	p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -28 - Ui.notch(screen).y
+	p.offset_top = 22
+	screen.add_child(p)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	p.add_child(row)
+	row.add_child(Ui.label("Spitzname", 17, Ui.MUTED))
+	var name_edit := LineEdit.new()
+	name_edit.name = "Spitzname"
+	name_edit.text = "" if Net.me.name == "Spieler" else str(Net.me.name)
+	name_edit.placeholder_text = "Hier eintippen"
+	name_edit.max_length = 16
+	name_edit.custom_minimum_size.x = 220
+	name_edit.text_changed.connect(func(t: String) -> void:
+		Net.me.name = t.strip_edges() if not t.strip_edges().is_empty() else "Spieler"
+		_save())
+	name_edit.text_submitted.connect(func(_t: String) -> void: name_edit.release_focus())
+	row.add_child(name_edit)
 
 
 func _challenges() -> void:
