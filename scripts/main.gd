@@ -655,7 +655,14 @@ func _home() -> void:
 	var box := _page()
 	box.add_theme_constant_override("separation", 6)
 	at_home = true
-	_head(box, "SALZGRUND", 70)
+	var logo := TextureRect.new()
+	logo.texture = load("res://assets/ui/logo.png")
+	logo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	logo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	logo.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	logo.custom_minimum_size = Vector2(300, 112)
+	box.add_child(logo)
+	box.add_child(Ui.stripes())
 	var l := Ui.label("Der Sprit ist knapp, die Straße gehört dem Letzten, der noch fährt.", 16, Ui.MUTED)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(l)

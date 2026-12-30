@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/titel.jpg" alt="Salzgrund: Dromedar neben einer Explosion in der Salzschlucht" width="100%"></p>
 
-<h1 align="center">Salzgrund</h1>
+<p align="center"><img src="docs/logo.png" alt="Salzgrund" width="720"></p>
 
 <p align="center">
 Fahrzeugkampf in der Endzeit-Salzwüste. Windows, Linux und Android spielen zusammen in einer Lobby.<br>
