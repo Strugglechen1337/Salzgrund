@@ -1,4 +1,4 @@
-"""Fremde Wagen (CC BY 4.0, siehe QUELLEN.md) als Karosserie: laden, einpassen, in abnehmbare Teile zerlegen.
+"""Fremde Wagen (CC BY 4.0 und CC0, siehe QUELLEN.md) als Karosserie: laden, einpassen, in abnehmbare Teile zerlegen.
 
 Die Vorlagen liegen nicht im Repo. Ordner über SALZGRUND_WAGEN angeben, Dateien heißen dort NAME.glb.
 Flächen mit eigenem Bild behalten ihre Bildkoordinaten: finish() in models.py legt sie um 2 verschoben in die zweite UV-Ebene.
@@ -16,7 +16,7 @@ SRC = os.environ.get("SALZGRUND_WAGEN", "D:/DevCache/assets/autos/vorlagen")
 class Vorlage:
     """place(p) rechnet einen Punkt der Vorlage in Spielkoordinaten um (x rechts, y hoch, vorne -z)."""
 
-    def __init__(self, k, name, place):
+    def __init__(self, k, name, place, by_stuff=False):
         self.k, self.place = k, place
         old = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=f"{SRC}/{name}.glb")
@@ -36,6 +36,12 @@ class Vorlage:
             self.obs[n.name] = n
         for o in new:
             bpy.data.objects.remove(o)
+        if by_stuff:
+            # Netze mit mehreren Stoffen auftrennen, je Stoff ein Stück
+            for o in list(self.obs.values()):
+                for i, m in list(enumerate(o.data.materials))[1:]:
+                    order = iter([p.material_index for p in o.data.polygons])
+                    self.split(o, lambda *_: next(order) == i)["stoff"] = m.name
         for o in self.obs.values():
             if o.data.has_custom_normals:
                 bpy.context.view_layer.objects.active = o
@@ -116,6 +122,35 @@ class Vorlage:
         bpy.context.collection.objects.link(n)
         self.obs[n.name] = n
         return n
+
+    def inside(self, o, shape, name="stueck", wide=(-9, 9)):
+        """Alles herauslösen, was von der Seite gesehen in der Umrisslinie [(z, y), ...] liegt; die Kanten werden sauber eingezogen."""
+        ends = list(zip(shape, shape[1:] + shape[:1]))
+        for (z0, y0), (z1, y1) in ends:
+            bm = bmesh.new()
+            bm.from_mesh(o.data)
+            near = []
+            for f in bm.faces:
+                q = [self.pos(v.co) for v in f.verts]
+                if max(c[2] for c in q) >= min(z0, z1) - 0.02 and min(c[2] for c in q) <= max(z0, z1) + 0.02 and max(c[1] for c in q) >= min(y0, y1) - 0.02 and min(c[1] for c in q) <= max(y0, y1) + 0.02:
+                    near.append(f)
+            geom = list({g for f in near for g in (*f.verts, *f.edges)}) + near
+            bmesh.ops.bisect_plane(bm, geom=geom, dist=0.0005, plane_co=self.k.V(0, y0, z0), plane_no=Vector((0, -(y1 - y0), -(z1 - z0))))
+            bm.to_mesh(o.data)
+            bm.free()
+
+        def test(x, y, z, *_):
+            hit = False
+            for (z0, y0), (z1, y1) in ends:
+                if (y0 > y) != (y1 > y) and z < (z1 - z0) * (y - y0) / (y1 - y0) + z0:
+                    hit = not hit
+            return hit and wide[0] < abs(x) < wide[1]
+        return self.split(o, test, name)
+
+    def move(self, o, fn):
+        """Jeden Punkt in Spielkoordinaten umrechnen."""
+        for v in o.data.vertices:
+            v.co = self.k.V(*fn(*self.pos(v.co)))
 
     def slice(self, o, point, normal):
         """Entlang einer Ebene (Spielkoordinaten) Kanten einziehen, damit split() sauber trennt."""

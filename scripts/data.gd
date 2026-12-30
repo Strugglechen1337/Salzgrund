@@ -24,6 +24,12 @@ const VEHICLES: Array[Dictionary] = [
 		"size": Vector3(1.85, 0.96, 4.4), "special": "Seilwinde", "icon": "winde", "text": "Hochgelegte Jagdlimousine mit Reißzähnen. Die Seilwinde harpuniert den Gegner und schleift ihn am Seil hinterher, bis es reißt."},
 	{"name": "Witwe", "crew": "Kesselwacht", "speed": 8, "accel": 9, "armor": 4, "handling": 8, "mass": 950.0, "engine": 0,
 		"size": Vector3(1.8, 1.04, 4.0), "special": "Ölspur", "icon": "oel", "text": "Kleiner Hotrod mit offenem Motor und acht Spinnenbeinen. Auf der Ölspur rutscht jeder weg, der zweite Druck zündet sie an."},
+	{"name": "Mammut", "crew": "Kesselwacht", "speed": 3, "accel": 3, "armor": 10, "handling": 3, "mass": 3600.0, "engine": 0,
+		"size": Vector3(2.4, 1.5, 5.9), "special": "Räumschild", "icon": "schaufel", "text": "Muldenkipper aus dem Tagebau, schwerer als alles andere. Mit gesenktem Räumschild schiebt er jeden aus dem Weg, und von vorn prallt fast alles ab."},
+	{"name": "Geier", "crew": "Staubreiter", "speed": 9, "accel": 7, "armor": 5, "handling": 7, "mass": 1450.0, "engine": 0,
+		"size": Vector3(1.95, 1.1, 4.7), "special": "Angriffsdrohne", "icon": "jagddrohne", "text": "Hochgelegter alter Pickup mit Blechschwingen. Die Drohne startet von der Pritsche, kreist über dem Gegner, schießt und stürzt sich am Ende auf ihn."},
+	{"name": "Maulwurf", "crew": "Kesselwacht", "speed": 4, "accel": 6, "armor": 9, "handling": 7, "mass": 2600.0, "engine": 0,
+		"size": Vector3(2.2, 1.2, 4.3), "special": "Bodenstoß", "icon": "beben", "text": "Kompakter Kettenpanzer mit Grabkrallen, dreht auf der Stelle. Die Erdramme jagt drei Stoßwellen durch den Boden und wirft alles ringsum in die Luft."},
 ]
 
 enum { MG, ROHR, SPUER, MOERSER, MINE, SCHROT, SPEZIAL, FLAMME, SAEGE, BLITZ, DREH, HARPUNE, HAGEL, SCHIENE, TURM, KRAEHE, HAFT }
@@ -74,7 +80,7 @@ const TIMED := {
 }
 const WEAPON_DROPS: Array[int] = [ROHR, SPUER, MOERSER, MINE, SCHROT, FLAMME, SAEGE, BLITZ, DREH, HARPUNE, HAGEL, SCHIENE, TURM, KRAEHE, HAFT]
 
-const BOT_NAMES: Array[String] = ["Rostfaust", "Dürre", "Geier", "Natron", "Asche-Jo", "Keilriemen", "Skorpion", "Mutter Kolben", "Schrottke", "Sirene", "Zunder", "Blechzahn", "Kanister", "Staublunge"]
+const BOT_NAMES: Array[String] = ["Rostfaust", "Dürre", "Habicht", "Natron", "Asche-Jo", "Keilriemen", "Grubenhund", "Mutter Kolben", "Schrottke", "Sirene", "Zunder", "Blechzahn", "Kanister", "Staublunge"]
 ## id ist der Name der Datei in scripts/arenas
 const ARENAS: Array[Dictionary] = [
 	{"id": "schlucht", "name": "Salzschlucht", "text": "Klippen, eine Schlucht mit Stahlbrücke und ein Highway, dem ein Stück fehlt."},

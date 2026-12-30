@@ -1582,6 +1582,9 @@ func _handbook(tab_idx := 0) -> void:
 			"• Arena-Ereignisse: In jeder Arena passiert etwas Eigenes, vom Felssturz bis zur Feuerwalze. Der Funk warnt rund fünf Sekunden vorher, rote Kreise zeigen die Gefahr.",
 			"• Seilwinde (Schakal): Ein Treffer hängt den Gegner ans Seil. Gib Gas und schleif ihn gegen Felsen, bis das Seil reißt.",
 			"• Ölspur (Witwe): Auf dem Öl rutscht jeder weg. Noch einmal die Spezialtaste zündet die eigene Spur, Explosionen und Feuer tun das auch.",
+			"• Räumschild (Mammut): Sechs Sekunden lang fährt er schneller, wirft jeden vor der Schaufel beiseite und steckt von vorn kaum Schaden ein. Greif ihn von hinten an.",
+			"• Angriffsdrohne (Geier): Sie sucht sich den nächsten Gegner, beschießt ihn von oben und stürzt sich am Ende auf ihn. Nebel und Störimpuls schütteln sie ab.",
+			"• Bodenstoß (Maulwurf): Drei Stoßwellen laufen durch den Boden. Wer gerade springt, den erwischen sie nicht.",
 			"• Rivalen: Welcher KI-Fahrer dich in einer Runde am öftesten erledigt, ist in der nächsten wieder dabei. Ihn zu erwischen bringt 25 Schrott extra.",
 			"• Drift & Turbo: Driften lädt den Turbo deutlich schneller. In der Werkstatt kannst du Ausbauten jederzeit ohne Verlust zurücksetzen.",
 		]:

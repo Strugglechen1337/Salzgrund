@@ -51,6 +51,9 @@ const PAINT := [
 	{"lack": "c4521a", "lack2": "1f2226"},
 	{"lack": "2f5f66", "lack2": "b8872e"},
 	{"lack": "3b3440", "lack2": "b3201c"},
+	{"lack": "b98a1c", "lack2": "2b2d2f"},
+	{"lack": "5b978a", "lack2": "7a2f1e"},
+	{"lack": "5d6440", "lack2": "a34e1f"},
 ]
 
 static var _parts := {}

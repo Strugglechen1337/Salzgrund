@@ -6,11 +6,11 @@ enum { ALIVE, WRECK, DEAD }
 
 const REST := 0.34
 ## Felder, die einfach herunterzählen
-const CLOCKS := ["stun_t", "snare_t", "shield_t", "boost_t", "fog_t", "nitro_t", "spike_t", "magnet_t", "rapid_t", "leech_t", "drone_t", "beam_t", "flame_t", "flat_t", "dash_t", "pull_t", "tow_t", "slick_t", "ram_cd", "cd_gun", "cd_wpn"]
+const CLOCKS := ["stun_t", "snare_t", "shield_t", "boost_t", "fog_t", "nitro_t", "spike_t", "magnet_t", "rapid_t", "leech_t", "drone_t", "beam_t", "flame_t", "flat_t", "dash_t", "pull_t", "tow_t", "slick_t", "plow_t", "ram_cd", "cd_gun", "cd_wpn"]
 ## Zustände, die als Bit zu den Mitspielern gehen, mit Dauer für deren Anzeige
 const FLAGS := [["shield_t", 8.0], ["boost_t", 10.0], ["fog_t", 10.0], ["burn_t", 1.0], ["beam_t", 1.0], ["stun_t", 1.0], ["snare_t", 1.0], ["flat_t", 1.0],
-	["nitro_t", 6.0], ["spike_t", 12.0], ["magnet_t", 14.0], ["rapid_t", 10.0], ["leech_t", 12.0], ["drone_t", 12.0], ["flame_t", 0.3], ["tow_t", 5.0], ["slick_t", 0.4]]
-const MOTOR := [0, 1, 1, 2, 3, 0, 3, 2, 1, 0, 3]  # Klangfarbe des Motors je Fahrzeug
+	["nitro_t", 6.0], ["spike_t", 12.0], ["magnet_t", 14.0], ["rapid_t", 10.0], ["leech_t", 12.0], ["drone_t", 12.0], ["flame_t", 0.3], ["tow_t", 5.0], ["slick_t", 0.4], ["plow_t", 1.0]]
+const MOTOR := [0, 1, 1, 2, 3, 0, 3, 2, 1, 0, 3, 2, 1, 2]  # Klangfarbe des Motors je Fahrzeug
 const DROP_AT := [0.3, 0.55, 0.8]  # Zonenschaden, ab dem Teile der Stufe 1 bis 3 abfallen
 
 var game: Node3D
@@ -65,6 +65,12 @@ var pull_by := -1
 var tow_t := 0.0  # hängt am Seil der Winde von tow_by
 var tow_by := -1
 var slick_t := 0.0  # Öl unter den Reifen
+var plow_t := 0.0  # Räumschild des Mammuts ist unten
+var plowed := {}  # vid -> Zeit, zu der ihn der Schild zuletzt erwischt hat
+var plow_vis := 0.0
+var stomp := 0.0  # Hub der Erdramme, nur fürs Bild
+var tracks: Array[MeshInstance3D] = []
+var chain_at := 0.0
 var spec_held := false  # Spezialtaste noch vom letzten Einsatz gedrückt
 var combo := {}
 var kills := 0
@@ -224,6 +230,7 @@ func setup(g: Node3D, info: Dictionary, simulate: bool) -> void:
 		turret_base = turret.transform
 	wheels = built.wheels
 	steer_count = built.steer
+	tracks = built.tracks
 	wheel_r = built.radius * (1.32 if convoy else (1.28 if boss else 1.0))
 	hubs_at.assign(wheels.map(func(w: Node3D) -> Vector3: return w.position))
 	add_child(visual)
@@ -524,9 +531,11 @@ func _suspension(dt: float) -> void:
 		# Ein zerschossener Motor zieht schlechter, platte Reifen kosten Tempo und Halt
 		var ill := smoothstep(0.55, 1.0, engine_hurt())
 		var top := top_v * (0.25 if snare_t > 0.0 else 1.0) * (0.62 if flat_t > 0.0 else 1.0) * (1.0 - 0.12 * ill) * (0.8 if bare >= 0 else 1.0) * (0.86 if carrier else 1.0)
+		if plow_t > 0.0:
+			top *= 1.45
 		if th < 0.0:
 			top *= 0.5
-		var acc := pull_v * (1.0 - 0.28 * ill)
+		var acc := pull_v * (1.0 - 0.28 * ill) * (2.2 if plow_t > 0.0 else 1.0)
 		turbo_on = can_drive and (((bits & 32) != 0 and turbo > 0.02) or nitro_t > 0.0) and th >= 0.0 and snare_t <= 0.0
 		if turbo_on:
 			if nitro_t <= 0.0:
@@ -583,10 +592,11 @@ func _suspension(dt: float) -> void:
 		if bare >= 0:
 			# Die schleifende Achse zieht den Wagen deutlich auf ihre Seite
 			st = clampf(st + (-0.24 if bare % 2 == 0 else 0.24) * clampf(absf(vf) / 12.0, 0.0, 1.0), -1.0, 1.0)
-		# Halbketten-Panzer (Bison) dreht auch bei niedrigem Tempo fast auf der Stelle
+		# Halbkette (Bison) und Kettenpanzer (Maulwurf) drehen auch bei niedrigem Tempo fast auf der Stelle
 		var turn_factor := clampf(vf / 7.5, -1.0, 1.0)
-		if kind == 7 and absf(turn_factor) < 0.55 and can_drive:
-			turn_factor = 0.55 if vf >= -0.5 else -0.55
+		var pivot := 0.55 if kind == 7 else (0.8 if kind == 13 else 0.0)
+		if absf(turn_factor) < pivot and can_drive:
+			turn_factor = pivot if vf >= -0.5 else -pivot
 		var rate := -st * turn_v * turn_factor * (1.55 if brake else 1.0)
 		rate *= lerpf(1.0, 0.78, clampf(absf(vf) / Data.FAST, 0.0, 1.0))
 		var yaw := angular_velocity.dot(up)
@@ -744,6 +754,8 @@ func _on_body(other: Node) -> void:
 	game.ev("crash", [vid, (global_position + o.global_position) * 0.5, rel])
 	if o.spike_t > 0.0 and o.team != team:
 		game.damage(self, dmg * 1.4, o.vid, 90, -dir * mass * 3.0, o.global_position)
+	if plow_t > 0.0 and forward().dot(dir) > 0.5:
+		return  # Was der Räumschild trifft, rechnet arsenal.gd ab
 	if dash_t > 0.0:
 		dash_t = 0.0
 		game.damage(o, 55.0, vid, Data.SPEZIAL, (dir + Vector3.UP * 0.5) * o.mass * 14.0, global_position)
@@ -807,7 +819,7 @@ func _show_wheel(vf: float) -> void:
 			Sfx.at("crash", wheels[want].global_position, 0.0, 1.3)
 			if vid == game.local_vid and state == ALIVE:
 				game.shake = maxf(game.shake, 0.6)
-				game.feed.emit("Rad verloren! Eine Reparatur bringt es zurück.", Ui.RUST)
+				game.feed.emit("Rad verloren! Eine Reparatur bringt es zurück." if tracks.is_empty() else "Kette gerissen! Eine Reparatur bringt sie zurück.", Ui.RUST)
 	if lost_wheel >= 0 and state == ALIVE and absf(vf) > 5.0 and (grounded > 1 or not sim) and randf() < 0.45:
 		Fx.sparks(game.fx, wheels[lost_wheel].global_position - global_basis.y * wheel_r * 0.2, Color("ffc27a"), 3)
 
@@ -886,6 +898,8 @@ func _process(dt: float) -> void:
 		var travel := lerpf(sag[side], sag[side + 2], along)
 		lift[i] = lerpf(lift[i], travel, 1.0 - exp(-22.0 * dt))
 		wheels[i].transform = level * Transform3D(Basis.from_euler(Vector3(spin, steer_vis if i < steer_count else 0.0, sin(spin * 2.0 + i) * wobble), EULER_ORDER_YXZ), at + Vector3.UP * lift[i])
+	if not tracks.is_empty():
+		_roll_tracks(vf, dt, level)
 	_rattle(vf)
 	# Flammen wehen gegen die Fahrtrichtung
 	if fire_fx.visible:
@@ -976,8 +990,44 @@ func _loop(p: AudioStreamPlayer3D, sound: String, on: bool, db: float) -> void:
 		p.stop()
 
 
+## Ketten laufen mit: sechs Stellungen im Wechsel, dazu die Neigung aus den Federwegen vorn und hinten.
+func _roll_tracks(vf: float, dt: float, level: Transform3D) -> void:
+	chain_at = fposmod(chain_at + vf * dt / VehicleBuilder.PITCH, 1.0)
+	var chains := VehicleBuilder.chains(kind)
+	var front := hubs_at[0].z
+	var back := hubs_at[4].z
+	for i in 2:
+		var t := tracks[i]
+		t.visible = lost_wheel < 0 or lost_wheel % 2 != i
+		t.mesh = chains[int(chain_at * chains.size()) % chains.size()]
+		var slope := asin(clampf((lift[i] - lift[i + 4]) / (back - front), -0.5, 0.5))
+		t.transform = level * Transform3D(Basis(Vector3.RIGHT, slope), Vector3(hubs_at[i].x, hubs_at[i].y + lift[i + 4] + back * sin(slope), 0.0))
+
+
+## Bewegliche Teile der Spezialwaffen: Räumschild, Erdramme, Drohne auf der Rampe.
+func _tools(dt: float) -> void:
+	var part := {11: "v2_schild", 12: "h2_drohne", 13: "h2_ramme"}.get(kind, "") as String
+	if part == "":
+		return
+	plow_vis = move_toward(plow_vis, 1.0 if plow_t > 0.0 else 0.0, dt * 3.5)
+	stomp = move_toward(stomp, 0.0, dt * 2.6)
+	for p in parts:
+		if p.name != part:
+			continue
+		if kind == 12:
+			p.node.visible = p.on and not game.arms.has_drone(vid)
+			return
+		p.rest = Transform3D(Basis.IDENTITY, Vector3(0, 0.34 * (1.0 - plow_vis), -0.12 * plow_vis) if kind == 11 else Vector3(0, 0.3 - 0.52 * stomp, 0))
+		if p.slack <= 0.0:
+			p.node.transform = p.rest
+	if kind == 11 and plow_t > 0.0 and absf(speed_fwd()) > 4.0 and randf() < 0.5:
+		var s: Vector3 = Data.VEHICLES[kind].size
+		Fx.sparks(game.fx, visual.to_global(Vector3(randf_range(-1.3, 1.3), -s.y * 0.5 - 0.62, -s.z * 0.5 - 0.75)), Color("ffc27a"), 3)
+
+
 ## Stachelkranz und Flickdrohne entstehen erst, wenn sie gebraucht werden.
 func _extras(dt: float) -> void:
+	_tools(dt)
 	var s: Vector3 = Data.VEHICLES[kind].size
 	if spike_t > 0.0 and spike_fx == null:
 		var k := MeshKit.new()

@@ -32,6 +32,9 @@ func _ready() -> void:
 		_dress()
 	Net.settings = {"mode": mode, "bots": 5, "diff": 1, "arena": int(_arg("arena", "0")), "back": int(_arg("back", "0")), "mutator": int(_arg("mutator", "0"))}
 	seed(int(_arg("seed", "11")))
+	if kind == "bots" and _arg("wagen", "") != "":
+		Net.settings.kinds = Array(_arg("wagen", "").split(",")).map(func(k: String) -> int: return int(k))
+		Net.me.kind = Net.settings.kinds[-1]
 	match kind:
 		"bots", "orte":
 			Net.start_match.call_deferred()
@@ -66,7 +69,7 @@ func _ready() -> void:
 				if Net.players.size() >= 2 and not Net.in_match:
 					for p in Net.players.values():
 						if p.ready:
-							Net.settings = {"mode": mode, "bots": 2, "diff": 1, "arena": int(_arg("arena", "0")), "back": int(_arg("back", "0"))}
+							Net.settings = {"mode": mode, "bots": 3, "diff": 1, "arena": int(_arg("arena", "0")), "back": int(_arg("back", "0")), "kinds": Array(_arg("wagen", "11,12,13").split(",")).map(func(k: String) -> int: return int(k))}
 							print("Lobby: ", Net.players)
 							Net.chat("Alle da, ich starte.")
 							Net.start_match.call_deferred()
@@ -448,7 +451,7 @@ func _pages() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
 	await _wait(0.8)
 	await _snap("menue_start")
-	for i in [0, 2, 3, 4, 5, 7, 8, 9, 10] if _arg("nur", "") == "" else []:
+	for i in [0, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13] if _arg("nur", "") == "" else []:
 		Net.me.kind = i
 		main.fresh_card.call()
 		main._show_model()
@@ -926,13 +929,13 @@ func _special_shot() -> void:
 	Net.settings.bots = 3
 	Net.start_match()
 	var g: Node3D = main.game
-	while not g.running or g.time < 0.5:
+	while not g.running or g.time < (2.6 if Net.me.kind > 10 else 0.5):
 		await get_tree().process_frame
 	var me: Vehicle = g.me()
 	var foe: Vehicle = g.vehicles[1]
 	var at := _arg("ort", "0,0").split_floats(",")
 	var way := Vector3.FORWARD.rotated(Vector3.UP, deg_to_rad(float(_arg("blick", "0"))))
-	for q in [[me, 0.0], [foe, 13.0 if me.kind == 9 else -26.0]]:
+	for q in [[me, 0.0], [foe, {9: 13.0, 11: 11.0, 12: 16.0, 13: 7.0}.get(me.kind, -26.0)]]:
 		var p: Vector3 = g.arms.floor_at(Vector3(at[0], 0, at[1]) + way * q[1]) + Vector3.UP * 1.2
 		q[0].global_transform = Transform3D(Basis.looking_at(way), p)
 		q[0].linear_velocity = way * 14.0
@@ -953,10 +956,17 @@ func _special_shot() -> void:
 	var lit := false
 	for z in _arg("zeiten", "0.4,1.2,2.0").split_floats(","):
 		while g.time - t0 < z:
-			if g.time - t0 > 0.5:
+			if g.time - t0 > 0.5 and me.kind < 12:
 				me.linear_velocity = way.rotated(Vector3.UP, 0.5 if me.kind == 9 else 0.0) * 15.0 + Vector3.UP * me.linear_velocity.y
 			var mid := me.global_position.lerp(foe.global_position, 0.35)
 			cam.position = me.global_position - way.rotated(Vector3.UP, 0.75) * 9.0 + Vector3.UP * 3.4 if me.kind == 9 else g.arms.floor_at(Vector3(at[0], 0, at[1]) + way * 9.0 + way.cross(Vector3.UP) * 11.0) + Vector3.UP * 5.0
+			if me.kind > 10:
+				# Die drei Schweren und der Geier aus der Verfolgung, sonst fahren sie aus dem Bild
+				cam.position = me.global_position + way.rotated(Vector3.UP, 2.3 if me.kind == 13 else -0.75) * (8.5 if me.kind != 12 else 10.5) + Vector3.UP * (3.0 if me.kind != 12 else 2.2)
+				cam.look_at(me.global_position.lerp(foe.global_position, 0.25) + Vector3.UP * (2.0 if me.kind == 12 else 0.4))
+				cam.make_current()
+				await get_tree().process_frame
+				continue
 			cam.look_at(mid if me.kind == 9 else g.arms.floor_at(Vector3(at[0], 0, at[1]) + way * 7.0))
 			cam.make_current()
 			if me.kind == 10 and not lit and g.time - t0 > 2.0:
@@ -964,6 +974,7 @@ func _special_shot() -> void:
 				g.arms.light_oil(me.vid)
 			await get_tree().process_frame
 		await _snap("s%d_%s" % [me.kind, z])
+	print("SPEZIAL Tempo %.1f, Gegner %s" % [me.speed_fwd(), g.vehicles.values().map(func(v: Vehicle) -> int: return int(v.armor))])
 	print("SPEZIAL fertig: Seil %.1f, Öl %d, Gegner rutscht %.1f, Panzerung %d" % [foe.tow_t, g.arms.oils.size(), foe.slick_t, foe.armor])
 	get_tree().quit()
 

@@ -39,6 +39,9 @@ const MOUNTS: Array[Dictionary] = [
 	{"front": Vector3(0, -0.1, -1.78), "roof": Vector3(0, 0.56, 0.28), "rear": Vector3(0.45, 0.14, 1.92), "side": Vector3(0, -0.18, 0.65)},
 	{"front": Vector3(0, -0.1, -2.42), "roof": Vector3(0, 0.62, -0.1), "rear": Vector3(0.6, 0.15, 2.0), "side": Vector3(0, -0.15, 0.7)},
 	{"front": Vector3(0, -0.1, -2.2), "roof": Vector3(0, 0.62, -0.1), "rear": Vector3(0.6, 0.15, 1.95), "side": Vector3(0, -0.15, 0.6)},
+	{"front": Vector3(0, 0.5, -3.0), "roof": Vector3(0, 0.88, -1.9), "rear": Vector3(0.9, 0.3, 2.95), "side": Vector3(0, 0.1, -0.4)},
+	{"front": Vector3(0, 0.1, -2.62), "roof": Vector3(0, 1.08, -0.1), "rear": Vector3(0.8, 0.3, 2.2), "side": Vector3(0, -0.1, 0.62)},
+	{"front": Vector3(0, 0.42, -1.3), "roof": Vector3(0, 1.0, 0.4), "rear": Vector3(0.75, 0.3, 1.95), "side": Vector3(0, 0.15, 0.4)},
 ]
 ## Ausbau: je Wagen fünf Stufen. gain beschreibt eine Stufe, die Wirkung steht in vehicle.gd und game.gd.
 enum { MOTOR, PANZER, FAHRWERK, DACH, ROHRE, RAMME, TURBO }

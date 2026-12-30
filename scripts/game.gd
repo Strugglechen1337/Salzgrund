@@ -314,6 +314,8 @@ func _rehearse() -> void:
 	things.append(arms.puddle(1, at, 2.0))
 	things.append(arms.rope_node())
 	things.append(Vehicle.wanted_sign())
+	things.append(Arsenal.drone_node())
+	Fx.wave(probe, at, 3.0, Color(0.9, 0.75, 0.5, 0.6), 0.5)
 	Fx.debris(probe, at, 3, Color.GRAY, 2.0, true)
 	Fx.debris(probe, at, 3, Color.GRAY, 2.0)
 	Fx.ring(probe, at, 3.0, Color(0.45, 0.75, 1.0, 0.5), 0.45)
@@ -814,6 +816,9 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 			ev("combo", [by, v.vid, mult, amount])
 	if v.shield_t > 0.0:
 		amount *= 0.12
+	elif v.plow_t > 0.0 and from.is_finite() and v.forward().dot((from - v.global_position).normalized()) > 0.45:
+		# Der Räumschild fängt ab, was von vorn kommt
+		amount *= 0.15
 	if v.state == Vehicle.ALIVE:
 		var had_wheel := v.bare
 		v.hurt_zone(amount, from)

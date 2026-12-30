@@ -1024,4 +1024,274 @@ def witwe(k):
     under(k, r, 1.76, (-1.20, 1.19), -1.7, 1.7, 0.46)
 
 
-ALL = {"fahrzeug0": wespe, "fahrzeug1": dromedar, "fahrzeug2": glutofen, "fahrzeug3": amboss, "fahrzeug4": natter, "fahrzeug5": kojote, "fahrzeug6": keiler, "fahrzeug7": bison, "fahrzeug8": skorpion, "fahrzeug9": schakal, "fahrzeug10": witwe}
+def mammut(k):
+    """Muldenkipper nach „Mining Haul Truck“ von Mint: Mulde abgesenkt und mit Schrott beladen, vorn ein hydraulischer Räumschild."""
+    r = 0.64
+    k.ground(0.75 + 0.1 + r)
+    full = (0, 0, 1, 1)
+    src = wagen.Vorlage(k, "mammut", lambda p: (-p.x * 2.7, (p.z + 0.735) * 2.5 + 0.14, p.y * 3.0 - 0.1))
+    o = next(iter(src.obs.values()))
+
+    def at(*pts):
+        # Bildpunkte der Seitenansicht (476 je Einheit) -> (z, y) im Spiel
+        return [((a - 500) / 476 * 3.0 - 0.1, ((400 - b) / 476 + 0.735) * 2.5 + 0.14) for a, b in pts]
+    # Räder, Streben und Spiegel weg
+    for z in (-1.708, 1.178):
+        src.split(o, lambda x, y, zz, *_: abs(x) > 0.565 and math.hypot(zz - z, (y - 0.738) * 1.2) < 0.735)
+    src.inside(o, at((640, 440), (660, 455), (575, 565), (552, 550)), wide=(0.0, 1.0))
+    src.inside(o, at((70, 395), (118, 395), (118, 474), (70, 474)))
+    # Mulde lösen, oberes Ende kappen, absenken und ein Stück nach hinten setzen
+    bed = src.inside(o, at((480, 0), (480, 312), (501, 326), (501, 352), (560, 394), (636, 432), (642, 447), (712, 470), (742, 478), (762, 502), (826, 505), (832, 520), (980, 520), (980, 0)))
+    src.slice(bed, (0, at((0, 118))[0][1], at((652, 0))[0][0]), (0, 0.70, 0.71))
+    top = at((652, 118))[0]
+    src.split(bed, lambda x, y, z, *_: (y - top[1]) * 0.70 + (z - top[0]) * 0.71 > 0 and y > 2.5)
+    (pz, py), a = at((760, 480))[0], math.radians(26)
+    src.move(bed, lambda x, y, z: (x, py + (z - pz) * math.sin(a) + (y - py) * math.cos(a), pz + 0.5 + (z - pz) * math.cos(a) - (y - py) * math.sin(a)))
+    src.take(bed, "lack", "h2_mulde", full)
+    # Seitenbleche unter dem Deck fallen einzeln ab
+    for s in (-1, 1):
+        side = src.split(o, lambda x, y, z, nx, *_: x * s > 0.7 and -0.95 < z < 0.1 and 1.55 < y < 2.2 and nx * s > 0.5)
+        src.take(side, "lack", "lr"[s > 0] + "2_blech", full)
+    src.take(o, "lack", "rumpf", full)
+    k.box("dunkel", (1.5, 0.5, 0.5), (0, 1.95, -0.35), bev=0.05)
+    k.box("dunkel", (1.0, 0.4, 4.4), (0, 0.98, -0.1), bev=0.05)
+    k.box("stahl", (2.3, 0.05, 1.2), (0, 2.02, -0.5), bev=0.01)
+    for z in (-1.71, 1.18):
+        k.cyl("dunkel", 0.12, 1.7, (0, r, z), (0, 0, 90), 16)
+        k.lathe("dunkel", [(0, -0.3), (0.22, -0.2), (0.28, 0), (0.22, 0.2), (0, 0.3)], (0, r, z), (0, 0, 90), 18)
+    for s in (-1, 1):
+        d = "lr"[s > 0]
+        # Kippzylinder unter der Mulde, Auspuffrohre hinter der Kabine
+        k.cyl("dunkel", 0.075, 0.7, (s * 0.62, 1.22, 0.35), (62, 0, 0), 16)
+        k.cyl("stahl", 0.045, 0.5, (s * 0.62, 1.42, 0.72), (62, 0, 0), 14)
+        headlamp(k, s * 0.92, 1.62, -2.74, 0.12)
+        headlamp(k, s * 0.62, 2.62, -2.34, 0.09)
+        k.on(d + "1_spiegel", k.tube, "dunkel", [(s * 1.12, 1.78, -2.66), (s * 1.32, 1.86, -2.7), (s * 1.32, 2.2, -2.7)], 0.018, 6)
+        k.on(d + "1_spiegel", k.box, "dunkel", (0.2, 0.36, 0.05), (s * 1.32, 2.12, -2.7), bev=0.02)
+        k.tube("rost", [(s * 1.08, 1.5, -0.2), (s * 1.24, 1.8, -0.16), (s * 1.24, 2.9, -0.16), (s * 1.24, 3.1, -0.02)], 0.075, 14)
+        k.on(d + "1_blende", k.cyl, "stahl", 0.105, 0.7, (s * 1.24, 2.4, -0.16), (0, 0, 0), 20)
+        mg(k, s * 0.86, 2.62, -1.7, 1.1)
+        tail(k, s * 0.36, 1.02, 2.12, 0.2, 0.1)
+        # Geländer auf dem Deck
+        k.on(d + "2_gelaender", k.tube, "stahl", [(s * 1.16, 2.38, -2.6), (s * 1.16, 2.72, -2.58), (s * 1.16, 2.72, -0.5), (s * 1.16, 2.38, -0.48)], 0.022, 8)
+        for z in (-1.9, -1.2):
+            k.on(d + "2_gelaender", k.tube, "stahl", [(s * 1.16, 2.36, z), (s * 1.16, 2.72, z)], 0.018, 7)
+        # Leiter vorn am Kühler
+        for i in range(5):
+            k.tube("stahl", [(s * 0.62, 0.72 + i * 0.2, -2.93), (s * 0.84, 0.72 + i * 0.2, -2.93)], 0.014, 6)
+        # Hydraulik des Schilds
+        k.box("rost", (0.16, 0.2, 0.9), (s * 0.66, 0.72, -2.76), (-4, 0, 0), 0.03)
+        k.cyl("dunkel", 0.075, 0.5, (s * 0.44, 1.02, -2.96), (70, 0, 0), 16)
+        k.on("v2_schild", k.cyl, "stahl", 0.045, 0.3, (s * 0.44, 0.95, -3.15), (70, 0, 0), 14)
+    # Der Schild: gewölbte Platte aus Feldern, Rippen, Schneide, Zähne
+    rows = [[(x, y, -3.52 + 0.24 * math.sin((y - 0.2) / 1.12 * math.pi) - 0.1 * abs(x / 1.4) ** 3) for y in (0.2, 0.36, 0.55, 0.76, 0.98, 1.16, 1.32)] for x in (-1.4, -1.38, -0.94, -0.47, 0, 0.47, 0.94, 1.38, 1.4)]
+    k.on("v2_schild", k.loft, "lack", rows, 0.05, 40)
+    for x in (-1.38, -0.7, 0, 0.7, 1.38):
+        k.on("v2_schild", k.box, "stahl", (0.06, 1.06, 0.16), (x, 0.76, -3.28), bev=0.015, seg=1)
+    for y in (0.4, 1.12):
+        k.on("v2_schild", k.box, "stahl", (2.76, 0.1, 0.08), (0, y, -3.26), bev=0.015, seg=1)
+    k.on("v2_schild", k.box, "rost", (2.86, 0.2, 0.07), (0, 0.22, -3.58), (24, 0, 0), 0.012)
+    for i in range(8):
+        k.on("v2_schild", k.box, "stahl", (0.15, 0.3, 0.08), (-1.19 + i * 0.34, 0.2, -3.68), (38, 0, 0), 0.015, (1.0, 0.5))
+    for s in (-1, 1):
+        k.on("v2_schild", k.box, "warn", (0.3, 0.16, 0.02), (s * 1.16, 1.2, -3.56), (8, 0, 0), 0.0)
+        k.on("v2_schild", k.rivets, [(s * x, 1.28, -3.5) for x in (0.2, 0.45, 0.7, 0.95)], 0.024)
+    # Ladung: Felsbrocken und Schrott
+    for i, (x, y, z, q) in enumerate(((-0.55, 2.42, 0.85, 0.50), (0.35, 2.46, 0.95, 0.56), (-0.15, 2.50, 1.45, 0.58), (0.66, 2.40, 1.6, 0.46), (-0.74, 2.38, 1.7, 0.44), (0.15, 2.38, 2.15, 0.50), (-0.5, 2.36, 2.3, 0.36), (0.7, 2.34, 2.35, 0.34))):
+        k.on("h2_mulde", k.lathe, "stein", [(0, -q * 0.7), (q * 0.8, -q * 0.45), (q, 0.02), (q * 0.7, q * 0.5), (0, q * 0.62)], (x, y, z), (i * 47, i * 71, i * 29), 7, 12)
+    k.on("h2_mulde", k.box, "dunkel", (2.1, 0.05, 2.3), (0, 2.02, 1.45), (-6, 0, 0), 0.01)
+    k.on("h2_mulde", k.cyl, "rost", 0.28, 0.85, (-0.62, 2.82, 1.3), (70, 40, 0), 20)
+    k.on("h2_mulde", k.tube, "rost", [(0.8, 2.4, 0.6), (0.5, 2.95, 1.1), (0.2, 3.1, 2.0)], 0.05, 8)
+    # Panzerung: Kühlergitter, Deckbleche, Seitenplatten
+    for i in range(6):
+        k.on("a1_gitter", k.tube, "stahl", [(-0.42 + i * 0.168, 0.86, -3.0), (-0.42 + i * 0.168, 1.62, -3.0)], 0.02, 7)
+    panel(k, "a2_panzer", "stahl", 1.2, 1.55, 2.1, -0.95, 0.0)
+    panel(k, "a4_panzer", "rost", 1.24, 1.55, 2.05, 0.5, 2.3)
+    k.on("a5_sehschlitz", k.box, "stahl", (0.9, 0.36, 0.05), (0.62, 2.0, -2.12), (-18, 0, 0), 0.015)
+
+
+def geier(k):
+    """Alter Pickup nach „Stepside 57 Pickup“ von Low Poly 3D Models: hochgelegt, Flügel aus Blech, Startrampe mit Drohne auf der Pritsche."""
+    r = 0.48
+    k.ground(0.55 + 0.1 + r)
+    src = wagen.Vorlage(k, "geier", lambda p: (-p.x * 1.0, p.z + 0.33, p.y), True)
+    lack, chrom = (0, 0, 2 / 3, 1), (2 / 3, 0, 1 / 3, 1)
+    drop = ("needle", "gauge", "tell_", "pedal", "satin", "battery", "plate_white", "rubber_mat", "Wheel", "Steer", "Shifter", "Pedal", "TurnSignal")
+    look = {"turquoise_paint": ("lack", lack), "weathered_chrome": ("stahl", chrom), "headlamp_lens": ("licht", None), "indicator_lens": ("messing", None), "window_glass": ("glas", None), "dull_chrome": ("stahl", None),
+            "bed_wood": ("holz", None), "brake_lens": ("rueck", None), "tail_lens": ("rueck", None), "reverse_lens": ("weiss", None), "engine_orange": ("rost", None), "exhaust_steel": ("rost", None), "vinyl_seat": ("plane", None), "seat_pleat": ("plane", None)}
+    for o in list(src.obs.values()):
+        von, stoff = o["von"], o["stoff"]
+        if any(q in von + stoff for q in drop):
+            continue
+        mat, tile = look.get(stoff, ("dunkel", None))
+        group = "rumpf"
+        for key, g in (("Door_FL", "l2_tuer"), ("Door_FR", "r2_tuer"), ("Hood", "v2_haube"), ("Tailgate", "h2_klappe")):
+            if key in von:
+                group = g
+        if group == "rumpf" and stoff == "weathered_chrome":
+            # Stoßstangen hängen an ihren eigenen Schrauben
+            for g, test in (("v1_stange", lambda lo, hi, n: hi[2] < -2.05 and hi[1] < 0.98), ("h1_stange", lambda lo, hi, n: lo[2] > 2.0 and hi[1] < 1.0)):
+                d = src.pick(o, test)
+                if len(d.data.polygons):
+                    src.take(d, mat, g, tile)
+        src.take(o, mat, group, tile)
+    ring = hidden_cabin(k, (-0.74, 0.32), (-0.42, 0.28), 0.80, 0.66, 1.56, 2.08, b_post=(), pillar=0.05)
+    slats(k, ring, range(0, 10), (0.2, 0.5, 0.8), "rost", 0.022)
+    under(k, r, 1.9, (-1.36, 1.36), -2.0, 2.0, 0.60)
+    for s in (-1, 1):
+        d = "lr"[s > 0]
+        mg(k, s * 0.52, 1.72, -1.35, 0.8)
+        headlamp(k, s * 0.42, 2.34, -0.42, 0.09)
+        headlamp(k, s * 0.14, 2.34, -0.44, 0.09)
+        # Schwingen: gestaffelte Blechfedern, die schräg nach hinten stehen
+        for i in range(6):
+            z, up = 0.62 + i * 0.27, 0.62 - i * 0.05
+            k.on("%s2_schwinge%d" % (d, i // 2), k.loft, "rost" if i % 2 else "stahl",
+                 [[(s * 0.88, 1.36, z), (s * 0.88, 1.36, z + 0.24)], [(s * 1.0, 1.36 + up * 0.5, z + 0.16), (s * 1.0, 1.36 + up * 0.5, z + 0.42)], [(s * 1.18, 1.36 + up, z + 0.44), (s * 1.18, 1.36 + up * 0.94, z + 0.60)]], 0.02, 60)
+        k.tube("stahl", [(s * 0.87, 1.40, 0.5), (s * 0.89, 1.42, 1.3), (s * 0.87, 1.40, 2.2)], 0.03, 8)
+        k.on("h2_auspuff", pipes, k, s * 0.86, 1.2, 0.36, 0.40, 0.05, 0.9)
+        k.tube("stahl", [(s * 0.86, 0.6, -0.86), (s * 0.99, 0.56, -0.7), (s * 0.99, 0.56, 0.66), (s * 0.86, 0.6, 0.8)], 0.045, 10)
+        # Krallen am Rammbügel
+        k.on("v1_buegel", k.lathe, "weiss", [(0.055, 0), (0.042, 0.14), (0, 0.36)], (s * 0.3, 0.78, -2.62), (-125, 0, s * -8), 10)
+        k.on("v1_buegel", k.lathe, "weiss", [(0.055, 0), (0.042, 0.14), (0, 0.36)], (s * 0.62, 0.78, -2.54), (-125, 0, s * -16), 10)
+    k.on("v1_buegel", bullbar, k, 0.86, 0.66, 1.22, -2.62, "stahl", 0.04, 2)
+    # Schnabel über dem Kühler
+    k.on("v2_haube", k.lathe, "rost", [(0.17, 0), (0.14, 0.2), (0.07, 0.42), (0, 0.6)], (0, 1.42, -2.1), (-112, 0, 0), 12, 30)
+    k.tube("stahl", [(-0.6, 2.18, -0.36), (-0.6, 2.32, -0.36), (0.6, 2.32, -0.36), (0.6, 2.18, -0.36)], 0.024, 8)
+    # Startrampe auf der Pritsche, schräg nach oben, darauf die Drohne
+    for s in (-1, 1):
+        k.tube("stahl", [(s * 0.34, 1.12, 0.55), (s * 0.34, 1.78, 1.95)], 0.04, 9)
+        k.tube("stahl", [(s * 0.34, 1.05, 1.9), (s * 0.34, 1.76, 1.9)], 0.035, 8)
+    for i in range(5):
+        k.tube("stahl", [(-0.34, 1.19 + i * 0.13, 0.7 + i * 0.28), (0.34, 1.19 + i * 0.13, 0.7 + i * 0.28)], 0.022, 7)
+    n = len(k.parts)
+    k.on("h2_drohne", drohne, k)
+    M = Matrix.Translation(k.V(0, 1.74, 1.36)) @ k.rot(-25, 0, 0) @ Matrix.Translation(k.V(0, 0, 0)).inverted()
+    for p in k.parts[n:]:
+        p.data.transform(M)
+        p["teil"] = "h2_drohne"
+    k.on("h2_kanister", jerry, k, 0.6, 1.02, 2.0, "rost")
+    panel(k, "a2_panzer", "stahl", 0.985, 0.72, 1.30, -0.70, 0.18)
+    panel(k, "a4_panzer", "rost", 0.92, 1.08, 1.4, 0.45, 0.78)
+    grille(k, ring, 4, range(10, 19), (0.2, 0.42, 0.64, 0.86))
+    grille(k, ring, 4, range(30, 39), (0.2, 0.42, 0.64, 0.86))
+
+
+def drohne(k):
+    """Angriffsdrohne aus Schrott: Rumpf, vier Arme mit Ringen, zwei Läufe. Die Rotoren sind ein eigenes Teil."""
+    k.lathe("lack2", [(0, -0.42), (0.1, -0.38), (0.16, -0.2), (0.17, 0.1), (0.11, 0.34), (0.05, 0.44), (0, 0.45)], (0, 0, 0), (90, 0, 0), 14, 40)
+    k.lathe("rueck", [(0.06, 0), (0.05, 0.03), (0, 0.045)], (0, -0.02, -0.41), (-90, 0, 0), 12)
+    k.box("rost", (0.14, 0.1, 0.34), (0, 0.15, 0.04), bev=0.02)
+    for s in (-1, 1):
+        for z in (-0.3, 0.34):
+            k.tube("stahl", [(s * 0.1, 0.03, z * 0.5), (s * 0.44, 0.08, z)], 0.024, 6)
+            k.ring("dunkel", 0.24, 0.016, (s * 0.44, 0.11, z), n=18)
+            k.cyl("dunkel", 0.045, 0.12, (s * 0.44, 0.09, z), (0, 0, 0), 10)
+        k.cyl("dunkel", 0.022, 0.5, (s * 0.09, -0.17, -0.3), (90, 0, 0), 8)
+        k.tube("stahl", [(s * 0.12, -0.12, 0.2), (s * 0.2, -0.26, 0.2), (s * 0.2, -0.27, -0.24)], 0.014, 5)
+    k.on("rotor", rotoren, k)
+
+
+def rotoren(k):
+    for s in (-1, 1):
+        for i, z in enumerate((-0.3, 0.34)):
+            k.box("dunkel", (0.42, 0.008, 0.045), (s * 0.44, 0.155, z), (0, 40 + i * 70 * s, 6), 0.0, seg=1)
+
+
+def maulwurf(k):
+    """Kettenpanzer nach „Bulldozer“ von Mint: schmaler Schild mit Grabkrallen, vergitterte Kabine, Erdramme im Heck. Die Ketten baut das Spiel."""
+    r = 0.43
+    k.ground(0.6 + 0.1 + r)
+    full = (0, 0, 1, 1)
+    src = wagen.Vorlage(k, "maulwurf", lambda p: (-p.x * 2.0, (p.z + 0.605) * 1.8, p.y * 2.4 - 0.1))
+    o = max(src.obs.values(), key=lambda q: len(q.data.polygons))
+    blade = src.pick(o, lambda lo, hi, n: hi[2] < -1.55)
+    # Ketten und Laufwerk weg, das Heckteil mit dem Reißzahn auch
+    src.split(o, lambda x, y, z, *_: abs(x) > 0.638 and y < 0.875 and -1.6 < z < 1.9)
+    src.split(o, lambda x, y, z, *_: z > 1.82 and y < 1.2)
+    # Schild: schmaler, etwas höher über dem Boden
+    src.move(blade, lambda x, y, z: (x * 0.76, y * 0.92 + 0.16, z + 0.1))
+    src.take(blade, "lack", "v2_schild", full)
+    for s in (-1, 1):
+        arm = src.split(o, lambda x, y, z, *_: x * s > 0.44 and z < -0.62 and y > 0.7)
+        src.take(arm, "lack", "v2_schild", full)
+        side = src.split(o, lambda x, y, z, nx, *_: x * s > 0.62 and 0.98 < y < 1.75 and 0.15 < z and nx * s > 0.4)
+        src.take(side, "lack", "lr"[s > 0] + "3_kasten", full)
+    src.take(o, "lack", "rumpf", full)
+    k.box("dunkel", (1.26, 0.5, 2.9), (0, 0.62, 0.15), bev=0.05)
+    k.box("dunkel", (1.16, 0.6, 1.4), (0, 1.3, 1.05), bev=0.05)
+    for s in (-1, 1):
+        d = "lr"[s > 0]
+        # Laufwerksträger zwischen den Rädern, Kettenblech darüber
+        k.box("rost", (0.2, 0.2, 1.7), (s * 0.80, r, 0.14), bev=0.04)
+        k.box("dunkel", (0.34, 0.1, 1.2), (s * 0.80, r + 0.14, 0.14), bev=0.02)
+        for z in (-0.46, 0.74):
+            k.cyl("stahl", 0.06, 0.34, (s * 0.88, r + 0.27, z), (0, 0, 90), 12)
+        for i, (z0, z1) in enumerate(((-1.55, -0.45), (-0.43, 0.67), (0.69, 1.82))):
+            k.on("%s%d_kettenblech%d" % (d, 2 + i % 2, i), k.box, "lack", (0.56, 0.035, z1 - z0), (s * 0.90, 0.99, (z0 + z1) / 2), bev=0.01, seg=1)
+            k.on("%s%d_kettenblech%d" % (d, 2 + i % 2, i), k.box, "lack", (0.03, 0.26, z1 - z0), (s * 1.17, 0.87, (z0 + z1) / 2), bev=0.01, seg=1)
+            k.on("%s%d_kettenblech%d" % (d, 2 + i % 2, i), k.rivets, [(s * 1.19, 0.94, z0 + 0.12 + j * (z1 - z0 - 0.24) / 3) for j in range(4)], 0.02)
+        headlamp(k, s * 0.34, 2.24, 0.34, 0.085)
+        mg(k, s * 0.86, 1.36, -0.55, 0.95)
+        k.box("stahl", (0.12, 0.3, 0.3), (s * 0.84, 1.12, -0.5), bev=0.02)
+        # Schubarme zum Schild
+        k.box("rost", (0.14, 0.2, 0.7), (s * 0.5, 0.52, -1.35), (4, 0, 0), 0.03)
+        # Grabkrallen: gebogen, je drei an jeder Seite
+        for i in range(3):
+            x = 0.42 + i * 0.32
+            k.on("v2_schild", claw, k, s * x, 0.40, -1.98, s * (4 + i * 7))
+        # Gitter vor den Seitenfenstern
+        for i in range(6):
+            k.tube("stahl", [(s * 0.60, 1.50, 0.44 + i * 0.2), (s * 0.56, 1.98, 0.44 + i * 0.2)], 0.018, 6)
+        k.on("%s1_kiste" % d, k.box, "lack2", (0.34, 0.3, 0.66), (s * 0.88, 1.18, 0.36), bev=0.03)
+        tail(k, s * 0.66, 1.2, 1.96, 0.18, 0.09)
+        k.tube("rost", [(s * 0.2, 1.4, -0.35), (s * 0.2, 1.75, -0.35), (s * 0.24, 1.86, -0.24)], 0.05, 12)
+    for y in (1.56, 1.72, 1.88):
+        k.tube("stahl", [(-0.42, y, 0.28 + (y - 1.5) * 0.12), (0.42, y, 0.28 + (y - 1.5) * 0.12)], 0.018, 6)
+    # Erdramme: Führung, Zylinder und schwerer Stempel hinter der Kabine
+    for s in (-1, 1):
+        k.box("stahl", (0.09, 1.7, 0.14), (s * 0.40, 1.42, 2.04), bev=0.02)
+        k.box("rost", (0.1, 0.16, 0.36), (s * 0.40, 1.9, 1.86), bev=0.02)
+    k.box("stahl", (0.96, 0.14, 0.24), (0, 2.26, 2.04), bev=0.03)
+    k.cyl("lack2", 0.17, 0.8, (0, 1.8, 2.04), (0, 0, 0), 22, 0.03)
+    k.on("h2_ramme", k.cyl, "stahl", 0.09, 0.7, (0, 1.2, 2.04), (0, 0, 0), 18)
+    k.on("h2_ramme", k.lathe, "rost", [(0.0, 0.3), (0.2, 0.3), (0.26, 0.24), (0.34, 0.06), (0.36, 0), (0.36, -0.12), (0.3, -0.16), (0, -0.16)], (0, 0.66, 2.04), (0, 0, 0), 24)
+    k.on("h2_ramme", k.box, "warn", (0.6, 0.08, 0.02), (0, 0.78, 1.76), bev=0.0)
+    for x in (-0.24, 0.24):
+        k.tube("gummi", [(x, 2.1, 2.0), (x * 1.6, 2.2, 1.75), (x * 1.4, 1.9, 1.6)], 0.028, 8, steps=5)
+    panel(k, "a2_panzer", "stahl", 0.66, 1.42, 2.0, 0.26, 0.92)
+    panel(k, "a4_panzer", "rost", 0.68, 1.42, 1.96, 0.95, 1.55)
+    for i in range(5):
+        k.on("a1_gitter", k.tube, "stahl", [(-0.32 + i * 0.16, 0.62, -1.18), (-0.32 + i * 0.16, 1.42, -1.18)], 0.018, 6)
+
+
+def claw(k, x, y, z, turn):
+    pts = [(x, y + 0.12, z + 0.22), (x, y + 0.14, z - 0.1), (x + math.sin(math.radians(turn)) * 0.1, y - 0.02, z - 0.32), (x + math.sin(math.radians(turn)) * 0.16, y - 0.26, z - 0.40)]
+    k.tube("stahl", pts[:3], 0.055, 9)
+    k.lathe("weiss", [(0.062, 0), (0.05, 0.14), (0, 0.38)], pts[2], (-155, 0, turn), 9)
+
+
+def rad_kette(k):
+    """Laufrad einer Kette: gelochte Stahlscheibe mit Zähnen. Radius 0,82, darüber liegen die Kettenglieder."""
+    side = (0, 0, 90)
+    k.lathe("dunkel", [(0.62, -0.3), (0.76, -0.3), (0.8, -0.26), (0.8, 0.26), (0.76, 0.3), (0.62, 0.3)], (0, 0, 0), side, 28)
+    for s in (-1, 1):
+        k.lathe("felge", [(0.7, 0), (0.62, 0.03), (0.5, -0.04), (0.3, -0.02), (0.24, 0.08), (0.14, 0.1), (0, 0.11)], (s * 0.27, 0, 0), (0, 0, -90 * s), 28)
+        for i in range(6):
+            a = math.tau * i / 6
+            k.cyl("dunkel", 0.085, 0.03, (s * 0.262, math.sin(a) * 0.46, math.cos(a) * 0.46), side, 12)
+            k.cyl("stahl", 0.03, 0.05, (s * 0.36, math.sin(a + 0.5) * 0.18, math.cos(a + 0.5) * 0.18), side, 6)
+    for i in range(14):
+        a = math.tau * i / 14
+        k.box("stahl", (0.1, 0.09, 0.09), (0, math.sin(a) * 0.83, math.cos(a) * 0.83), (-math.degrees(a), 0, 0), 0.0, seg=1)
+
+
+def kettenglied(k):
+    """Ein Glied, Länge 1 entlang z, Breite 1 entlang x, Außenseite nach oben. Das Spiel legt sie zur Kette aus."""
+    k.box("dunkel", (1.0, 0.035, 0.94), (0, 0, 0), bev=0.0)
+    k.box("stahl", (1.0, 0.05, 0.16), (0, 0.035, -0.3), bev=0.0, top=(1, 0.5))
+    for s in (-1, 1):
+        k.box("dunkel", (0.1, 0.05, 0.98), (s * 0.18, -0.035, 0), bev=0.0)
+
+
+ALL = {"fahrzeug0": wespe, "fahrzeug1": dromedar, "fahrzeug2": glutofen, "fahrzeug3": amboss, "fahrzeug4": natter, "fahrzeug5": kojote, "fahrzeug6": keiler, "fahrzeug7": bison, "fahrzeug8": skorpion, "fahrzeug9": schakal, "fahrzeug10": witwe, "fahrzeug11": mammut, "fahrzeug12": geier, "fahrzeug13": maulwurf, "drohne": drohne, "rad_kette": rad_kette, "kettenglied": kettenglied}

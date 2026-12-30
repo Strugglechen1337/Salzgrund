@@ -17,6 +17,16 @@ Salzgrund benutzt freie Werke anderer. Danke an alle, die sie teilen! Alles, was
 | Schakal | [Generic Toyama XR Sedan](https://sketchfab.com/3d-models/generic-toyama-xr-sedan-a161542c38ac44fca3b1c283f6d986bb) | mk2design |
 | Witwe | [Compact SUV concept car](https://sketchfab.com/3d-models/compact-suv-concept-car-68341ef7bf3e4f83aa2777bfa2543719) | MaG80 |
 
+## Wagen: CC0
+
+[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/deed.de), auf dieselbe Weise umgebaut: Räder und Ketten ersetzt, die Mulde des Mammuts abgesenkt und beladen, der Geier höhergelegt, der Schild des Maulwurfs verschmälert.
+
+| Im Spiel | Vorlage | Urheber |
+|---|---|---|
+| Mammut | [Mining Haul Truck](https://mint.gg/free-3d-models/mining-haul-truck) | Mint, mit Mint Modeler erzeugt |
+| Geier | [Stepside 57 Pickup](https://lowpoly3dmodels.com/stepside-57-pickup-low-poly-3d-model/) | [Low Poly 3D Models](https://lowpoly3dmodels.com/license/) |
+| Maulwurf | [Bulldozer](https://mint.gg/free-3d-models/bulldozer) | Mint, mit Mint Modeler erzeugt |
+
 ## Oberflächen, Himmel, Felsen und Kleinteile: CC0
 
 [Poly Haven](https://polyhaven.com)

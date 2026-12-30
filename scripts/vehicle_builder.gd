@@ -14,10 +14,13 @@ const WHEELS := [
 	[0.42, 0.34, [Vector3(0.0, 0, -1.48), Vector3(-0.82, 0, 1.18), Vector3(0.82, 0, 1.18)]],
 	[0.42, 0.30, [Vector3(-0.80, 0, -1.26), Vector3(0.80, 0, -1.26), Vector3(-0.80, 0, 1.26), Vector3(0.80, 0, 1.26)]],
 	[0.42, 0.34, [Vector3(-0.77, 0, -1.20), Vector3(0.77, 0, -1.20), Vector3(-0.80, 0, 1.19), Vector3(0.80, 0, 1.19)]],
+	[0.64, 0.58, [Vector3(-0.92, 0, -1.71), Vector3(0.92, 0, -1.71), Vector3(-0.92, 0, 1.18), Vector3(0.92, 0, 1.18)]],
+	[0.48, 0.32, [Vector3(-0.82, 0, -1.36), Vector3(0.82, 0, -1.36), Vector3(-0.82, 0, 1.36), Vector3(0.82, 0, 1.36)]],
+	[0.43, 0.34, [Vector3(-0.88, 0, -1.02), Vector3(0.88, 0, -1.02), Vector3(-0.88, 0, 0.14), Vector3(0.88, 0, 0.14), Vector3(-0.88, 0, 1.30), Vector3(0.88, 0, 1.30)]],
 ]
-const WHEEL := ["rad", "rad", "rad", "rad", "rad2", "rad_kojote", "rad2", "rad", "rad_kojote", "rad", "rad2"]
+const WHEEL := ["rad", "rad", "rad", "rad", "rad2", "rad_kojote", "rad2", "rad", "rad_kojote", "rad", "rad2", "rad", "rad", "rad_kette"]
 ## Wagen mit eigenen Bildern (tools/wagen_bilder.py)
-const PICTURE := {2: "glutofen"}
+const PICTURE := {2: "glutofen", 11: "mammut", 12: "geier", 13: "maulwurf"}
 ## Wo die Teile des Ausbaus sitzen: Motor, Dach, Raketenrohre, Ramme, Turboflaschen
 const FITTINGS: Array[Array] = [
 	[Vector3(0, 0.08, -1.42), Vector3(0, 0.62, 0.2), Vector3(0, 0.12, 0.35), Vector3(0, -0.2, -2.24), Vector3(0, 0.62, 0.78)],
@@ -31,8 +34,52 @@ const FITTINGS: Array[Array] = [
 	[Vector3(0, 0.18, 1.22), Vector3(0, 0.58, 0.28), Vector3(0, 0.08, 0.25), Vector3(0, -0.18, -1.82), Vector3(0, 0.2, 1.48)],
 	[Vector3(0, 0.06, -1.42), Vector3(0, 0.62, 0.2), Vector3(0, 0.1, 0.2), Vector3(0, -0.32, -2.42), Vector3(0, 0.2, 1.75)],
 	[Vector3(0, 0.2, -1.42), Vector3(0, 0.62, 0.2), Vector3(0, 0.1, 0.2), Vector3(0, -0.34, -2.2), Vector3(0, 0.3, 1.6)],
+	[Vector3(0, 0.42, -2.35), Vector3(0, 0.98, -1.35), Vector3(0, 0.55, 0.9), Vector3(0, -0.3, -3.7), Vector3(0, 0.98, -0.75)],
+	[Vector3(0, 0.22, -1.5), Vector3(0, 1.1, -0.05), Vector3(0, 0.2, 0.9), Vector3(0, -0.3, -2.5), Vector3(0, 0.12, 0.75)],
+	[Vector3(0, 0.62, -0.75), Vector3(0, 1.05, 0.7), Vector3(0, 0.28, 0.3), Vector3(0, -0.35, -2.6), Vector3(0, 1.05, 1.4)],
 ]
 static var _kits := {}
+
+
+const PITCH := 0.17  # Länge eines Kettenglieds
+const PHASES := 6
+static var _chains: Array[Mesh] = []
+
+
+## Die Kette einer Seite in sechs Stellungen, je ein Sechstel Glied weiter. vehicle.gd wechselt sie im Takt der Fahrt,
+## so läuft die Kette ohne zusätzliche Rechenarbeit.
+static func chains(kind: int) -> Array[Mesh]:
+	if _chains.is_empty():
+		var spec: Array = WHEELS[kind]
+		var front: float = spec[2][0].z
+		var back: float = spec[2][4].z
+		var r: float = spec[0] - 0.06
+		var line := back - front
+		var arc := PI * r
+		var count := roundi((line + arc) * 2.0 / PITCH)
+		var step := (line + arc) * 2.0 / count
+		var link: Mesh = Models.parts("kettenglied")[0][1]
+		for p in PHASES:
+			var st := SurfaceTool.new()
+			for i in count:
+				var s := fposmod((i + float(p) / PHASES) * step, (line + arc) * 2.0)
+				var at := Vector3.ZERO
+				var turn := 0.0
+				# Oben nach vorn, um das vordere Rad, unten zurück, um das hintere Rad
+				if s < line:
+					at = Vector3(0, r, back - s)
+				elif s < line + arc:
+					turn = (s - line) / r
+					at = Vector3(0, cos(turn) * r, front - sin(turn) * r)
+				elif s < line * 2.0 + arc:
+					turn = PI
+					at = Vector3(0, -r, front + s - line - arc)
+				else:
+					turn = PI + (s - line * 2.0 - arc) / r
+					at = Vector3(0, cos(turn) * r, back - sin(turn) * r)
+				st.append_from(link, 0, Transform3D(Basis(Vector3.RIGHT, -turn) * Basis.from_scale(Vector3(0.52, 1.0, step)), at))
+			_chains.append(st.commit())
+	return _chains
 
 
 ## Alle fest verschraubten Teile des Ausbaus zu einem Netz verschmolzen: kostet nur einen Zeichenaufruf je Wagen.
@@ -95,7 +142,7 @@ static func build(kind: int, paint := 0, extra := 0, ups: Array = [], skin := {}
 		if p[0] == "rumpf" or zone < 0:
 			body = mi
 		else:
-			parts.append({"node": mi, "zone": zone, "level": int(p[0][1]), "on": true, "slack": 0.0, "rest": Transform3D.IDENTITY})
+			parts.append({"name": p[0], "node": mi, "zone": zone, "level": int(p[0][1]), "on": true, "slack": 0.0, "rest": Transform3D.IDENTITY})
 	var kit: MeshInstance3D
 	var turret: MeshInstance3D
 	if not ups.is_empty():
@@ -119,7 +166,7 @@ static func build(kind: int, paint := 0, extra := 0, ups: Array = [], skin := {}
 			ram.material_override = mat
 			ram.transform = Transform3D(Basis.from_scale(Vector3.ONE * clampf(Data.VEHICLES[kind].size.x / 1.9, 0.9, 1.2)), FITTINGS[kind][3])
 			root.add_child(ram)
-			parts.append({"node": ram, "zone": 0, "level": 3, "on": true, "slack": 0.0, "rest": ram.transform})
+			parts.append({"name": "ramme", "node": ram, "zone": 0, "level": 3, "on": true, "slack": 0.0, "rest": ram.transform})
 	if extra > 0:
 		var e: Dictionary = Garage.EXTRAS[extra]
 		var mi := MeshInstance3D.new()
@@ -127,21 +174,33 @@ static func build(kind: int, paint := 0, extra := 0, ups: Array = [], skin := {}
 		mi.material_override = mat
 		mi.transform = Transform3D(Basis.from_scale(Vector3.ONE * clampf(Data.VEHICLES[kind].size.x / 1.9, 0.92, 1.2)), Garage.MOUNTS[kind][e.at] + (Vector3(0, 0, 0.75) if e.at == "roof" and not ups.is_empty() and ups[Garage.DACH] > 0 else Vector3.ZERO))
 		root.add_child(mi)
-		parts.append({"node": mi, "zone": e.zone, "level": e.level, "on": true, "slack": 0.0, "rest": mi.transform})
+		parts.append({"name": "extra", "node": mi, "zone": e.zone, "level": e.level, "on": true, "slack": 0.0, "rest": mi.transform})
 	var spec: Array = WHEELS[kind]
 	var nodes: Array[Node3D] = []
 	# Fahrwerk: ab Stufe 2 Geländereifen, ganz oben Stacheln an den Naben
 	var tyre: int = ups[Garage.FAHRWERK] if not ups.is_empty() else 0
 	var wide := 1.0 + 0.04 * tyre
-	var wheel: String = "rad" if tyre >= 2 else WHEEL[kind]
-	var single := wheel.contains("_")  # Räder fremder Wagen haben nur eine Außenseite
+	var wheel: String = "rad" if tyre >= 2 and WHEEL[kind] != "rad_kette" else WHEEL[kind]
+	var single := wheel == "rad_kojote"  # Räder fremder Wagen haben nur eine Außenseite
 	for p: Vector3 in spec[2]:
 		var hub := Node3D.new()
 		hub.position = p + Vector3(0, -Data.VEHICLES[kind].size.y * 0.5 - 0.1, 0)
 		hub.rotation_order = EULER_ORDER_YXZ
 		hub.add_child(Models.node(wheel, Transform3D(Basis(Vector3.UP, PI if single and p.x < 0.0 else 0.0) * Basis.from_scale(Vector3(spec[1] * wide / 0.8, spec[0], spec[0])), Vector3.ZERO), rims))
-		if tyre >= 5:
+		if tyre >= 5 and wheel != "rad_kette":
 			hub.get_child(0).add_child(Models.node("ausbau_dorn", Transform3D(Basis(Vector3.UP, 0.0 if p.x > 0.0 or single else PI), Vector3.ZERO)))
 		root.add_child(hub)
 		nodes.append(hub)
-	return {"root": root, "wheels": nodes, "steer": 1 if nodes.size() == 3 else 2, "radius": spec[0], "body": body, "parts": parts, "kit": kit, "turret": turret, "mat": mat}
+	var tracks: Array[MeshInstance3D] = []
+	if WHEEL[kind] == "rad_kette":
+		# Eigener Werkstoff: Der Staub des Wagens würde die Kette so hell färben wie den Boden darunter
+		var belt := Models.material({"kette": kind}, Data.VEHICLES[kind].size * 0.5)
+		belt.set_shader_parameter("low", -0.6)
+		for s: float in [-1.0, 1.0]:
+			var mi := MeshInstance3D.new()
+			mi.mesh = chains(kind)[0]
+			mi.material_override = belt
+			mi.position = Vector3(s * spec[2][1].x, -Data.VEHICLES[kind].size.y * 0.5 - 0.1, 0)
+			root.add_child(mi)
+			tracks.append(mi)
+	return {"root": root, "wheels": nodes, "tracks": tracks, "steer": 0 if not tracks.is_empty() else (1 if nodes.size() == 3 else 2), "radius": spec[0], "body": body, "parts": parts, "kit": kit, "turret": turret, "mat": mat}

@@ -10,7 +10,7 @@ signal chatted(who: String, text: String, id: int)
 const PORT := 47810
 const FIND_PORT := 47811
 const MAX_PLAYERS := 8
-const MAGIC := "SALZGRUND17"  # hochzählen, sobald sich das Protokoll ändert
+const MAGIC := "SALZGRUND18"  # hochzählen, sobald sich das Protokoll ändert
 const GANGS: Array[String] = ["Staubreiter", "Kesselwacht"]
 const QUICK: Array[String] = ["Los geht's!", "Bereit!", "Moment noch", "Hilfe!", "Schöner Treffer!", "Noch eine Runde?"]
 
@@ -442,7 +442,8 @@ func start_match() -> void:
 		if team_mode:
 			bteam = 0 if team_counts[0] <= team_counts[1] else 1
 			team_counts[bteam] += 1
-		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(), "paint": randi() % Garage.PAINTS.size() if randf() < 0.6 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.5 else 0, "name": names[i], "team": bteam,
+		var only: Array = settings.get("kinds", [])  # nur für Testläufe
+		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size() if only.is_empty() else only[i % only.size()], "paint": randi() % Garage.PAINTS.size() if randf() < 0.6 else 0, "extra": randi() % Garage.EXTRAS.size() if randf() < 0.5 else 0, "name": names[i], "team": bteam,
 			"ups": Garage.random_ups(roundi(level * [0.6, 0.95, 1.2][settings.diff] * randf_range(0.8, 1.2))) if tuned else Garage.none(), "tune": randi() % Data.TUNES.size() if tuned and randf() < 0.4 else 0})
 		if i == 0 and not foe.is_empty():
 			roster[-1].merge({"name": foe.name, "kind": foe.kind, "paint": foe.paint, "rival": true}, true)

@@ -8,6 +8,8 @@ Kojote nach „Low Poly Buggy“ von ivan
 Schakal nach „Generic Toyama XR Sedan“ von mk2design
 Witwe nach „Compact SUV concept car“ von MaG80
 Quelle: sketchfab.com, Lizenz: creativecommons.org/licenses/by/4.0"""],
+	["Wagen (CC0, für das Spiel umgebaut)", """Mammut nach „Mining Haul Truck“ und Maulwurf nach „Bulldozer“ von Mint, mint.gg
+Geier nach „Stepside 57 Pickup“ von Low Poly 3D Models, lowpoly3dmodels.com"""],
 	["Musik (CC0)", """vitalezzz: Desert Settlement
 Tsorthan Grove: Fight or Flee
 Kistol: Untitled Metal Track

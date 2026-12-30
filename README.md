@@ -24,7 +24,7 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 - **Fotomodus im Solo-Pause-Menü:** Freie Kamera um das eingefrorene Gefecht zum Aufnehmen eigener Screenshots
 - **Drop-in-Multiplayer & Lobby mit Chat:** Nachzügler können laufenden Runden direkt als Zuschauer beitreten und ab der nächsten Runde mitfahren; auf dem Handy mit fertigen Kurznachrichten
 - **Sprachchat** in Lobby und Runde: immer offen, jederzeit stummzuschalten
-- **Elf Autos**, vom leichten Dreirad bis zum Halbketten-Laster, mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
+- **Vierzehn Autos**, vom leichten Dreirad bis zum Muldenkipper, mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
 - **Solo-Herausforderungen:** Sechs feste Szenarien mit vorgegebenem Fahrzeug und Arena für Bonus-Schrott und einen exklusiven Meilenstein
 - **Vollständige Zweisprachigkeit (Deutsch / Englisch):** Direkt in den Einstellungen umschaltbar – für Menüs, Werkstatt, Handbuch und HUD
 - **15 Waffen zum Aufsammeln**, viele mit zweiter Schussart, und **14 Power-ups**
@@ -117,10 +117,15 @@ Es gibt keinen Server dazwischen. Der Code enthält die Internetadresse des Gast
 | Skorpion | Staubreiter | Brandspur | leichtes Endzeit-Dreirad, rasend schnell und hinterlässt Feuerfelder |
 | Schakal | Staubreiter | Seilwinde | hochgelegte Jagdlimousine, schleift Gegner am Seil hinterher |
 | Witwe | Kesselwacht | Ölspur | kleiner Hotrod mit Spinnenbeinen, legt Öl und zündet es an |
+| Mammut | Kesselwacht | Räumschild | riesiger Muldenkipper, schiebt alles aus dem Weg und steckt von vorn kaum etwas ein |
+| Geier | Staubreiter | Angriffsdrohne | hochgelegter alter Pickup, seine Drohne jagt den Gegner von oben |
+| Maulwurf | Kesselwacht | Bodenstoß | Kettenpanzer mit Grabkrallen, dreht auf der Stelle und lässt den Boden beben |
 
 | | |
 |---|---|
 | ![Schakal schleppt einen Geländewagen am Seil](docs/schakal.jpg) **Schakal:** Wer am Seil hängt, fährt mit | ![Die Witwe hat ihre Ölspur angezündet](docs/witwe.jpg) **Witwe:** Erst rutschen sie, dann brennt es |
+| ![Mammut mit gesenktem Räumschild](docs/mammut.jpg) **Mammut:** Wer davor steht, fliegt | ![Die Drohne des Geiers im Anflug](docs/geier.jpg) **Geier:** Die Drohne erledigt den Rest |
+| ![Maulwurf wirft einen Wagen in die Luft](docs/maulwurf.jpg) **Maulwurf:** Drei Stöße, und alles hebt ab | |
 
 ## Steuerung
 
@@ -161,4 +166,4 @@ tools/blender/build.sh        # Modelle neu erzeugen
 tools/run.sh test --headless --fixed-fps 60 -- --test=bots --seed=3   # Bot-Runde als Test
 ```
 
-Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen von acht Wagen, von Sketchfab; Amboss, Bison und Skorpion wurden direkt in Blender für Salzgrund gebaut) und CC0 (Oberflächen, Felsen, Fassadenteile und Himmel von Poly Haven, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.
+Salzgrund läuft mit der [Godot Engine](https://godotengine.org/license) (MIT-Lizenz). Dazu kommen freie Werke unter CC BY 4.0 (die Vorlagen von acht Wagen, von Sketchfab) und CC0 (die Vorlagen von Mammut, Geier und Maulwurf, dazu Oberflächen, Felsen, Fassadenteile und Himmel von Poly Haven, Explosionen von Unity Labs Paris, Musik und Geräusche von OpenGameArt). Amboss, Bison und Skorpion wurden direkt in Blender für Salzgrund gebaut. Alle Urheber stehen in [QUELLEN.md](QUELLEN.md) und im Spiel unter **Einstellungen → Mitwirkende und Lizenzen**.

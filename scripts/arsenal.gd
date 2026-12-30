@@ -19,6 +19,7 @@ var shots := {}
 var fields := {}
 var oils := {}
 var turrets := {}
+var drones := {}  # Angriffsdrohnen: id -> Zustand
 var ropes: Array[Dictionary] = []
 var later: Array[Dictionary] = []
 
@@ -108,6 +109,8 @@ func drive(v: Vehicle, dt: float) -> void:
 		v.swaps_done += 1
 		if v.slots.size() > 1:
 			v.slot = (v.slot + 1) % v.slots.size()
+	if v.plow_t > 0.0:
+		_plow(v)
 	if v.beam_t > 0.0:
 		_flames(v, 24.0, 0.34, 34.0 * dt, Data.SPEZIAL)
 	_towed(v, dt)
@@ -416,6 +419,19 @@ func _special(v: Vehicle) -> void:
 					if me:
 						game.next_id += 1
 						game.ev("oil", [game.next_id, floor_at(me.global_position - me.forward() * 2.6), 3.6, 16.0, me.vid, me.team]))
+		11:
+			v.plow_t = 6.0
+			v.plowed.clear()
+		12:
+			game.next_id += 1
+			game.ev("drone", [game.next_id, v.vid, v.team, v.to_global(Vector3(0, 0.9, 1.2))])
+		13:
+			var vid := v.vid
+			for i in 3:
+				after(0.12 + i * 0.34, func() -> void:
+					var me := _living(vid)
+					if me:
+						_quake(me, i))
 		6:
 			var vid := v.vid
 			var aim := v.target
@@ -446,6 +462,54 @@ func _special(v: Vehicle) -> void:
 						game.ev("field", [game.next_id, floor_at(me.global_position - me.forward() * 3.0), 4.6, 7.0, me.vid, me.team]))
 
 
+## Räumschild: Wer vor die Schaufel gerät, wird beiseite geworfen, Aufbauten brechen.
+func _plow(v: Vehicle) -> void:
+	var s: Vector3 = Data.VEHICLES[v.kind].size
+	for o: Vehicle in game.vehicles.values():
+		if o.team == v.team or o.state == Vehicle.DEAD or game.time - v.plowed.get(o.vid, -9.0) < 0.7:
+			continue
+		var at := v.to_local(o.global_position)
+		var reach: float = s.z * 0.5 + 1.2 + Data.VEHICLES[o.kind].size.z * 0.5
+		if absf(at.x) < s.x * 0.5 + 1.3 and at.z < -s.z * 0.3 and at.z > -reach and absf(at.y) < 2.2 and v.speed_fwd() > 2.0:
+			v.plowed[o.vid] = game.time
+			var side := v.global_basis.x * (1.0 if at.x > 0.0 else -1.0)
+			var power := clampf(v.speed_fwd() / 12.0, 0.5, 1.4)
+			game.ev("crash", [v.vid, v.global_position.lerp(o.global_position, 0.6), 14.0 * power])
+			game.damage(o, 30.0 * power, v.vid, Data.SPEZIAL, (v.forward() * 11.0 + side * 6.0 + Vector3.UP * 6.0) * o.mass * power, v.global_position)
+	if Engine.get_physics_frames() % 6 == v.vid % 6:
+		var nose := v.global_position + v.forward() * (s.z * 0.5 + 0.8)
+		for i in game.arena.props.size():
+			var p: Dictionary = game.arena.props[i]
+			if p.hp > 0.0 and p.pos.distance_to(nose) < 2.8:
+				game.damage_prop(i, 60.0, v.vid)
+
+
+## Bodenstoß: Eine Welle erfasst alles, was auf dem Boden steht. Wer gerade springt, kommt davon.
+func _quake(v: Vehicle, step: int) -> void:
+	var r: float = [7.0, 12.5, 18.0][step]
+	game.ev("quake", [v.vid, step])
+	v.apply_central_impulse(Vector3.UP * v.mass * 2.2)
+	for o: Vehicle in game.vehicles.values():
+		if o.team == v.team or o.state == Vehicle.DEAD or o.grounded == 0:
+			continue
+		var d := o.global_position - v.global_position
+		var far := Vector2(d.x, d.z).length()
+		if far < r + 1.0 and far > r - 6.5 and absf(d.y) < 4.0:
+			d.y = 0.0
+			game.damage(o, [30.0, 24.0, 18.0][step], v.vid, Data.SPEZIAL, (d.normalized() * 5.0 + Vector3.UP * (10.5 - 1.5 * step)) * o.mass, v.global_position)
+			o.angular_velocity += Vector3(randf_range(-2, 2), randf_range(-2, 2), randf_range(-2, 2))
+			o.stun_t = maxf(o.stun_t, 0.5)
+	for i in game.arena.props.size():
+		var p: Dictionary = game.arena.props[i]
+		var far: float = p.pos.distance_to(v.global_position)
+		if p.hp > 0.0 and far < r + 1.0 and far > r - 6.5:
+			game.damage_prop(i, 50.0, v.vid)
+	for id in turrets.keys():
+		var far: float = turrets[id].pos.distance_to(v.global_position)
+		if turrets[id].team != v.team and far < r + 1.0 and far > r - 6.5:
+			hurt_turret(id, 40.0, v.vid)
+
+
 func _shot(w: int, v: Vehicle, pos: Vector3, vel: Vector3, target: int) -> void:
 	game.next_id += 1
 	game.ev("shot", [game.next_id, w, v.vid, pos, vel, target])
@@ -460,6 +524,9 @@ func emp(v: Vehicle) -> void:
 			o.stun_t = 2.2
 			o.shield_t = 0.0
 			game.damage(o, 8.0, v.vid, Data.BLITZ, Vector3.ZERO, v.global_position)
+	for id in drones.keys():
+		if drones[id].team != v.team and drones[id].pos.distance_to(v.global_position) < 30.0:
+			game.ev("drone_end", [id, drones[id].pos])
 	for id in shots:
 		if shots[id].team != v.team and shots[id].target >= 0 and shots[id].pos.distance_to(v.global_position) < 30.0:
 			shots[id].life = 0.0
@@ -532,6 +599,8 @@ func tick(dt: float) -> void:
 	for id in turrets.keys():
 		if turrets.has(id):
 			_turret_tick(id, turrets[id], dt)
+	for id in drones.keys():
+		_drone_tick(id, drones[id], dt)
 
 
 func _shot_tick(id: int, s: Dictionary, dt: float) -> void:
@@ -670,6 +739,127 @@ func blast(pos: Vector3, radius: float, dmg: float, by: int, w: int, direct: Obj
 	for id in oils.keys():
 		if oils[id].age > 0.4 and oils[id].pos.distance_to(pos) < radius + oils[id].r * 0.6:
 			after(0.1, _light.bind(id))
+
+
+# --- Angriffsdrohne des Geiers -----------------------------------------------
+
+static var _drone_mat: ShaderMaterial
+
+
+func has_drone(vid: int) -> bool:
+	for d in drones.values():
+		if d.by == vid:
+			return true
+	return false
+
+
+static func drone_node() -> Node3D:
+	if _drone_mat == null:
+		_drone_mat = Models.material(Models.PAINT[12])
+	var n := Node3D.new()
+	for p in Models.parts("drohne"):
+		var mi := MeshInstance3D.new()
+		mi.name = p[0]
+		mi.mesh = p[1]
+		mi.material_override = _drone_mat
+		n.add_child(mi)
+	n.scale = Vector3.ONE * 1.35
+	return n
+
+
+## Sie sucht sich den nächsten Gegner, kreist über ihm, schießt und stürzt sich am Ende auf ihn. Jedes Gerät rechnet den Flug selbst,
+## Treffer zählen nur beim Gastgeber.
+func _drone_tick(id: int, d: Dictionary, dt: float) -> void:
+	d.t -= dt
+	d.cd -= dt
+	var owner: Vehicle = game.vehicles.get(d.by)
+	var foe: Vehicle = game.vehicles.get(d.on)
+	if foe == null or foe.state != Vehicle.ALIVE or foe.fog_t > 0.0 or foe.global_position.distance_to(d.pos) > 60.0:
+		foe = null
+		d.on = -1
+		var best := 55.0
+		for o: Vehicle in game.vehicles.values():
+			if o.team != d.team and o.state == Vehicle.ALIVE and o.fog_t <= 0.0 and o.global_position.distance_to(d.pos) < best:
+				best = o.global_position.distance_to(d.pos)
+				foe = o
+				d.on = o.vid
+	var dive: bool = d.t < 1.3 and foe != null
+	var mid: Vector3 = foe.global_position if foe else (owner.global_position if owner else d.pos)
+	var a: float = d.t * 1.5 + id
+	var goal := mid + (Vector3.UP * 0.4 if dive else Vector3(cos(a) * 5.5, 5.2, sin(a) * 5.5))
+	if not dive:
+		goal.y = maxf(goal.y, floor_at(d.pos).y + 2.6)
+	var want: Vector3 = ((goal - d.pos) * 3.0).limit_length(27.0) + (foe.linear_velocity if foe and foe.sim else (foe.net_vel if foe else Vector3.ZERO)) * 0.8
+	if dive:
+		want = (goal - d.pos).normalized() * 34.0
+	d.vel = d.vel.lerp(want, 1.0 - exp(-(9.0 if dive else 3.6) * dt))
+	d.pos += d.vel * dt
+	var n: Node3D = d.node
+	n.global_position = d.pos
+	var look: Vector3 = (mid + Vector3.UP * 0.3 - d.pos).normalized()
+	if absf(look.y) < 0.97:
+		n.global_basis = n.global_basis.orthonormalized().slerp(Basis.looking_at(look), 1.0 - exp(-8.0 * dt)).scaled(Vector3.ONE * 1.35)
+	n.get_node("rotor").visible = true
+	if not game.host():
+		if d.t < -1.0:
+			_drone_gone(id)
+		return
+	if foe and not dive and d.cd <= 0.0 and game.running and d.pos.distance_to(foe.global_position) < 26.0:
+		d.cd = 0.2
+		var dir: Vector3 = (foe.global_position + Vector3.UP * 0.3 - d.pos).normalized()
+		dir = (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.05).normalized()
+		var skip: Array[RID] = []
+		if owner:
+			skip.append(owner.get_rid())
+		var hit := ray(d.pos, d.pos + dir * 32.0, 3, skip)
+		if not hit.is_empty():
+			hit_thing(hit.collider, 1.8, d.by, Data.SPEZIAL, Vector3.ZERO, d.pos)
+			game.shot_line(d.by, Data.TURM, d.pos, hit.position, 2 if hit.collider is Vehicle else 1)
+	var solid: Dictionary = ray(d.pos, d.pos + d.vel * dt * 1.5, 1) if dive else {}
+	if d.t <= 0.0 or dive and (d.pos.distance_to(foe.global_position) < 1.9 or not solid.is_empty()):
+		var at: Vector3 = d.pos
+		game.ev("drone_end", [id, at])
+		blast(at, 4.0, 26.0, d.by, Data.SPEZIAL, foe if foe and at.distance_to(foe.global_position) < 2.4 else null)
+
+
+func e_drone(id: int, by: int, team: int, pos: Vector3) -> void:
+	var n := drone_node()
+	add_child(n)
+	n.global_position = pos
+	drones[id] = {"node": n, "by": by, "team": team, "pos": pos, "vel": Vector3.UP * 9.0, "t": 11.0, "cd": 0.7, "on": -1}
+	Fx.muzzle(game.fx, pos, Vector3.UP, 1.6)
+	Sfx.at("sprung", pos, 2.0, 1.5)
+
+
+func e_drone_end(id: int, pos: Vector3) -> void:
+	if drones.has(id):
+		_drone_gone(id)
+		game.boom(pos, 3.6)
+
+
+func _drone_gone(id: int) -> void:
+	drones[id].node.queue_free()
+	drones.erase(id)
+
+
+func e_quake(vid: int, step: int) -> void:
+	var v: Vehicle = game.vehicles.get(vid)
+	if v == null:
+		return
+	var r: float = [7.0, 12.5, 18.0][step]
+	var p := floor_at(v.global_position) + Vector3.UP * 0.25
+	v.stomp = 1.0
+	Fx.wave(game.fx, p, r, Color(0.95, 0.78, 0.52, 0.75), 0.42)
+	Fx.ring(game.fx, p, r, Color(1.0, 0.72, 0.36, 0.7), 0.4)
+	var n := 5 if game.arena.mobile else 8
+	for i in n:
+		var a := TAU * (i + step * 0.4) / n
+		var at := floor_at(p + Vector3(cos(a), 0, sin(a)) * (r - 2.5))
+		Fx.debris(game.fx, at, 3, Models._earth.darkened(0.25), 6.5, true)
+	if v.global_position.distance_to(game.cam.global_position) < 45.0:
+		game.shake = maxf(game.shake, 0.55 - 0.12 * step)
+	Sfx.at("welle", p, 4.0, 0.7 + 0.08 * step)
+	Sfx.at("fels", p, 2.0, 0.8)
 
 
 # --- Selbstschussanlage ------------------------------------------------------
@@ -983,6 +1173,9 @@ func e_special(vid: int) -> void:
 		4:
 			Fx.ring(game.fx, p, 5.0, Color(0.5, 0.85, 1.0, 0.8), 0.3)
 			Sfx.at("sprung", p, 5.0)
+		11:
+			Fx.ring(game.fx, p, 6.0, Color(1.0, 0.75, 0.3, 0.8), 0.35)
+			Sfx.at("kette", p, 5.0, 0.7)
 		7:
 			Fx.ring(game.fx, p, 16.0, Color(0.42, 0.78, 1.0, 0.9), 0.45)
 			Sfx.at("welle", p, 4.0, 1.2)

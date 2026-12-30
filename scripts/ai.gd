@@ -24,6 +24,9 @@ const STYLE: Array[Array] = [
 	[18.0, 0.20, 0.48, 0.32], # 8 Skorpion: rasender Hit-and-Run-Flankierer
 	[13.0, 0.30, 0.40, 0.45], # 9 Schakal: Jäger, der sein Opfer am Seil hat
 	[17.0, 0.20, 0.44, 0.40], # 10 Witwe: lockt Verfolger auf ihr Öl
+	[0.0, 1.0, 0.18, 0.40],   # 11 Mammut: walzt geradeaus durch
+	[16.0, 0.20, 0.42, 0.45], # 12 Geier: hält Abstand, die Drohne macht die Arbeit
+	[1.0, 0.80, 0.26, 0.48],  # 13 Maulwurf: will mitten hinein
 ]
 
 
@@ -363,6 +366,8 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 	v.bits = 0
 	if v.kind == 10 and v.cd_wpn <= 0.0:
 		_oil(v, game)
+	if v.kind in [12, 13] and v.cd_wpn <= 0.0 and v.special > 0 and randf() < 0.03:
+		_around(v, game)
 	if foe == null:
 		a.react = 0.0
 		return
@@ -379,7 +384,7 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 		if fmod(a.wob, 2.2) < 0.9 + 1.3 * skill:
 			v.bits |= 2
 		if v.special > 0 and v.cd_wpn <= 0.0 and randf() < 0.02 + 0.05 * skill:
-			var reach_of: float = [60.0, 35.0, 21.0, 17.0, 24.0, 40.0, 42.0, 26.0, 28.0, 38.0, 0.0][v.kind]
+			var reach_of: float = [60.0, 35.0, 21.0, 17.0, 24.0, 40.0, 42.0, 26.0, 28.0, 38.0, 0.0, 26.0, 0.0, 0.0][v.kind]
 			if dist < reach_of:
 				v.bits |= 16
 	if v.slots.is_empty() or v.cd_wpn > 0.0 or _mate_ahead(v, dist, game):
@@ -402,6 +407,16 @@ static func _shoot(v: Vehicle, game: Node3D, a: Dictionary, foe: Vehicle, dt: fl
 		v.bits |= 8 if (Data.WEAPONS[w].alt != "" and v.slots[v.slot][1] >= Data.WEAPONS[w].cost and randf() < 0.3 * skill) else 4
 	elif not good and v.slots.size() > 1 and randf() < 0.015:
 		v.swaps += 1
+
+
+## Geier und Maulwurf müssen nicht zielen: Es zählt nur, wer in Reichweite ist.
+static func _around(v: Vehicle, game: Node3D) -> void:
+	if v.kind == 12 and game.arms.has_drone(v.vid):
+		return
+	for o: Vehicle in game.vehicles.values():
+		if o.team != v.team and o.state == Vehicle.ALIVE and o.fog_t <= 0.0 and o.global_position.distance_to(v.global_position) < (45.0 if v.kind == 12 else 12.0):
+			v.bits |= 16
+			return
 
 
 ## Witwe: Öl legen, wenn jemand dicht folgt, und zünden, sobald ein Gegner darin steht.

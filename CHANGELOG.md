@@ -1,5 +1,17 @@
 # Änderungen
 
+## 1.4.0
+
+Drei neue Autos: ein Muldenkipper mit Räumschild, ein Pickup mit Angriffsdrohne und ein Kettenpanzer, der den Boden beben lässt.
+
+- **Neues Auto Mammut:** Riesiger Muldenkipper, langsam und fast nicht kleinzukriegen. Mit gesenktem Räumschild wird er schneller, wirft jeden beiseite und steckt von vorn kaum Schaden ein. Von hinten ist er verwundbar
+- **Neues Auto Geier:** Hochgelegter alter Pickup mit Blechschwingen. Seine Drohne startet von der Pritsche, beschießt den nächsten Gegner von oben und stürzt sich am Ende auf ihn
+- **Neues Auto Maulwurf:** Kompakter Kettenpanzer mit laufenden Ketten, dreht auf der Stelle. Drei Stoßwellen im Boden werfen alles ringsum in die Luft, wer gerade springt, kommt davon
+- **KI-Fahrer** kennen die neuen Autos und ihre Spezialwaffen
+- **Handbuch und Mitwirkende** sind ergänzt, auf Deutsch und Englisch
+
+Alle Mitspieler brauchen 1.4.0. Dein Schrott, dein Ausbau, deine Meilensteine, Lackierungen und Tastenbelegungen bleiben erhalten.
+
 ## 1.3.1
 
 Dein Spitzname und ein neues Logo.
