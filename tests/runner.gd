@@ -60,6 +60,12 @@ func _ready() -> void:
 			_special_shot.call_deferred()
 		"ereignis":
 			_event.call_deferred()
+		"kamera":
+			_survey.call_deferred()
+		"finale":
+			_finale.call_deferred()
+		"anzeige":
+			_signs.call_deferred()
 		"host":
 			Net.me.name = "Windows-Gast"
 			Net.me.kind = 3
@@ -109,8 +115,9 @@ func _process(_dt: float) -> void:
 	last_ms = now
 
 
-## Steckt die Linse in Bauten oder in einem Wagen?
-var inside := [0, 0]
+## Steckt die Linse in Bauten oder in einem Wagen? Dritter Wert: Sie klebt am Blech des eigenen Wagens.
+var inside := [0, 0, 0]
+var glued := {}  # Ort auf 10 m genau -> Bilder
 func _lens() -> void:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var ball := SphereShape3D.new()
@@ -121,6 +128,14 @@ func _lens() -> void:
 		q.collision_mask = i + 1
 		if not main.game.get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
 			inside[i] += 1
+	var v: Vehicle = main.game.watching()
+	if v and v.visual.visible:
+		var s: Vector3 = Data.VEHICLES[v.kind].size * 0.5
+		var l := v.to_local(main.game.cam.global_position)
+		if absf(l.x) < s.x + 0.9 and l.y > -s.y and l.y < s.y + 1.3 and absf(l.z) < s.z + 0.9:
+			inside[2] += 1
+			var spot := Vector2i(roundi(v.global_position.x / 10.0) * 10, roundi(v.global_position.z / 10.0) * 10)
+			glued[spot] = glued.get(spot, 0) + 1
 
 
 ## Wie lange ein Wagen am selben Fleck (11 m) bleibt
@@ -312,7 +327,7 @@ func _dress() -> void:
 
 
 func _end(title: String, _won: bool) -> void:
-	if not kind in ["shots", "seiten", "pad", "fahrt", "pokal", "kopfgeld"]:
+	if not kind in ["shots", "seiten", "pad", "fahrt", "pokal", "kopfgeld", "finale", "anzeige"]:
 		_report(title)
 
 
@@ -320,7 +335,7 @@ func _report(why: String) -> void:
 	var n := maxf(1.0, stats.samples)
 	if DisplayServer.get_name() != "headless":
 		print("RUCKLER %d von %d Bildern: %s" % [hitches.size(), shown, ", ".join(hitches.slice(0, 30))])
-	print("KAMERA in Bauten %d, in Wagen %d von %d Bildern" % [inside[0], inside[1], shown])
+	print("KAMERA in Bauten %d, in Wagen %d, am eigenen Blech %d von %d Bildern %s" % [inside[0], inside[1], inside[2], shown, glued if not glued.is_empty() else ""])
 	print("FEST längstens %.1f s, über 6 s: %d mal" % [longest, spells])
 	var shares := doing.keys().map(func(k: String) -> String: return "%s %.0f%%" % [k, 100.0 * doing[k] / n])
 	print("STOPPS je Wagen und Minute: ", ", ".join(stops.keys().map(func(k: String) -> String: return "%s %.1f" % [k, stops[k] * 3600.0 / n])))
@@ -922,6 +937,115 @@ func _event() -> void:
 	get_tree().quit()
 
 
+## Raketenpfeil von hinten und der Fahrerwechsel beim Zuschauen per Touch.
+func _signs() -> void:
+	DirAccess.make_dir_recursive_absolute(out)
+	Net.start_match()
+	var g: Node3D = main.game
+	while not g.running or g.time < 2.0:
+		await get_tree().process_frame
+	var me: Vehicle = g.me()
+	var foe: Vehicle = g.vehicles[1]
+	var from := me.global_position - me.forward() * 34.0 + Vector3.UP * 3.0 + me.global_basis.x * 12.0
+	g.arms._shot(Data.SPUER, foe, from, (me.global_position - from).normalized() * 20.0, me.vid)
+	await _wait(0.5)
+	await _snap("pfeil")
+	main.controls.device = "touch"
+	g.ev("state", [me.vid, Vehicle.DEAD, foe.vid, -1])
+	await _wait(1.5)
+	var seen := []
+	for x in [0.8, 0.8, 0.2]:
+		seen.append(g.watching().vid)
+		main.controls._touch(0, Vector2(main.controls.size.x * x, main.controls.size.y * 0.5), true)
+		main.controls._touch(0, Vector2.ZERO, false)
+	seen.append(g.watching().vid)
+	print("ZUSCHAUEN %s, Wechsel %s" % [seen, "gut" if seen[0] != seen[1] and seen[1] != seen[2] and seen[3] == seen[1] else "FEHLER"])
+	await _wait(0.5)
+	await _snap("zuschauen")
+	get_tree().quit()
+
+
+## Letztes Duell, Doppelschlag und Schlussszene als Bilder: drei Gegner fallen nacheinander.
+func _finale() -> void:
+	DirAccess.make_dir_recursive_absolute(out)
+	Net.me.kind = int(_arg("wagen", "6"))
+	Net.settings.bots = 3
+	if _arg("touch", "") != "":
+		main.controls.device = "touch"
+	Net.start_match()
+	var g: Node3D = main.game
+	while not g.running or g.time < 3.0:
+		await get_tree().process_frame
+	g.autopilot = false
+	var me: Vehicle = g.me()
+	for i in range(1, 4):
+		var foe: Vehicle = g.vehicles[i]
+		foe.global_transform = Transform3D(me.global_basis, g.arms.floor_at(me.global_position + me.forward() * 13.0) + Vector3.UP * 1.2)
+		foe.linear_velocity = me.linear_velocity
+		await _wait(0.3)
+		g.damage(foe, 9999.0, me.vid, Data.ROHR, Vector3.UP * foe.mass * 5.0, me.global_position)
+		await _wait(0.25)
+		await _snap("finale%d" % i)
+		if i < 3:
+			await _wait(1.6)
+	print("FINALE Tempo %.2f, Szene %s" % [Engine.time_scale, g.finale])
+	for q in [0.9, 1.2, 2.2]:
+		await get_tree().create_timer(q, true, false, true).timeout
+		await _snap("finale_%.1f" % q)
+		print("FINALE Tempo %.2f" % Engine.time_scale)
+	get_tree().quit()
+
+
+## Kamera an jedem befahrbaren Fleck der Arena, je zwei Fahrtrichtungen: Wo klebt sie am Wagen, wo verdeckt etwas die Sicht?
+func _survey() -> void:
+	set_physics_process(false)
+	Net.me.kind = int(_arg("wagen", "3"))
+	Net.settings.bots = 1
+	Net.start_match()
+	var g: Node3D = main.game
+	while not g.running or not g.nav:
+		await get_tree().process_frame
+	var v: Vehicle = g.me()
+	var half: Vector3 = Data.VEHICLES[v.kind].size * 0.5
+	var bad := {"am Blech": [], "verdeckt": [], "im Bau": []}
+	var all := 0
+	var near := 0.0
+	var hidden := 0
+	for j in range(0, Nav.N, 2):
+		for i in range(0, Nav.N, 2):
+			var c := Vector2i(i, j)
+			if g.nav.grid.is_point_solid(c):
+				continue
+			var at: Vector2 = g.nav.grid.get_point_position(c)
+			var p := Vector3(at.x, g.arena.height(at.x, at.y) + 1.0, at.y)
+			for k in 2:
+				var b := Basis(Vector3.UP, PI * 0.5 * (k + 2 * ((i / 2 + j / 2) % 2)))
+				v.global_transform = Transform3D(b, p)
+				v.xf_old = v.global_transform
+				v.xf_new = v.global_transform
+				g.cam_dir = -b.z
+				g.cam_push = Vector3.ZERO
+				g.cam_blocked = 0.0
+				g.cam_over = 0.0
+				g.cam.global_position = p + b.z * 9.0 + Vector3.UP * 3.0
+				for n in 45:
+					g._follow(v, 1.0 / 60.0)
+				all += 1
+				var eye: Vector3 = g.cam.global_position
+				var l := v.to_local(eye)
+				near += eye.distance_to(p)
+				var spot := "%d,%d,%d" % [at.x, at.y, k]
+				if not v.veiled and absf(l.x) < half.x + 0.9 and l.y < half.y + 1.3 and absf(l.z) < half.z + 0.9:
+					bad["am Blech"].append(spot)
+				if not v.veiled and not g.arms.ray(eye, p + Vector3.UP * (half.y + 0.4), 1).is_empty():
+					bad["verdeckt"].append(spot)
+				hidden += 1 if v.veiled else 0
+				if g._touches(eye, 0.2, 1, v):
+					bad["im Bau"].append(spot)
+	print("BLICK %s: %d Stellen, Abstand im Mittel %.1f m, Wagen ausgeblendet %d, %s" % [Data.ARENAS[g.cfg.arena].id, all, near / all, hidden, "; ".join(bad.keys().map(func(q: String) -> String: return "%s %d (%s)" % [q, bad[q].size(), " ".join(bad[q].slice(0, 12))]))])
+	get_tree().quit()
+
+
 ## Spezialwaffe aus der Nähe: --wagen=9 --ort=x,z --blick=Grad --zeiten=0.5,1.5; die Witwe zündet ihr Öl nach zwei Sekunden an.
 func _special_shot() -> void:
 	DirAccess.make_dir_recursive_absolute(out)
@@ -1006,6 +1130,16 @@ func _views() -> void:
 				l.directional_shadow_max_distance = 95.0
 		if _arg("schlank", "") == "3":
 			get_viewport().scaling_3d_scale = 0.77
+	# Einzelne Effekte abschalten, um ihre Kosten zu messen: --ohne=volumetric_fog,ssil,ssr,ssao,glow,lampen
+	for k in _arg("ohne", "").split(",", false):
+		if k == "lampen":
+			for l in a.find_children("*", "OmniLight3D", true, false) + a.find_children("*", "SpotLight3D", true, false):
+				l.queue_free()
+		elif k == "lampennebel":
+			for l in a.find_children("*", "OmniLight3D", true, false) + a.find_children("*", "SpotLight3D", true, false):
+				l.light_volumetric_fog_energy = 0.0
+		else:
+			get_viewport().find_world_3d().environment.set(k + "_enabled", false)
 	var eyes := _arg("sicht", "70,5,70,0,3,0;-70,5,70,0,3,0;-70,5,-70,0,3,0;70,5,-70,0,3,0;0,4,60,0,6,120;60,3,0,120,8,20;-85,3,0,-110,8,-25;0,70,95,0,0,0").split(";")
 	for i in eyes.size():
 		var e := eyes[i].split_floats(",")

@@ -264,7 +264,7 @@ func _touch(id: int, p: Vector2, down: bool) -> void:
 			stick_id = -1
 			stick = Vector2.ZERO
 		return
-	if p.x < size.x * 0.42 and p.y > size.y * 0.3:
+	if p.x < size.x * 0.42 and p.y > size.y * 0.3 and not _watching():
 		stick_id = id
 		stick_base = p
 		stick = Vector2.ZERO
@@ -278,6 +278,9 @@ func _touch(id: int, p: Vector2, down: bool) -> void:
 	if Net.online and p.distance_to(Vector2(size.x * 0.5 - 64, 34)) < 34.0:
 		Voice.toggle()
 		queue_redraw()
+		return
+	if _watching():
+		spec_step.emit(-1 if p.x < size.x * 0.5 else 1)
 		return
 	var b := buttons()
 	for n in b:
@@ -335,20 +338,26 @@ func looking_back() -> bool:
 	return is_visible_in_tree() and Input.is_action_pressed("look")
 
 
+func _watching() -> bool:
+	return hud != null and hud.game != null and hud.game.is_spectating()
+
+
 func _draw() -> void:
 	if device != "touch":
 		return
-	var c := stick_base if stick_id >= 0 else Vector2(170 + Ui.notch(self).x, size.y - 170)
-	draw_circle(c, 95, Color(0.08, 0.07, 0.06, 0.4))
-	draw_arc(c, 95, 0, TAU, 40, Color(Ui.SAND, 0.4), 3, true)
-	for i in 4:
-		var d := Vector2.UP.rotated(i * PI / 2.0)
-		draw_colored_polygon(PackedVector2Array([c + d * 84, c + d * 70 + d.orthogonal() * 9, c + d * 70 - d.orthogonal() * 9]), Color(Ui.SAND, 0.5))
-	draw_circle(c + stick * 95.0, 40, Color(Ui.SAND, 0.5))
-	draw_arc(c + stick * 95.0, 40, 0, TAU, 30, Color(Ui.DARK, 0.6), 3, true)
-	var b := buttons()
-	for n in b:
-		_button(b[n][0], b[n][1], _icon(n, b[n][2]), b[n][3], n in held.values())
+	# Wer zuschaut, hat nichts zu lenken: nur tippen zum Wechseln
+	if not _watching():
+		var c := stick_base if stick_id >= 0 else Vector2(170 + Ui.notch(self).x, size.y - 170)
+		draw_circle(c, 95, Color(0.08, 0.07, 0.06, 0.4))
+		draw_arc(c, 95, 0, TAU, 40, Color(Ui.SAND, 0.4), 3, true)
+		for i in 4:
+			var d := Vector2.UP.rotated(i * PI / 2.0)
+			draw_colored_polygon(PackedVector2Array([c + d * 84, c + d * 70 + d.orthogonal() * 9, c + d * 70 - d.orthogonal() * 9]), Color(Ui.SAND, 0.5))
+		draw_circle(c + stick * 95.0, 40, Color(Ui.SAND, 0.5))
+		draw_arc(c + stick * 95.0, 40, 0, TAU, 30, Color(Ui.DARK, 0.6), 3, true)
+		var b := buttons()
+		for n in b:
+			_button(b[n][0], b[n][1], _icon(n, b[n][2]), b[n][3], n in held.values())
 	_button(Vector2(size.x * 0.5, 34), 24, "pause", Ui.SAND, false)
 	if Net.online:
 		_button(Vector2(size.x * 0.5 + 64, 34), 24, "chat", Ui.SAND, false)
@@ -379,7 +388,15 @@ func _button(p: Vector2, r: float, icon: String, col: Color, on: bool) -> void:
 	draw_texture_rect(Data.icon(icon), Rect2(p - Vector2(s, s) * 0.5, Vector2(s, s)), false, Color(1, 1, 1, 1) if on else col)
 
 
+var was_watching := false
+
 func _process(_dt: float) -> void:
+	if _watching() != was_watching:
+		was_watching = not was_watching
+		held.clear()
+		stick_id = -1
+		stick = Vector2.ZERO
+		queue_redraw()
 	Voice.ptt_held = Input.is_action_pressed("ptt")
 	if device == "touch" and is_visible_in_tree() and Engine.get_process_frames() % 10 == 0:
 		queue_redraw()

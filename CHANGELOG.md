@@ -1,5 +1,21 @@
 # Änderungen
 
+## 1.5.0
+
+Ein echtes Finale: Der letzte Abschuss läuft in Zeitlupe, und die Kamera behält deinen Wagen jetzt auch in engen Gassen im Blick.
+
+- **Schlussszene:** Die Kamera kreist um den letzten Abschuss und danach um den Sieger. Allein gespielt läuft das in Zeitlupe
+- **Letztes Duell:** Sind bei „Jeder gegen jeden“ nur noch zwei übrig, bekommen beide eine Ladung ihrer Spezialwaffe dazu, und die Musik zieht an
+- **Doppelschlag, Dreierpack, Schrottfest:** Mehrere Abschüsse kurz hintereinander werden angesagt
+- **Bessere Kamera:** Verdeckt etwas die Sicht, schwenkt sie nach oben oder zur Seite, statt in den Wagen zu rutschen
+- **Aufgeräumte Anzeige:** Leere Waffenplätze sind weg, die Schadenstafel ist kleiner, und gemeldet werden nur noch Spezialwaffen in deiner Nähe
+- **Pfeil bei anfliegenden Raketen:** Er zeigt, aus welcher Richtung sie kommen
+- **Durchsichtigere Feuerbälle:** Explosionen dicht am Wagen nehmen dir weniger die Sicht
+- **Schlauere KI:** Gegner schlagen Haken, wenn eine Rakete sie verfolgt, und umfahren Minen. Wie oft das klappt, hängt von der Schwierigkeit ab
+- **Zuschauen per Touch:** Links oder rechts tippen wechselt den Fahrer, das ging bisher gar nicht. Die Fahrknöpfe sind dabei ausgeblendet
+
+Dein Schrott, dein Ausbau, deine Meilensteine, Lackierungen und Tastenbelegungen bleiben erhalten.
+
 ## 1.4.0
 
 Drei neue Autos: ein Muldenkipper mit Räumschild, ein Pickup mit Angriffsdrohne und ein Kettenpanzer, der den Boden beben lässt.

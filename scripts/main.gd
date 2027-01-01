@@ -1586,6 +1586,8 @@ func _handbook(tab_idx := 0) -> void:
 			"• Angriffsdrohne (Geier): Sie sucht sich den nächsten Gegner, beschießt ihn von oben und stürzt sich am Ende auf ihn. Nebel und Störimpuls schütteln sie ab.",
 			"• Bodenstoß (Maulwurf): Drei Stoßwellen laufen durch den Boden. Wer gerade springt, den erwischen sie nicht.",
 			"• Rivalen: Welcher KI-Fahrer dich in einer Runde am öftesten erledigt, ist in der nächsten wieder dabei. Ihn zu erwischen bringt 25 Schrott extra.",
+			"• Letztes Duell: Sind bei „Jeder gegen jeden“ nur noch zwei übrig, bekommen beide eine Ladung ihrer Spezialwaffe dazu.",
+			"• Raketen im Anflug: Der rote Pfeil zeigt, woher sie kommen. Haken schlagen, Deckung suchen oder mit Turbo davonziehen hilft.",
 			"• Drift & Turbo: Driften lädt den Turbo deutlich schneller. In der Werkstatt kannst du Ausbauten jederzeit ohne Verlust zurücksetzen.",
 		]:
 			var tl := Ui.label(tip, 14, Ui.SAND)
@@ -1906,7 +1908,9 @@ func _ended(title: String, won: bool) -> void:
 		ch_bonus = Challenges.complete(ch_id, won, game.boss_killed)
 		if ch_bonus > 0:
 			_save()
-	await get_tree().create_timer(2.4).timeout
+	if not game.finale.is_empty():
+		controls.hide()
+	await get_tree().create_timer(3.6 if game.finale.get("shot", false) else 2.4, true, false, true).timeout
 	if not game.active or not game.over:
 		return
 	var box := _dialog("SIEG!" if won else "VORBEI")

@@ -15,7 +15,9 @@ var talk: Array[Dictionary] = []
 var kills: Array[Dictionary] = []
 var numbers: Array[Dictionary] = []
 var hits: Array[Dictionary] = []  # Schadensrichtungs-Bögen: {p, life, power}
-var big := {"t": "", "c": Color.WHITE, "life": 0.0}
+var big := {"t": "", "c": Color.WHITE, "life": 0.0, "s": ""}
+var chain := 0  # eigene Abschüsse kurz hintereinander
+var chain_t := 0.0
 var mult := 1.0
 var mult_t := 0.0
 var combo_t := 0.0  # Restzeit (max 2.2 s), um mit einer anderen Waffe eine Kombo zu landen
@@ -31,6 +33,7 @@ var slot_off: StyleBox
 var slot_on: StyleBox
 var inset := Vector2.ZERO
 var touch := false
+var effects := false  # unter der Schadenstafel läuft gerade etwas
 
 
 func _ready() -> void:
@@ -64,6 +67,8 @@ func reset() -> void:
 	hits.clear()
 	talk.clear()
 	big.life = 0.0
+	chain = 0
+	chain_t = 0.0
 	mult_t = 0.0
 	combo_t = 0.0
 	hurt = 0.0
@@ -78,7 +83,11 @@ func _killed(killer: Vehicle, victim: Vehicle, weapon: int) -> void:
 	if kills.size() > 5:
 		kills.pop_front()
 	if killer and killer.vid == game.local_vid and killer != victim:
-		big = {"t": Lang.t("STILLGELEGT"), "c": Ui.RUST, "life": 1.3}
+		chain = chain + 1 if chain_t > 0.0 else 1
+		chain_t = 9.0
+		big = {"t": Lang.t(["STILLGELEGT", "DOPPELSCHLAG", "DREIERPACK", "SCHROTTFEST"][mini(chain, 4) - 1]), "c": Ui.RUST if chain < 2 else Ui.AMBER, "life": 1.3 if chain < 2 else 1.9, "s": victim.pname}
+		if chain > 1:
+			Sfx.ui("combo", -3.0)
 
 
 func _team_color(v: Vehicle) -> Color:
@@ -118,6 +127,7 @@ func _process(dt: float) -> void:
 			hits.erase(h)
 	big.life = maxf(0.0, big.life - dt)
 	mult_t = maxf(0.0, mult_t - dt)
+	chain_t = maxf(0.0, chain_t - dt)
 	combo_t = maxf(0.0, combo_t - dt)
 	hit_t = maxf(0.0, hit_t - dt)
 	hurt = maxf(0.0, hurt - dt * 1.6)
@@ -152,6 +162,9 @@ func _draw() -> void:
 	if not game.active:
 		return
 	var v: Vehicle = game.me()
+	if not game.finale.is_empty():
+		_closing()
+		return
 	if game.arena.storm > 0.05:
 		_vignette(Color(0.35, 0.17, 0.06), game.arena.storm * 0.55)
 	if hurt > 0.01:
@@ -174,6 +187,7 @@ func _draw() -> void:
 		_scaled(Vector2(size.x * 0.5, 0.0 if touch else size.y), sc, func() -> void: _slots(v))
 		_reticle(v)
 		_damage_arcs(v)
+		_incoming(v)
 		_warnings(v)
 		if not touch:
 			_scaled(Vector2(size.x - inset.y, size.y), sc, func() -> void: _speedo(v))
@@ -199,14 +213,14 @@ func _draw() -> void:
 		elif v and game.mode == "wellen":
 			t = Lang.t("Zur nächsten Welle bist du wieder dabei")
 		elif w and w != v:
-			var hint := "LB/RB" if controls.device == "pad" else "%s/%s" % [Controls.key_label("left"), Controls.key_label("right")]
+			var hint := "LB/RB" if controls.device == "pad" else (Lang.t("links/rechts tippen") if touch else "%s/%s" % [Controls.key_label("left"), Controls.key_label("right")])
 			if Lang.code == "en":
 				t = ("Spectating (joining next round): %s  ·  Switch: %s" % [w.pname, hint]) if v == null else ("Spectating: %s  ·  Switch: %s" % [w.pname, hint])
 			else:
 				t = ("Zuschauen (%s): %s  ·  Wechseln: %s" % ["nächste Runde dabei", w.pname, hint]) if v == null else ("Zuschauen: %s  ·  Wechseln: %s" % [w.pname, hint])
 		if t != "":
 			_text(Vector2(0, size.y * 0.8), t, 22, Ui.RUST, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	var y := 214.0
+	var y := (140.0 + (44.0 if effects else 0.0)) * (clampf(hud_scale, 0.85, 1.25) if v and v.state == Vehicle.ALIVE else 1.0)
 	for l in lines:
 		_text(Vector2(26 + inset.x, y), l.t, 19, Color(l.c, clampf(l.life, 0, 1)))
 		y += 26.0
@@ -222,6 +236,24 @@ func _draw() -> void:
 	if Net.online:
 		_voices()
 	_center()
+
+
+## Schlussszene: schwarze Balken wie im Kino, dazu wer wen zuletzt erwischt hat.
+func _closing() -> void:
+	var f: Dictionary = game.finale
+	var h := size.y * 0.11 * smoothstep(0.0, 0.5, f.t)
+	draw_rect(Rect2(0, 0, size.x, h), Color(0.02, 0.015, 0.01))
+	draw_rect(Rect2(0, size.y - h, size.x, h), Color(0.02, 0.015, 0.01))
+	var a := smoothstep(0.2, 0.6, f.t)
+	var w: Vehicle = game.vehicles.get(f.who)
+	if w == null:
+		return
+	if f.shot and f.who == game.last_down.vid:
+		var by: Vehicle = game.vehicles.get(game.last_down.by)
+		_text(Vector2(0, size.y * 0.8), Lang.t("LETZTER ABSCHUSS"), 34, Color(Ui.RUST, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_text(Vector2(0, size.y * 0.8 + 32), "%s  ›  %s" % [by.pname, w.pname] if by and by != w else w.pname, 22, Color(Ui.SAND, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	else:
+		_text(Vector2(0, size.y * 0.84), w.pname.to_upper(), 40, Color(Ui.AMBER, a), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 func _scaled(anchor: Vector2, sc: float, fn: Callable) -> void:
@@ -250,15 +282,19 @@ func _center() -> void:
 		var s := int(58 + 44 * maxf(0.0, mult_t - 1.25) * 4.0)
 		var col: Color = [Ui.AMBER, Color("ff8a2a"), Color("ff4a2a")][clampi(int(mult) - 2, 0, 2)]
 		var m_fmt := "%dX COMBO" if Lang.code == "en" else "%d-FACH"
-		_text(Vector2(0, size.y * (0.36 if touch else 0.27)), m_fmt % int(mult), s, Color(col, minf(1.0, mult_t * 2.0)), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_text(Vector2(0, maxf(size.y * (0.36 if touch else 0.27), (330.0 if touch else 226.0) if big.life > 0.0 else 0.0)), m_fmt % int(mult), s, Color(col, minf(1.0, mult_t * 2.0)), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if big.life > 0.0:
+		# Oben im Himmel, damit Ziele und Namen frei bleiben
 		var a := clampf(big.life * 2.0, 0.0, 1.0)
-		var w := font.get_string_size(big.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 62).x + 90.0
-		var r := Rect2(size.x * 0.5 - w * 0.5, size.y * 0.33, w, 84)
+		var sub_: String = big.get("s", "")
+		var w := font.get_string_size(big.t, HORIZONTAL_ALIGNMENT_LEFT, -1, 42).x + 64.0
+		var r := Rect2(size.x * 0.5 - w * 0.5, 196.0 if touch else 98.0, w, 58)
 		draw_rect(r, Color(0.05, 0.04, 0.03, 0.55 * a))
-		Ui.hazard(self, Rect2(r.position - Vector2(0, 8), Vector2(w, 8)), Color(big.c, a))
-		Ui.hazard(self, Rect2(Vector2(r.position.x, r.end.y), Vector2(w, 8)), Color(big.c, a))
-		_text(r.position + Vector2(0, 64), big.t, 62, Color(big.c, a), HORIZONTAL_ALIGNMENT_CENTER, w)
+		Ui.hazard(self, Rect2(r.position - Vector2(0, 6), Vector2(w, 6)), Color(big.c, a))
+		Ui.hazard(self, Rect2(Vector2(r.position.x, r.end.y), Vector2(w, 6)), Color(big.c, a))
+		_text(r.position + Vector2(0, 44), big.t, 42, Color(big.c, a), HORIZONTAL_ALIGNMENT_CENTER, w)
+		if sub_ != "" and mult_t <= 0.0:
+			_text(r.position + Vector2(0, 84), sub_, 18, Color(Ui.SAND, a), HORIZONTAL_ALIGNMENT_CENTER, w)
 	if game.countdown > 0.0 and game.countdown <= 3.0:
 		var f := fposmod(game.countdown, 1.0)
 		_text(Vector2(0, size.y * 0.45), str(ceili(game.countdown)), int(110 + 70 * f), Color(Ui.AMBER, 0.3 + 0.7 * f), HORIZONTAL_ALIGNMENT_CENTER, size.x)
@@ -284,11 +320,11 @@ static func heat_color(f: float) -> Color:
 ## Wagen von oben, jede Seite nach ihrem Schaden gefärbt, daneben Panzerung und Turbo.
 func _car(v: Vehicle) -> void:
 	var o := Vector2(20 + inset.x, 18)
-	draw_style_box(dark, Rect2(o, Vector2(312, 142)))
+	draw_style_box(dark, Rect2(o, Vector2(282, 96)))
 	var s: Vector3 = Data.VEHICLES[v.kind].size
-	var h := 98.0
-	var w := clampf(h * s.x / s.z, 40.0, 58.0) * 0.5
-	var c := o + Vector2(62, 71)
+	var h := 76.0
+	var w := clampf(h * s.x / s.z, 34.0, 48.0) * 0.5
+	var c := o + Vector2(46, 48)
 	var t := -h * 0.5
 	var b := h * 0.5
 	var z := v.zones
@@ -320,24 +356,28 @@ func _car(v: Vehicle) -> void:
 		draw_polyline(pts, Color("17130f"), 2.0, true)
 	draw_rect(Rect2(c + Vector2(-iw + 1, t * 0.33), Vector2(iw * 2 - 2, (b * 0.42 - t * 0.33))), Color("26221d"))
 	var f := clampf(v.armor / v.armor_max, 0.0, 1.0)
-	var x0 := o.x + 118
+	var x0 := o.x + 92
 	_text(Vector2(x0, o.y + 34), Data.VEHICLES[v.kind].name.to_upper(), 17, Ui.MUTED)
 	_text(Vector2(x0, o.y + 34), str(ceili(v.armor)), 26, heat_color(1.0 - f) if f < 0.5 else Ui.SAND, HORIZONTAL_ALIGNMENT_RIGHT, 172)
 	_bar(Rect2(x0, o.y + 44, 172, 17), f, heat_color(1.0 - f), shown_armor, 12)
 	_bar(Rect2(x0, o.y + 68, 172, 9), v.turbo, Color("bdf0ff") if v.turbo_on else Color("4ab4dc"), 0.0, 1)
-	var x := x0 + 11.0
+	# Laufende Wirkungen hängen als Reihe unter der Tafel, die Meldungen rücken dann nach
+	var x := o.x + 20.0
+	effects = false
 	for e in Data.TIMED:
 		var n: Array = Data.TIMED[e]
 		if v.get(n[0]) > 0.0:
-			_timer(Vector2(x, o.y + 105), Data.drop_icon(e), Data.drop_color(e), v.get(n[0]) / n[1])
+			_timer(Vector2(x, o.y + 118), Data.drop_icon(e), Data.drop_color(e), v.get(n[0]) / n[1])
 			x += 38.0
+			effects = true
 	for e in STATES:
 		if v.get(e[0]) > 0.0:
-			_timer(Vector2(x, o.y + 105), e[1], Color(e[2]), 1.0)
+			_timer(Vector2(x, o.y + 118), e[1], Color(e[2]), 1.0)
 			x += 38.0
+			effects = true
 	if touch:
-		_text(Vector2(o.x + 324, o.y + 40), "%d" % needle, 34, Ui.SAND)
-		_text(Vector2(o.x + 324, o.y + 58), "km/h", 14, Ui.MUTED)
+		_text(Vector2(o.x + 294, o.y + 40), "%d" % needle, 34, Ui.SAND)
+		_text(Vector2(o.x + 294, o.y + 58), "km/h", 14, Ui.MUTED)
 
 
 func _bar(r: Rect2, f: float, c: Color, ghost: float, cells: int) -> void:
@@ -393,8 +433,12 @@ func _slots(v: Vehicle) -> void:
 		h = 50.0
 		x = size.x * 0.5 - w * 2.0 - 12.0
 		y = 76.0
-	for i in 4:
-		var r := Rect2(x + i * (w + 8), y, w, h)
+	# Leere Plätze bleiben weg, die belegten rücken zur Mitte
+	var used: Array = range(v.slots.size()) + [3]
+	x = size.x * 0.5 - (used.size() * (w + 8) - 8) * 0.5
+	for n in used.size():
+		var i: int = used[n]
+		var r := Rect2(x + n * (w + 8), y, w, h)
 		if game.mode == "leiter":
 			# Nur die eine Waffe, in der Mitte
 			if i > 0:
@@ -419,9 +463,6 @@ func _slots(v: Vehicle) -> void:
 			name_ = Lang.t(d.name)
 			col = d.color.lightened(0.1)
 		draw_style_box(slot_on if on else slot_off, r)
-		if icon == "":
-			_text(r.position + Vector2(0, h * 0.5 + 6), Lang.t("leer"), 15, Color("6e6557"), HORIZONTAL_ALIGNMENT_CENTER, w)
-			continue
 		_icon(icon, r.position + Vector2(h * 0.52, h * 0.46), h * 0.62, Color(col, 1.0 if filled else 0.45))
 		_text(r.position + Vector2(h, h * 0.46 + (10 if touch else 6)), ammo, 24 if not touch else 21, Ui.SAND if filled else Color("6e6557"), HORIZONTAL_ALIGNMENT_RIGHT, w - h - 12)
 		if not touch:
@@ -466,6 +507,27 @@ func _damage_arcs(v: Vehicle) -> void:
 		var pwr: float = float(h.power)
 		var a := clampf(float(h.life) * 1.4, 0.0, 1.0) * pwr
 		draw_arc(center, rad, dir_ang - 0.34, dir_ang + 0.34, 16, Color(1.0, 0.22, 0.12, a * 0.9), 7.0 + 4.0 * pwr, true)
+
+
+## Pfeil im Kreis zeigt auf anfliegende Raketen, die gerade nicht im Bild sind. Je näher, desto kräftiger.
+func _incoming(v: Vehicle) -> void:
+	var f := v.forward()
+	var turn := atan2(f.x, -f.z)
+	for s in game.arms.shots.values():
+		if s.target != v.vid or s.by == v.vid or s.stuck:
+			continue
+		var d: Vector3 = s.pos - v.global_position
+		var far := Vector2(d.x, d.z).length()
+		if far > 60.0 or far < 1.0:
+			continue
+		var dir := Vector2.from_angle(atan2(d.x, -d.z) - turn - PI * 0.5)
+		var k := 1.0 - far / 60.0
+		var p := size * 0.5 + dir * minf(size.x, size.y) * 0.29
+		var wide := dir.orthogonal() * (17.0 + 11.0 * k)
+		var tip := p + dir * (24.0 + 16.0 * k)
+		var a := (0.55 + 0.45 * k) * (0.6 + 0.4 * sin(Time.get_ticks_msec() * (0.012 + 0.03 * k)))
+		draw_colored_polygon(PackedVector2Array([tip, p + wide, p - wide]), Color(1.0, 0.25, 0.1, a))
+		draw_polyline(PackedVector2Array([tip, p + wide, p - wide, tip]), Color(0.05, 0.03, 0.02, a), 2.0, true)
 
 
 ## Lebensbalken für den Boss-Laster im Überfall oder den gepanzerten Konvoi.

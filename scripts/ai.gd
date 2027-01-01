@@ -33,7 +33,7 @@ const STYLE: Array[Array] = [
 static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	var a: Dictionary = v.ai
 	if a.is_empty():
-		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}, "look_t": 0.0, "was": v.global_position, "flee": 0.0, "aim": Vector3.ZERO, "aim_t": 0.0, "mate": -1, "near": 99.0, "tries": 0})
+		a.merge({"t": 0.0, "goal": Vector3.ZERO, "foe": -1, "stuck": 0.0, "back": 0.0, "side": 1.0, "wob": randf() * TAU, "want": "foe", "react": 0.0, "item": -1, "chase": 0.0, "skip": {}, "look_t": 0.0, "was": v.global_position, "flee": 0.0, "aim": Vector3.ZERO, "aim_t": 0.0, "mate": -1, "near": 99.0, "tries": 0, "chased": false})
 	if game.mode == "konvoi" and v.convoy:
 		# Konvoi fährt seine Rundstrecke außen durch die Arena und feuert auf nahe Angreifer
 		var wp: Array = game.convoy_route()
@@ -138,6 +138,9 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	var steer := clampf((v.angular_velocity.y * 0.3 - ang) * 1.9, -1.0, 1.0)
 	if avoid != 0.0:
 		steer = clampf(steer * 0.35 + avoid, -1.0, 1.0)
+	var dodge := _dodge(v, game, a, f)
+	if avoid == 0.0:
+		steer = clampf(steer + dodge, -1.0, 1.0)
 	v.steer = clampf(steer + sin(a.wob * 1.3) * 0.08, -1.0, 1.0)
 	v.throttle = 1.0
 	if absf(ang) > 1.3 and v.speed_fwd() > 10.0:
@@ -184,6 +187,43 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 		v.bits |= 32
 	if absf(ang) > 0.9 and absf(ang) < 2.2 and v.speed_fwd() > 12.0 and avoid == 0.0:
 		v.bits |= 1
+	# Eine Rakete im Nacken: mit Turbo davonziehen, wenn die Bahn frei ist
+	if a.chased and v.turbo > 0.15 and avoid == 0.0 and absf(ang) < 0.6 and a.back <= 0.0:
+		v.bits |= 32
+
+
+## Lenkraketen durch Schlangenlinien abschütteln und Minen umfahren. Ob ein Fahrer die Gefahr überhaupt bemerkt, hängt von der Schwierigkeit ab.
+static func _dodge(v: Vehicle, game: Node3D, a: Dictionary, f: Vector3) -> float:
+	var out := 0.0
+	var seen: Dictionary = a.get_or_add("seen", {})
+	a.chased = false
+	for id in game.arms.shots:
+		var s: Dictionary = game.arms.shots[id]
+		if s.team == v.team or s.stuck:
+			continue
+		var trap: bool = s.w in [Data.MINE, Data.KRAEHE]
+		if not trap and s.target != v.vid:
+			continue
+		var d: Vector3 = s.pos - v.global_position
+		d.y = 0.0
+		var far := d.length()
+		if far > (16.0 if trap else 34.0):
+			continue
+		if not seen.has(id):
+			if seen.size() > 60:
+				seen.clear()
+			seen[id] = randf() < [0.2, 0.55, 0.9][game.difficulty]
+		if not seen[id]:
+			continue
+		if not trap:
+			a.chased = true
+			out += sin(a.wob * 4.2) * 0.75
+		elif v.speed_fwd() > 3.0:
+			var side := f.signed_angle_to(d.normalized(), Vector3.UP)
+			if absf(side) < 0.45:
+				# Positiver Winkel heißt links vom Bug: dann nach rechts
+				out += (1.0 if side > 0.0 else -1.0) * 0.8
+	return clampf(out, -0.9, 0.9)
 
 
 ## Freie Richtung suchen: der längste freie Weg ringsum, bei Gleichstand eher zur Mitte.

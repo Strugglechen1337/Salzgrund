@@ -120,6 +120,7 @@ static func mat(key: String, side := 1.0, loops := 1.0) -> ShaderMaterial:
 		m.set_shader_parameter("lift", 1.0 if key.begins_with("knall") else 0.0)
 		m.set_shader_parameter("dim", _dim)
 		m.set_shader_parameter("pull", 0.45 if key in ["knall0", "knall1", "knall2", "krater"] else (0.35 if key in ["rauch", "glut"] else 0.0))
+		m.set_shader_parameter("shy", 1.0 if key.begins_with("knall") else 0.0)
 		m.set_shader_parameter("loops", loops)
 		_mats[id] = m
 	return _mats[id]

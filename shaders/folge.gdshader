@@ -14,6 +14,7 @@ uniform float side = 1.0;  // -1 spiegelt
 // Flach: Eine ganze Seitenzahl springt sonst beim Mischen über die Fläche zwischen zwei Bildern
 varying flat float page;
 uniform float dim = 1.0; // nachts leuchtet Staub nicht, Feuer schon
+uniform float shy = 0.0; // Feuerbälle: schon auf Wagenabstand durchscheinend, damit man den eigenen Wagen noch sieht
 uniform float pull = 0.0; // rückt das Bild zur Kamera, damit der Boden es nicht gerade abschneidet
 varying vec2 at;
 varying flat float close;
@@ -54,7 +55,7 @@ void vertex() {
 		at = vec2(1.0 - at.y, at.x);
 	}
 	// Dicht vor der Kamera durchsichtig, sonst fährt man blind durch jede Wolke
-	close = smoothstep(0.12, 0.62, length(look) / max(max(size.x, size.y) * abs(VERTEX.x) * 2.0 + 3.0, 0.1));
+	close = smoothstep(mix(0.12, 0.16, shy), mix(0.62, 1.05, shy), length(look) / max(max(size.x, size.y) * abs(VERTEX.x) * 2.0 + 3.0, 0.1));
 	// Zur Kamera hin gerückt und dabei verkleinert: auf dem Schirm bleibt alles, wo es war
 	float near = clamp(1.0 - pull * abs(VERTEX.x) * 2.0 * size.x / max(length(look), 0.1), 0.3, 1.0);
 	MODELVIEW_MATRIX = VIEW_MATRIX;

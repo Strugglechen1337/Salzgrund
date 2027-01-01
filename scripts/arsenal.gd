@@ -1182,7 +1182,10 @@ func e_special(vid: int) -> void:
 		8:
 			Fx.ring(game.fx, p, 5.5, Color(1.0, 0.45, 0.12, 0.9), 0.35)
 			Sfx.at("sprung", p, 4.0, 1.25)
-	game.feed.emit("%s: %s!" % [v.pname, Data.VEHICLES[v.kind].special], Ui.AMBER)
+	# Nur melden, was den eigenen Wagen angeht, sonst läuft die Liste voll
+	var m: Vehicle = game.me()
+	if m == null or v == m or v.global_position.distance_to(m.global_position) < 45.0:
+		game.feed.emit("%s: %s!" % [v.pname, Lang.t(Data.VEHICLES[v.kind].special)], Ui.AMBER)
 
 
 func _process(_dt: float) -> void:

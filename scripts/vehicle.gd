@@ -141,6 +141,7 @@ var turret_kick := 0.0
 var brake_on := false
 var brake_vis := 0.0
 var was_turbo := false
+var veiled := false  # die Kamera steckt im eigenen Wagen: nicht zeigen
 var skin := {}
 var top_v := 30.0
 var pull_v := 15.0
@@ -906,7 +907,7 @@ func _process(dt: float) -> void:
 		var v := linear_velocity if sim else net_vel
 		fire_fx.get_node("flamme").global_basis = Basis(Quaternion(Vector3.UP, (Vector3.UP * 9.0 - v * 0.75).normalized()))
 	var fog := fog_t > 0.0
-	visual.visible = not fog or game.is_friend(self) or int(Time.get_ticks_msec() / 90.0) % 6 == 0
+	visual.visible = not veiled and (not fog or game.is_friend(self) or int(Time.get_ticks_msec() / 90.0) % 6 == 0)
 	shield_fx.visible = shield_t > 0.0
 	fire_fx.visible = burn_t > 0.0 or state == WRECK or armor < armor_max * 0.18
 	if was_turbo and not turbo_on and state == ALIVE and absf(vf) > 12.0:

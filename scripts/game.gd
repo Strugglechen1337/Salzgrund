@@ -78,6 +78,9 @@ var cam_over := 0.0  # wie weit die Kamera gerade über einen fremden Wagen geho
 var cam_roll := 0.0
 var cam_dir := Vector3.FORWARD
 var cam_who := -1
+var last_down := {}  # letzter Ausfall: {vid, by, at} für die Schlussszene
+var finale := {}  # laufende Schlussszene: {who, winner, t, ang}
+var dueling := false
 var limit := 0.0  # Sekunden, nach denen abgerechnet wird; 0: Der letzte Fahrer gewinnt
 var due := {}  # vid -> Sekunden bis zum Wiedereinstieg (Gastgeber)
 var tally := {}  # vid -> [Abschüsse, Schaden, Eingesteckt, Fundstücke, beste Kette, Strecke], zählt der Gastgeber
@@ -455,6 +458,9 @@ func clear() -> void:
 	kill_by = -1
 	kill_weapon = -1
 	kill_cam_t = 0.0
+	last_down = {}
+	finale = {}
+	dueling = false
 	supply_wait = 52.0
 	devil_on = false
 	devil_pos = Vector3.ZERO
@@ -1656,7 +1662,9 @@ func e_state(vid: int, st: int, by: int, weapon: int) -> void:
 			kill_by = by
 			kill_weapon = weapon
 			kill_cam_t = 2.6
+		last_down = {"vid": vid, "by": by, "at": Time.get_ticks_msec()}
 		killed.emit(killer, v, weapon)
+		_duel()
 	elif st == Vehicle.DEAD:
 		if by >= 0:
 			_total_loss(v)
@@ -1664,6 +1672,19 @@ func e_state(vid: int, st: int, by: int, weapon: int) -> void:
 			Fx.debris(fx, v.global_position, 8, Color("2c2622"), 5.0)
 		_set_dead(v, true)
 		v.back_at = time + COMEBACK
+
+
+## Nur noch zwei übrig: Ansage, treibende Musik und für beide eine Ladung der Spezialwaffe.
+func _duel() -> void:
+	if dueling or over or mode != "gefecht" or limit > 0.0 or vehicles.size() < 4 or alive() != 2:
+		return
+	dueling = true
+	banner.emit(Lang.t("LETZTES DUELL"), Ui.RUST)
+	Sfx.ui("sirene", -5.0)
+	if host():
+		for v: Vehicle in vehicles.values():
+			if v.state == Vehicle.ALIVE:
+				v.special = mini(v.special + 1, Data.WEAPONS[Data.SPEZIAL].max)
 
 
 ## Totalschaden: Räder, Motorblock und alle Bleche fliegen brennend davon.
@@ -1714,7 +1735,67 @@ func e_end(title: String, team: int, table: Dictionary, hi: Array = [], defeated
 	var m := me()
 	var won := m != null and m.team == team
 	Sfx.ui("sieg" if won else "aus", 0.0)
+	_begin_finale(team)
 	ended.emit(title, won)
+
+
+## Schlussszene: Die Kamera kreist um den letzten Abschuss, allein gespielt in Zeitlupe, danach um den Sieger.
+func _begin_finale(team: int) -> void:
+	var winner := -1
+	for v: Vehicle in vehicles.values():
+		if v.team == team and v.state == Vehicle.ALIVE and (winner < 0 or v.vid == local_vid or v.vid == last_down.get("by", -1)):
+			winner = v.vid
+	var fresh: bool = not last_down.is_empty() and Time.get_ticks_msec() - last_down.at < 900 and vehicles.has(last_down.vid)
+	if winner < 0 and not fresh or mode == "probe" or cam == null:
+		return
+	finale = {"who": last_down.vid if fresh else winner, "winner": winner, "shot": fresh, "t": 0.0, "ang": 0.0, "at": Vector3.INF}
+	kill_cam_t = 0.0
+
+
+func _finale(dt: float) -> void:
+	# In echter Zeit, sonst kreist die Kamera in der Zeitlupe kaum
+	var real := dt / maxf(Engine.time_scale, 0.05)
+	finale.t += real
+	if not Net.online and not autopilot and finale.shot:
+		Engine.time_scale = lerpf(0.2, 1.0, smoothstep(1.3, 2.1, finale.t))
+	if finale.shot and finale.t > 2.4 and finale.winner >= 0 and finale.who != finale.winner:
+		finale.who = finale.winner
+		finale.at = Vector3.INF
+	var v: Vehicle = vehicles.get(finale.who)
+	if v == null:
+		return
+	v.veiled = false
+	var mid := v.shown().origin + Vector3.UP * 0.8
+	if finale.at == Vector3.INF:
+		# Start dort, wo rundum am meisten Platz ist
+		finale.at = mid
+		var far := -1.0
+		for i in 12:
+			var room := 0.0
+			for k in 4:
+				room += minf(_room(mid, TAU * i / 12.0 + k * 0.25), 9.0)
+			if room > far:
+				far = room
+				finale.ang = TAU * i / 12.0
+	finale.at = finale.at.lerp(mid, 1.0 - exp(-6.0 * real))
+	finale.ang += real * 0.3
+	var out := Vector3(cos(finale.ang), 0.34, sin(finale.ang)).normalized()
+	var p: Vector3 = finale.at + out * clampf(_room(finale.at, finale.ang) - 0.5, 3.0, 9.5)
+	p.y = maxf(p.y, arena.height(p.x, p.z) + 0.8)
+	cam.global_position = p
+	cam.look_at(finale.at)
+	cam.fov = lerpf(cam.fov, 52.0, 1.0 - exp(-3.0 * real))
+	shake = maxf(0.0, shake - real * 1.8)
+	var beat := Time.get_ticks_msec() * 0.001
+	cam.h_offset = sin(beat * 61.0) * shake * 0.2
+	cam.v_offset = sin(beat * 73.0 + 0.7) * shake * 0.2
+
+
+## Freie Strecke vom Punkt schräg nach oben in Richtung ang, höchstens 10 m.
+func _room(from: Vector3, ang: float) -> float:
+	var out := Vector3(cos(ang), 0.34, sin(ang)).normalized()
+	var hit := arms.ray(from, from + out * 10.0, 1)
+	return 10.0 if hit.is_empty() else from.distance_to(hit.position)
 
 
 func _storm(dt: float) -> void:
@@ -1732,6 +1813,37 @@ func _storm(dt: float) -> void:
 
 
 # --- Kamera und Anzeige ------------------------------------------------------
+
+
+## Freier Platz hinter dem Wagen. Verdeckt etwas die Sicht, schwenkt die Kamera erst nach oben, dann zur Seite, erst zuletzt rückt sie näher.
+const SWINGS := [[0.0, 0.0], [0.0, 2.0], [0.35, 0.6], [-0.35, 0.6], [0.0, 4.5], [0.7, 0.8], [-0.7, 0.8], [0.7, 3.0], [-0.7, 3.0], [0.0, 7.5], [1.1, 2.0], [-1.1, 2.0], [1.6, 3.0], [-1.6, 3.0]]
+var cam_side := 1.0  # Seite, auf die zuletzt ausgewichen wurde, damit die Kamera nicht hin und her springt
+
+func _vantage(from: Vector3, top: Vector3, f: Vector3, back: float, high: float, under: float) -> Vector3:
+	var best := top
+	var far := -1.0
+	for w: Array in SWINGS:
+		var p: Vector3 = from - f.rotated(Vector3.UP, w[0] * cam_side) * back + Vector3.UP * (high + w[1])
+		p.y = maxf(p.y, arena.height(p.x, p.z) + 1.4)
+		if under < 8.9:
+			# Unter einer Decke bleibt sie darunter
+			if w[1] > 1.0:
+				continue
+			p.y = minf(p.y, from.y + under - 0.4)
+		var hit := arms.ray(top, p, 1)
+		if hit.is_empty() and arms.ray(from + Vector3.UP * 0.9, p, 1).is_empty():
+			if w[0] < 0.0:
+				cam_side = -cam_side
+			return p
+		var room := top.distance_to(p) if hit.is_empty() else top.distance_to(hit.position)
+		# Die Mitte zählt etwas mehr, damit die Kamera nicht für ein paar Zentimeter zur Seite geht
+		if room - absf(w[0]) * 2.0 > far:
+			far = room - absf(w[0]) * 2.0
+			best = top + (p - top).normalized() * maxf(0.5, room - 0.5)
+	# Steht überall etwas im Weg, weicht die Kamera nach oben aus statt ins Heck zu kriechen
+	if under > 8.9:
+		best.y += maxf(0.0, 6.6 - best.distance_to(from)) * 0.6
+	return best
 
 
 func _touches(p: Vector3, radius: float, mask: int, but: Vehicle) -> bool:
@@ -1770,7 +1882,13 @@ func _process(dt: float) -> void:
 	flash = maxf(0.0, flash - dt * 4.0)
 	heat = maxf(0.0, heat - dt * 0.07)
 	kill_cam_t = maxf(0.0, kill_cam_t - dt)
+	if dueling and not over:
+		heat = maxf(heat, 0.65)
 	Sfx.tension = heat
+	if not finale.is_empty():
+		Sfx.engine_off()
+		_finale(dt)
+		return
 	var v := watching()
 	if kill_cam_t > 0.0 and vehicles.has(kill_by) and vehicles[kill_by].state != Vehicle.DEAD:
 		v = vehicles[kill_by]
@@ -1791,6 +1909,11 @@ func _process(dt: float) -> void:
 		Sfx.drive(v.kind, clampf(absf(v.speed_fwd()) / Data.FAST, 0.0, 1.3), absf(v.throttle), v.turbo_on, v.drifting and (not v.sim or v.grounded > 1), v.engine_hurt())
 	else:
 		Sfx.engine_off()
+	_follow(v, dt)
+
+
+## Kamera hinter dem Wagen, die Wänden, Decken und anderen Wagen ausweicht.
+func _follow(v: Vehicle, dt: float) -> void:
 	var here := v.shown()
 	var f := -here.basis.z
 	f.y *= 0.3
@@ -1799,6 +1922,8 @@ func _process(dt: float) -> void:
 	f = f.rotated(Vector3.UP, -v.wheel_at * (0.2 if v.drifting else 0.06))
 	# Die Kamera folgt dem Heck träge, so sieht man den Wagen in die Kurve gehen
 	if cam_who != v.vid or cam_dir.dot(f) < -0.6:
+		if vehicles.has(cam_who):
+			vehicles[cam_who].veiled = false
 		cam_dir = f
 		cam_who = v.vid
 	cam_dir = cam_dir.lerp(f, 1.0 - exp(-5.0 * dt)).normalized()
@@ -1814,24 +1939,7 @@ func _process(dt: float) -> void:
 	var roof := arms.ray(here.origin, here.origin + Vector3.UP * 9.0, 1)
 	var under: float = 9.0 if roof.is_empty() else roof.position.y - here.origin.y
 	var top := here.origin + Vector3.UP * minf(2.6, under - 0.4)
-	var want := here.origin - f * (5.9 + 2.0 * big) + Vector3.UP * (1.85 + 1.1 * big)
-	# Verdeckt etwas die Sicht, erst höher schauen, sonst näher heran
-	for lift in [0.0, 2.0, 4.5, 7.5]:
-		if under < 8.9 and want.y + lift > here.origin.y + under - 0.4:
-			want.y = minf(want.y, here.origin.y + under - 0.4)
-			var gone := arms.ray(top, want, 1)
-			if not gone.is_empty():
-				want = gone.position + (top - want).normalized() * 0.5
-			break
-		var hit := arms.ray(top, want + Vector3.UP * lift, 1)
-		if hit.is_empty():
-			want.y += lift
-			break
-		if lift == 7.5:
-			want = hit.position + (top - want).normalized() * 0.9
-	# Steht etwas im Weg, weicht die Kamera nach oben aus statt ins Heck zu kriechen
-	if under > 8.9:
-		want.y += maxf(0.0, 6.6 - want.distance_to(here.origin)) * 0.6
+	var want := _vantage(here.origin, top, f, 5.9 + 2.0 * big, 1.85 + 1.1 * big, under)
 	var pace := 3.2 if countdown > 0.0 else 8.5
 	want.y = maxf(want.y, arena.height(want.x, want.z) + 1.4)
 	var at := (cam.global_position - cam_push - Vector3.UP * cam_over).lerp(want, 1.0 - exp(-pace * dt))
@@ -1872,6 +1980,20 @@ func _process(dt: float) -> void:
 	var over := _touches(at, 1.3, 2, v) or cam_over > 0.05 and _touches(at + Vector3.UP * cam_over, 1.3, 2, v)
 	cam_over = lerpf(cam_over, clampf(under - 3.2, 0.0, 1.9) if over else 0.0, 1.0 - exp((-16.0 if over else -3.0) * dt))
 	at.y += cam_over
+	# Letzte Kontrolle nach allem Schieben: Zwischen Linse und Wagendach darf nichts stehen
+	var last := arms.ray(top, at, 1)
+	if not last.is_empty() and (cam_blocked > 0.18 or wall):
+		at = last.position + (top - at).normalized() * 0.35
+	# Streift die Linse noch eine Wand, rückt sie ein Stück zum Wagen
+	for i in 4:
+		if not _touches(at, 0.25, 1, v):
+			break
+		at = at.move_toward(top, 0.45)
+	# Passt die Kamera nirgends hin, verschwindet der Wagen aus dem Bild, statt es mit Blech zu füllen
+	var l := here.affine_inverse() * at
+	var half: Vector3 = Data.VEHICLES[v.kind].size * 0.5
+	var room := 0.5 if v.veiled else 0.3
+	v.veiled = absf(l.x) < half.x + room and l.y > -half.y - 0.5 and l.y < half.y + room + 0.5 and absf(l.z) < half.z + room
 	cam.global_position = at
 	var look := here.origin + f * lerpf(1.2, 8.0, smoothstep(1.5, 5.0, Vector2(at.x - here.origin.x, at.z - here.origin.z).length())) + Vector3.UP * 0.7
 	if cam.global_position.distance_to(look) > 1.0:
