@@ -3,6 +3,7 @@ class_name Ai
 
 ## Wann eine Waffe lohnt: größter Winkel (negativ: Gegner muss dahinter sein), kleinster und größter Abstand
 const EDGE := 94.0
+const ROLL := 9.0  # Reisetempo des Konvoi-Lasters in Metern je Sekunde
 const FIX := [Data.P_FLICK, Data.P_VOLL, Data.P_SCHILD, Data.P_DROHNE, Data.P_ZAPFER]
 const USE := {
 	Data.MOERSER: [0.4, 14.0, 55.0], Data.MINE: [-1.0, 0.0, 26.0], Data.KRAEHE: [-1.0, 0.0, 30.0], Data.SCHROT: [0.25, 0.0, 19.0], Data.FLAMME: [0.3, 0.0, 16.0],
@@ -101,9 +102,11 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 		foe = null
 	var goal: Vector3 = a.goal
 	if a.want == "foe" and foe != null:
-		goal = foe.global_position + foe.linear_velocity * 0.4
+		goal = _meet(v, foe, game) if foe.convoy else foe.global_position + foe.linear_velocity * 0.4
 		var flank: float = st[0]
-		if a.mate >= 0 and v.global_position.distance_to(goal) > 20.0:
+		if foe.convoy and v.global_position.distance_to(foe.global_position) > 40.0:
+			pass  # Erst einmal hinkommen, um die Flanke geht es später
+		elif a.mate >= 0 and v.global_position.distance_to(goal) > 20.0:
 			goal += foe.global_basis.x * (18.0 if v.vid % 2 else -18.0)
 		elif flank > 8.0 and v.global_position.distance_to(goal) > 16.0 and st[1] < 0.5:
 			goal += foe.global_basis.x * (flank if v.vid % 2 else -flank)
@@ -153,6 +156,9 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	# Etwas dicht vor der Schnauze: erst Tempo raus, dann herum. Geradeaus dagegen kostet mehr Zeit
 	if pace > 5.0 and a.near < pace * 0.62:
 		v.throttle = -0.6 if a.near < pace * 0.4 else 0.0
+	# Der Panzerlaster rollt gleichmäßig durch, statt den Verfolgern davonzurasen
+	if v.convoy and pace > ROLL:
+		v.throttle = minf(v.throttle, 0.0)
 	# Festgefahren: zurücksetzen und andersherum einschlagen
 	if a.back > 0.0:
 		a.back -= dt
@@ -183,7 +189,7 @@ static func think(v: Vehicle, game: Node3D, dt: float) -> void:
 	elif v.turbo < 0.1:
 		a.turbo = false
 	var ram_charge: bool = st[1] > 0.7 and a.want == "foe" and foe != null and dist < 35.0 and absf(ang) < 0.2
-	if a.get("turbo", false) and absf(ang) < 0.25 and (to.length() > 25.0 or ram_charge or v.carrier) and avoid == 0.0 and a.back <= 0.0:
+	if not v.convoy and a.get("turbo", false) and absf(ang) < 0.25 and (to.length() > 25.0 or ram_charge or v.carrier) and avoid == 0.0 and a.back <= 0.0:
 		v.bits |= 32
 	if absf(ang) > 0.9 and absf(ang) < 2.2 and v.speed_fwd() > 12.0 and avoid == 0.0:
 		v.bits |= 1
@@ -226,6 +232,31 @@ static func _dodge(v: Vehicle, game: Node3D, a: Dictionary, f: Vector3) -> float
 	return clampf(out, -0.9, 0.9)
 
 
+## Dem Konvoi den Weg abschneiden: der früheste Punkt seiner Strecke, an dem man vor ihm oder mit ihm ankommt.
+static func _meet(v: Vehicle, cv: Vehicle, game: Node3D) -> Vector3:
+	var at := cv.global_position
+	if v.global_position.distance_to(at) < 32.0:
+		return at + cv.linear_velocity * 0.4
+	var route: Array = game.convoy_route()
+	var next: int = int(cv.ai.get("wp", 0)) % route.size()
+	var gone := 0.0
+	while gone < 260.0:
+		var to: Vector3 = route[next]
+		to.y = at.y
+		var leg := at.distance_to(to)
+		if leg < 10.0:
+			at = to
+			next = (next + 1) % route.size()
+			gone += leg
+			continue
+		at = at.move_toward(to, 10.0)
+		gone += 10.0
+		# Gemessen, Umwege und Kurven eingerechnet: Fahrer schaffen 10 Meter je Sekunde, der Laster gut 6
+		if Vector2(v.global_position.x - at.x, v.global_position.z - at.z).length() / 10.0 <= gone / 6.5:
+			break
+	return at
+
+
 ## Freie Richtung suchen: der längste freie Weg ringsum, bei Gleichstand eher zur Mitte.
 static func _way_out(v: Vehicle) -> Vector3:
 	var space := v.get_world_3d().direct_space_state
@@ -262,7 +293,7 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 		if game.mode == "kanister" and o.carrier:
 			d *= 0.35
 		if o.convoy:
-			d *= 0.25
+			d *= 0.12  # Die Eskorte lenkt nur ab, gewonnen wird am Laster
 		elif o.boss:
 			d *= 0.45
 		if d < best:
@@ -298,7 +329,7 @@ static func _decide(v: Vehicle, game: Node3D, a: Dictionary) -> void:
 		var cv: Vehicle = game.active_convoy()
 		if cv and v.team == cv.team and v.global_position.distance_to(cv.global_position) > 38.0:
 			a.want = "roam"
-			a.goal = cv.global_position + cv.global_basis.x * (12.0 if v.vid % 2 else -12.0)
+			a.goal = _meet(v, cv, game) + cv.global_basis.x * (12.0 if v.vid % 2 else -12.0)
 			return
 	# Zielmodi: Zone erobern oder Kanister schnappen / verteidigen
 	if not need_fix and game.mode == "zone":

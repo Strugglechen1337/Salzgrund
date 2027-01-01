@@ -498,7 +498,7 @@ func start_challenge(c: Dictionary) -> void:
 		var bteam := i + 1
 		if mode == "wellen":
 			bteam = 1
-		elif mode == "konvoi":
+		elif mode in ["konvoi", "banden"]:
 			bteam = 0 if team_counts[0] <= team_counts[1] else 1
 			team_counts[bteam] += 1
 		roster.append({"vid": roster.size(), "peer": 0, "kind": randi() % Data.VEHICLES.size(),
@@ -510,7 +510,7 @@ func start_challenge(c: Dictionary) -> void:
 		roster.append({"vid": roster.size(), "peer": 0, "kind": 3, "paint": 5, "extra": 3, "name": "KONVOI-LASTER", "team": 1, "convoy": true,
 			"ups": Garage.random_ups(mini(35, roundi(level * 0.9 + 12))) if tuned else Garage.random_ups(10), "tune": 1})
 	in_match = true
-	last_cfg = {"arena": int(c.arena), "mode": mode, "diff": diff, "back": int(c.get("back", 0)), "tod": int(c.get("tod", 0)), "mutator": 0,
+	last_cfg = {"arena": int(c.arena), "mode": mode, "diff": diff, "back": int(c.get("back", 0)), "tod": int(c.get("tod", 0)), "mutator": clampi(int(c.get("mutator", 0)), 0, Data.MUTATORS.size() - 1),
 		"cup": {}, "challenge": str(c.id), "seed": randi() % 100000, "level": level, "roster": roster}
 	_begin(last_cfg)
 

@@ -827,13 +827,17 @@ func _match_options(box: Container, bots_text: String) -> void:
 func _keep_rules() -> void:
 	Net.push_settings()
 	_save()
+	if is_instance_valid(screen) and screen.has_meta("regeln"):
+		screen.get_meta("regeln").call()
 
 
 func _solo() -> void:
 	var box := _page()
+	box.add_theme_constant_override("separation", 7)
 	_head(box, "GEGEN DIE KI")
 	_match_options(box, "KI-Fahrer")
-	box.add_child(_gap(6))
+	Menus.rules_card(screen)
+	box.add_child(_gap(2))
 	var b := Ui.button("Motor an!", func() -> void:
 		Net.cup_active = false
 		Net.start_match(), 0, "flamme")

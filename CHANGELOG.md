@@ -1,5 +1,16 @@
 # Änderungen
 
+## 1.6.0
+
+Sechs neue Herausforderungen, und im Konvoi wird jetzt wirklich um den Laster gekämpft.
+
+- **Sechs neue Herausforderungen:** Kopfgeldjäger, Nachtschicht, Mondfahrt, Sturmwache, Dünnes Blech und Dampfwalze, mit Wagen, die bisher keine eigene Aufgabe hatten. Zwei davon laufen im Sandsturm oder bei halber Schwerkraft
+- **Konvoi:** Der Panzerlaster rollt gleichmäßig durch, und die KI schneidet ihm den Weg ab, statt ihm nur hinterherzufahren. Reparaturkisten am Weg sammelt er nicht mehr ein, das machte bisher die Arbeit von Minuten zunichte. Dafür sind seine Platten dicker: In den Testrunden gewannen beide Seiten gleich oft
+- **Erklärt vor dem Start:** „Gegen die KI“ zeigt jetzt, worum es in der gewählten Spielart geht, was dich in der Arena erwartet und was der Mutator ändert
+- **Kleinigkeiten:** Das Zeichen der leeren Spezialwaffe ist besser zu sehen, und beim Verlassen einer laufenden Runde treten keine Fehler mehr auf
+
+Dein Schrott, dein Ausbau, deine Meilensteine, Lackierungen und Tastenbelegungen bleiben erhalten.
+
 ## 1.5.0
 
 Ein echtes Finale: Der letzte Abschuss läuft in Zeitlupe, und die Kamera behält deinen Wagen jetzt auch in engen Gassen im Blick.

@@ -25,7 +25,7 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 - **Drop-in-Multiplayer & Lobby mit Chat:** Nachzügler können laufenden Runden direkt als Zuschauer beitreten und ab der nächsten Runde mitfahren; auf dem Handy mit fertigen Kurznachrichten
 - **Sprachchat** in Lobby und Runde: immer offen, jederzeit stummzuschalten
 - **Vierzehn Autos**, vom leichten Dreirad bis zum Muldenkipper, mit eigenem Fahrgefühl, eigener Spezialwaffe und wählbarer **Abstimmung** (Ausgewogen, Rammbock, Leichtbau, Waffenträger)
-- **Solo-Herausforderungen:** Sechs feste Szenarien mit vorgegebenem Fahrzeug und Arena für Bonus-Schrott und einen exklusiven Meilenstein
+- **Solo-Herausforderungen:** Zwölf feste Szenarien mit vorgegebenem Fahrzeug und Arena für Bonus-Schrott und einen exklusiven Meilenstein
 - **Vollständige Zweisprachigkeit (Deutsch / Englisch):** Direkt in den Einstellungen umschaltbar – für Menüs, Werkstatt, Handbuch und HUD
 - **15 Waffen zum Aufsammeln**, viele mit zweiter Schussart, und **14 Power-ups**
 - **Schadensmodell je Zone**: Dellen, Einschusslöcher und Ruß, dann klappern Türen und Hauben, bis sie abreißen. Auch Räder gehen verloren, dann zieht der Wagen zur Seite. Treffer an der Front kosten Motorleistung
@@ -49,7 +49,7 @@ Das Meer ist seit Jahrzehnten weg, geblieben sind Salz, Rost und ein paar Liter 
 | ![Schrottplatz](docs/schrottplatz.jpg) **Schrottplatz:** Presse in der Mitte, Kran darüber | ![Versandete Stadt](docs/stadt.jpg) **Versandete Stadt:** Häuserkampf und Treibsand |
 | ![Roter Canyon](docs/canyon.jpg) **Roter Canyon:** Tafelberge, Felsbögen und ein Plateau, von dem man alles sieht | ![Schiffsfriedhof](docs/hafen.jpg) **Schiffsfriedhof:** Zerbrochener Rost-Frachter mit befahrbarem Rumpf und Hafenkränen |
 | ![Sechs Schrottautos mit verwittertem Lack](docs/schrottautos.jpg) **Schrottautos:** sechs Wracks in neun Lackfarben | ![Waffenleiter](docs/leiter.jpg) **Waffenleiter:** ein Modus für alle Arenen, jeder Abschuss bringt die nächste Waffe |
-| ![Konvoi in der Salzschlucht](docs/konvoi.jpg) **Konvoi & Bison:** den gepanzerten Konvoi-Tanklaster gemeinsam stoppen oder eskortieren | ![Solo-Herausforderungen](docs/herausforderungen.jpg) **Herausforderungen:** sechs feste Szenarien mit Bonus-Schrott |
+| ![Konvoi in der Salzschlucht](docs/konvoi.jpg) **Konvoi & Bison:** den gepanzerten Konvoi-Tanklaster gemeinsam stoppen oder eskortieren | ![Solo-Herausforderungen](docs/herausforderungen.jpg) **Herausforderungen:** zwölf feste Szenarien mit Bonus-Schrott |
 
 Dazu hat jede Arena ihr eigenes Ereignis. Feuerwalze und Magnetkran kommen immer wieder, Felssturz, Eckhaus, Felsbogen und Schiffsladung gehen einmal je Runde nieder und bleiben liegen. Der Funk warnt vorher:
 

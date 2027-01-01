@@ -463,7 +463,7 @@ func _slots(v: Vehicle) -> void:
 			name_ = Lang.t(d.name)
 			col = d.color.lightened(0.1)
 		draw_style_box(slot_on if on else slot_off, r)
-		_icon(icon, r.position + Vector2(h * 0.52, h * 0.46), h * 0.62, Color(col, 1.0 if filled else 0.45))
+		_icon(icon, r.position + Vector2(h * 0.52, h * 0.46), h * 0.62, Color(col, 1.0) if filled else Color(Ui.MUTED, 0.6))
 		_text(r.position + Vector2(h, h * 0.46 + (10 if touch else 6)), ammo, 24 if not touch else 21, Ui.SAND if filled else Color("6e6557"), HORIZONTAL_ALIGNMENT_RIGHT, w - h - 12)
 		if not touch:
 			_text(r.position + Vector2(8, h - 8), name_, _fit(name_, 12, w - 14), Color(Ui.SAND if on else Ui.MUTED, 0.95), HORIZONTAL_ALIGNMENT_CENTER, w - 16)

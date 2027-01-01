@@ -12,6 +12,7 @@ const STORM_LONG := 34.0
 const COMEBACK := 2.5  # Sekunden vom Totalschaden bis zum Wiedereinstieg
 const OBJ_GOAL := 100.0
 const ZONE_R := 11.5
+const PLATES := 0.68  # Anteil eines Treffers, der durch die Platten des Konvoi-Lasters geht: So hält er ungefähr jede zweite Runde durch
 const BOSS_NAMES: Array[String] = ["EISENFRESSER", "ROSTKÖNIG", "SALZBRECHER"]
 const CONVOY_ROUTES: Dictionary = {
 	0: [Vector3(64, 0, -64), Vector3(-64, 0, -64), Vector3(-64, 0, 64), Vector3(64, 0, 64)],
@@ -423,6 +424,9 @@ func clear() -> void:
 	running = false
 	Engine.time_scale = 1.0
 	for n in get_children():
+		# Bis zum Löschen am Bildende nichts mehr rechnen lassen, sonst greifen Wagen auf schon Geleertes zu
+		n.set_process(false)
+		n.set_physics_process(false)
 		n.queue_free()
 	vehicles = {}
 	tally = {}
@@ -825,6 +829,8 @@ func damage(v: Vehicle, amount: float, by: int, weapon: int, impulse := Vector3.
 	elif v.plow_t > 0.0 and from.is_finite() and v.forward().dot((from - v.global_position).normalized()) > 0.45:
 		# Der Räumschild fängt ab, was von vorn kommt
 		amount *= 0.15
+	if v.convoy:
+		amount *= PLATES
 	if v.state == Vehicle.ALIVE:
 		var had_wheel := v.bare
 		v.hurt_zone(amount, from)
@@ -925,7 +931,8 @@ func _pickups_tick(dt: float) -> void:
 	for id in pickups.keys():
 		var p: Dictionary = pickups[id]
 		for v: Vehicle in vehicles.values():
-			if v.state == Vehicle.ALIVE and v.global_position.distance_to(p.pos) < (14.0 if v.magnet_t > 0.0 else 3.3):
+			# Der Panzerlaster sammelt nichts ein: Eine Reparaturkiste am Weg machte sonst die Arbeit von Minuten zunichte
+			if v.state == Vehicle.ALIVE and not v.convoy and v.global_position.distance_to(p.pos) < (14.0 if v.magnet_t > 0.0 else 3.3):
 				v.give(p.type)
 				_note(v.vid, 3, 1.0)
 				if p.type == Data.P_STOER:

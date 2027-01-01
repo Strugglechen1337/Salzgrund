@@ -66,6 +66,8 @@ func _ready() -> void:
 			_finale.call_deferred()
 		"anzeige":
 			_signs.call_deferred()
+		"aufgaben":
+			_tasks.call_deferred()
 		"host":
 			Net.me.name = "Windows-Gast"
 			Net.me.kind = 3
@@ -232,6 +234,20 @@ func _physics_process(dt: float) -> void:
 		print("%s t=%.0f %s" % [kind, g.time, " | ".join(line)])
 	if kind == "bots" and g.limit > 0.0 and int(t * 60) % 1800 == 0:
 		print("STAND %.0f s: %s" % [g.time, ", ".join(g.vehicles.values().map(func(v: Vehicle) -> String: return "%s %d/%d" % [v.pname, v.kills, v.rung]))])
+	if kind == "bots" and g.mode == "konvoi" and int(t * 60) % 60 == 0 and g.active_convoy():
+		var cv: Vehicle = g.active_convoy()
+		for v: Vehicle in g.vehicles.values():
+			if not v.convoy and v.state == Vehicle.ALIVE:
+				var k: Array = hunt.get_or_add(v.team, [0, 0.0, 0])
+				var far: float = v.global_position.distance_to(cv.global_position)
+				k[0] += 1
+				k[1] += far
+				k[2] += 1 if far < 40.0 else 0
+		if _arg("laster", "") != "":
+			print("LASTER %.0f %s %.0f m/s wp %d | %s" % [g.time, str(cv.global_position.round()), cv.linear_velocity.length(), cv.ai.get("wp", 0), " | ".join(g.vehicles.values().filter(func(v: Vehicle) -> bool: return not v.convoy).map(func(v: Vehicle) -> String: return "%d%s %.0fm %.0f/s %s%s>%s ziel %.0f" % [v.vid, "AE"[v.team], v.global_position.distance_to(cv.global_position), v.speed_fwd(), v.ai.get("want", "-"), "!" if v.ai.get("flee", 0.0) > 0.0 else "", v.ai.get("foe", -1), v.global_position.distance_to(v.ai.get("aim", Vector3.ZERO))]))])
+		if int(t * 60) % 1800 == 0:
+			var hurt: float = g.weapon_damage.keys().reduce(func(sum: float, id: int) -> float: return sum + (g.tally[id][1] if g.tally.has(id) and g.vehicles[id].team == 0 else 0.0), 0.0)
+			print("KONVOI %.0f s: Panzerung %.0f von %.0f, Schaden der Angreifer gesamt %.0f, %s" % [g.time, cv.armor, cv.armor_max, hurt, ", ".join(hunt.keys().map(func(tm: int) -> String: return "%s im Mittel %.0f m, nah %d %%" % [["Angreifer", "Eskorte"][tm], hunt[tm][1] / hunt[tm][0], 100 * hunt[tm][2] / hunt[tm][0]]))])
 	if kind in ["bots", "host", "join"] and g.time > float(_arg("dauer", "260" if kind == "bots" else "28")):
 		_report("Zeitgrenze")
 
@@ -327,7 +343,7 @@ func _dress() -> void:
 
 
 func _end(title: String, _won: bool) -> void:
-	if not kind in ["shots", "seiten", "pad", "fahrt", "pokal", "kopfgeld", "finale", "anzeige"]:
+	if not kind in ["shots", "seiten", "pad", "fahrt", "pokal", "kopfgeld", "finale", "anzeige", "aufgaben"]:
 		_report(title)
 
 
@@ -413,6 +429,7 @@ func _invite() -> void:
 
 
 var slips := 0
+var hunt := {}  # Bande -> [Messungen, Summe der Abstände zum Konvoi, davon nah]
 
 
 ## Drei Pokalrunden im Zeitraffer: Teilnehmer und Punkte müssen erhalten bleiben.
@@ -935,6 +952,53 @@ func _event() -> void:
 		await _snap("e%s_%s" % [_arg("arena", "0"), t])
 	print("EREIGNIS fertig, Panzerung: ", g.vehicles.values().map(func(v: Vehicle) -> int: return int(v.armor)))
 	get_tree().quit()
+
+
+## Jede Herausforderung einmal starten: Wagen, Arena, Regeln und Banden müssen stimmen, jeder Wagen kommt vor.
+func _tasks() -> void:
+	DirAccess.make_dir_recursive_absolute(out)
+	main._solo()
+	await _wait(0.4)
+	await _snap("regeln_einfach")
+	Net.settings.merge({"mode": "konvoi", "arena": 5, "mutator": 4}, true)
+	main._keep_rules()
+	await _wait(0.2)
+	await _snap("regeln_voll")
+	main._challenges()
+	await _wait(0.4)
+	await _snap("aufgaben")
+	var bad := 0
+	var kinds := {}
+	var half := int(_arg("teil", "-1"))
+	for c: Dictionary in Challenges.LIST:
+		if half >= 0 and Challenges.LIST.find(c) % 2 != half:
+			continue
+		Net.start_challenge(c)
+		var g: Node3D = main.game
+		while not g.running or g.time < 1.5:
+			await get_tree().process_frame
+		var me: Vehicle = g.me()
+		var sides := {}
+		for v: Vehicle in g.vehicles.values():
+			sides[v.team] = sides.get(v.team, 0) + 1
+		kinds[me.kind] = true
+		var fine: bool = me.kind == int(c.kind) and g.mode == c.mode and g.mutator == int(c.get("mutator", 0)) and g.vehicles.size() >= 2
+		if c.mode == "banden":
+			fine = fine and sides.size() == 2
+		if c.mode == "konvoi":
+			# Reparaturkiste direkt am Laster: Sie muss liegen bleiben
+			var cv: Vehicle = g.active_convoy()
+			cv.armor = cv.armor_max * 0.5
+			g._spawn_pickup(Data.P_VOLL, cv.global_position, -1, false)
+			await _wait(0.3)
+			fine = fine and cv.armor < cv.armor_max * 0.6
+			print("LASTER nach Reparaturkiste: %.0f von %.0f" % [cv.armor, cv.armor_max])
+		bad += 0 if fine else 1
+		print("AUFGABE %s: %s, %s, %d Wagen in %d Seiten, Mutator %d, %s" % [c.id, Data.VEHICLES[me.kind].name, g.mode, g.vehicles.size(), sides.size(), g.mutator, "gut" if fine else "FEHLER"])
+		main._leave_game()
+		await _wait(0.2)
+	print("AUFGABEN fertig, Fehler: %d, verschiedene Wagen: %d" % [bad, kinds.size()])
+	get_tree().quit(1 if bad else 0)
 
 
 ## Raketenpfeil von hinten und der Fahrerwechsel beim Zuschauen per Touch.

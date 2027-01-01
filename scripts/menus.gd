@@ -51,7 +51,8 @@ static func challenges(main: Node, box: VBoxContainer) -> void:
 		desc.custom_minimum_size.x = 340
 		col.add_child(desc)
 		var meta := Ui.label(
-			"%s  ·  %s  ·  %s" % [veh.name, Lang.t(str(Data.ARENAS[int(c.arena)].name)), Lang.t(str(Data.MODES[c.mode]))],
+			"%s  ·  %s  ·  %s" % [veh.name, Lang.t(str(Data.ARENAS[int(c.arena)].name)), Lang.t(str(Data.MODES[c.mode]))]
+			+ ("  ·  " + Lang.t(str(Data.MUTATORS[int(c.mutator)].name)) if int(c.get("mutator", 0)) > 0 else ""),
 			13, Ui.MUTED)
 		col.add_child(meta)
 		row.add_child(col)
@@ -67,3 +68,41 @@ static func challenges(main: Node, box: VBoxContainer) -> void:
 	box.add_child(back)
 	main._focus(first_btn if first_btn != null else back)
 	(func() -> void: roll.scroll_vertical = 0).call_deferred()
+
+
+## Karte oben rechts bei „Gegen die KI“: was die gewählte Spielart, Arena und der Mutator bedeuten.
+static func rules_card(screen: Control) -> void:
+	var p := PanelContainer.new()
+	p.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	p.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	p.offset_right = -28 - Ui.notch(screen).y
+	p.offset_top = 22
+	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	screen.add_child(p)
+	var col := VBoxContainer.new()
+	col.custom_minimum_size.x = 400
+	col.add_theme_constant_override("separation", 3)
+	p.add_child(col)
+	var lines: Array[Label] = []
+	for i in 3:
+		lines.append(Ui.label("", 18, Ui.AMBER))
+		lines.append(Ui.label("", 15, Ui.SAND))
+		lines[-1].autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lines[-1].custom_minimum_size.x = 400
+		col.add_child(lines[-2])
+		col.add_child(lines[-1])
+	var fill := func() -> void:
+		var s: Dictionary = Net.settings
+		var mut: int = clampi(int(s.get("mutator", 0)), 0, Data.MUTATORS.size() - 1)
+		var arena: Dictionary = {"name": "Arena: Zufall", "text": "Jede Runde eine andere, nie zweimal dieselbe hintereinander."}
+		if int(s.arena) >= 0:
+			arena = Data.ARENAS[clampi(int(s.arena), 0, Data.ARENAS.size() - 1)]
+		var texts := [Data.MODES[s.mode], Data.MODE_TEXT[s.mode], arena.name, arena.text, Data.MUTATORS[mut].name, Data.MUTATORS[mut].text]
+		for i in 6:
+			lines[i].text = Lang.t(str(texts[i]))
+			lines[i].visible = i < 4 or mut > 0
+		# Auf Mindestgröße zurück, der rechte Rand bleibt stehen
+		p.offset_left = p.offset_right
+		p.offset_bottom = p.offset_top
+	fill.call()
+	screen.set_meta("regeln", fill)

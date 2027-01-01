@@ -91,6 +91,17 @@ const ARENAS: Array[Dictionary] = [
 	{"id": "hafen", "name": "Schiffsfriedhof", "text": "Ein zerbrochener Rost-Frachter im trockenen Meeresboden: befahrbarer Rumpf, Container-Gassen und Hafenkräne."},
 ]
 const MODES := {"gefecht": "Jeder gegen jeden", "kopfgeld": "Kopfgeld", "banden": "Bande gegen Bande", "leiter": "Waffenleiter", "zone": "König der Düne", "kanister": "Sprit-Raub", "konvoi": "Konvoi", "wellen": "Überfall (gemeinsam)"}
+## Kurz erklärt im Menü: worum es geht und wann Schluss ist
+const MODE_TEXT := {
+	"gefecht": "Kein Team, kein Ziel außer Überleben. Wer als Letzter noch fährt, gewinnt.",
+	"kopfgeld": "Auf einen Fahrer ist Geld ausgesetzt. Wer ihn erwischt, kassiert und wird selbst gejagt.",
+	"banden": "Zwei Banden, eine Arena. Es gewinnt die Seite, die zuletzt noch einen Wagen hat.",
+	"leiter": "Jeder Abschuss bringt die nächste Waffe. Wer mit der letzten trifft, hat gewonnen.",
+	"zone": "Halte den markierten Kreis allein, das bringt Punkte. Alle 35 Sekunden wandert er weiter.",
+	"kanister": "Schnapp dir den Kanister und behalte ihn. Der Träger sammelt Punkte und wird gejagt.",
+	"konvoi": "Die Angreifer müssen den Panzerlaster stoppen, bevor die Zeit abläuft. Die Eskorte hält dagegen.",
+	"wellen": "Gemeinsam gegen immer stärkere Wellen, mit dicken Brocken zwischendurch. Wie weit kommt ihr?",
+}
 const TIMES: Array[String] = ["Standard", "Mittag", "Abendrot", "Nacht"]
 const MUTATORS: Array[Dictionary] = [
 	{"name": "Aus", "text": "Klassische Salzgrund-Regeln."},
